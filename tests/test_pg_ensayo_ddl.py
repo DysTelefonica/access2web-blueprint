@@ -3,8 +3,12 @@
 The fixture copies real NoConformidades_Datos tables, without data rows.
 """
 
+import copy
 import json
+import os
 import re
+import secrets
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -15,10 +19,25 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "pg-ensayo" / "erd_to_ddl.py"
 FIXTURE = ROOT / "tests" / "fixtures" / "pg_ensayo" / "erd_nc_sample.json"
 SCHEMA = '"noconformidades_legacy"'
+# Real erd.json corpus, one <Backend>/erd.json per backend, outside the repository.
+CORPUS = Path(os.environ["PGENSAYO_ERD_DIR"]) if os.environ.get("PGENSAYO_ERD_DIR") else None
+BACKENDS = [
+    "NoConformidades_Datos",
+    "Expedientes_datos",
+    "Gestion_Riesgos_Datos",
+    "Correos_datos",
+    "Lanzadera_Datos",
+]
+PSQL = ["wsl.exe", "-e", "docker", "exec", "-i", "a2w-pgensayo-postgres", "psql", "-p", "25432"]
+PSQL += ["-U", "a2w_ensayo", "-d", "a2w_ensayo", "-v", "ON_ERROR_STOP=1", "-At"]
 
 
 def _sample() -> dict:
     return json.loads(FIXTURE.read_text(encoding="utf-8"))
+
+
+def _table(erd: dict, name: str) -> dict:
+    return next(t for t in erd["tables"] if t["name"] == name)
 
 
 def _field(name: str, type_: int, size: int = 4, default: str = "", attributes: int = 1) -> dict:
@@ -54,6 +73,19 @@ def _ok(erd: dict, tmp_path: Path, *args: str, backend: str = "NoConformidades_D
     return result.stdout
 
 
+def _psql(sql: str) -> subprocess.CompletedProcess:
+    return subprocess.run(PSQL, input=sql.encode("utf-8"), capture_output=True, timeout=300)
+
+
+def _container_reachable() -> bool:
+    if shutil.which("wsl.exe") is None:
+        return False
+    try:
+        return _psql("SELECT 1;").returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
+
+
 def test_default_schema_is_the_app_name_with_legacy_suffix(tmp_path: Path) -> None:
     assert "CREATE SCHEMA IF NOT EXISTS " + SCHEMA + ";" in _ok(_sample(), tmp_path)
     out = _ok(_sample(), tmp_path, backend="Correos_datos")
@@ -68,6 +100,14 @@ def test_linked_tables_are_not_created_and_are_listed(tmp_path: Path) -> None:
     header = "-- Linked tables, not created (they belong to their own backend): "
     assert header + '"TbExpedientes"' in out
     assert "TABLE IF NOT EXISTS " + SCHEMA + '."TbExpedientes"' not in out
+
+
+def test_identifiers_keep_the_exact_access_name_quoted(tmp_path: Path) -> None:
+    erd = _sample()
+    _table(erd, "TbLogCache")["fields"].append(_field("Nemotécnico", 10, size=50))
+    out = _ok(erd, tmp_path, "--collation", "none")
+    assert "CREATE TABLE IF NOT EXISTS " + SCHEMA + '."TbCacheNCProyecto" (' in out
+    assert '  "Nemotécnico" varchar(50)' in out
 
 
 @pytest.mark.parametrize(
@@ -113,6 +153,45 @@ def test_autonumber_long_is_identity_by_default(tmp_path: Path) -> None:
     assert "T.ReplicaID" in result.stderr
 
 
+def test_indexes_become_primary_key_unique_and_plain_indexes(tmp_path: Path) -> None:
+    out = _ok(_sample(), tmp_path)
+    anexos = SCHEMA + '."TbNCInformacionRACAnexos"'
+    assert '  CONSTRAINT "TbLogCache_PrimaryKey" PRIMARY KEY ("IDLog")\n' in out
+    assert (
+        'CREATE UNIQUE INDEX IF NOT EXISTS "TbNCInformacionRACAnexos_Segunda" ON '
+        + anexos
+        + ' ("IDInformacionRAC", "NombreArchivo");'
+    ) in out
+    log = SCHEMA + '."TbLogCache"'
+    assert 'CREATE INDEX IF NOT EXISTS "TbLogCache_idxLogCache_Fecha" ON ' + log in out
+    assert 'INDEX IF NOT EXISTS "TbLogCache_PrimaryKey"' not in out
+
+
+def test_long_index_names_fit_postgres_and_stay_distinct(tmp_path: Path) -> None:
+    erd = _one_table(_field("IDExpediente", 4))
+    erd["tables"][0]["name"] = "TbExpedientesCodigoCompras"
+    names = ["TbExpedientesTbExpedientesCodigoCompras", "TbExpedientesTbExpedientesCodigoCompras2"]
+    erd["tables"][0]["indexes"] = [
+        {"name": n, "primary": False, "unique": False, "fields": ["IDExpediente"]} for n in names
+    ]
+    out = _ok(erd, tmp_path)
+    emitted = re.findall(r'CREATE INDEX IF NOT EXISTS "([^"]+)"', out)
+    assert len(set(emitted)) == 2
+    assert all(len(n.encode("utf-8")) <= 63 for n in emitted)
+
+
+def test_tables_without_primary_key_are_created_and_listed(tmp_path: Path) -> None:
+    assert "without primary key" not in _ok(_sample(), tmp_path)
+    erd = _sample()
+    rac = _table(erd, "TbNCInformacionRAC")
+    rac["indexes"] = [i for i in rac["indexes"] if not i["primary"]]
+    out = _ok(erd, tmp_path)
+    header = "-- Tables without primary key (not updatable through ODBC without a key): "
+    assert header + '"TbNCInformacionRAC"' in out
+    assert "CREATE TABLE IF NOT EXISTS " + SCHEMA + '."TbNCInformacionRAC" (' in out
+    assert '"TbNCInformacionRAC_PrimaryKey"' not in out
+
+
 def test_required_fields_are_not_null(tmp_path: Path) -> None:
     out = _ok(_sample(), tmp_path)
     assert '  "IDNoConformidad" integer NOT NULL,\n' in out
@@ -125,8 +204,27 @@ def test_access_defaults_are_translated(tmp_path: Path) -> None:
     assert '  "FechaOperacion" timestamp(0) without time zone DEFAULT LOCALTIMESTAMP(0),\n' in out
     assert '  "Version" smallint DEFAULT 1,\n' in out
     assert '  "DuracionMs" integer DEFAULT 0,\n' in out
-    assert '  "CacheValida" boolean DEFAULT true\n' in out
-    assert '  "Exito" boolean DEFAULT false\n' in out
+    assert '  "CacheValida" boolean DEFAULT true,\n' in out
+    assert '  "Exito" boolean DEFAULT false,\n' in out
+
+
+@pytest.mark.parametrize(
+    ("type_", "size", "access", "expected"),
+    [
+        (1, 1, "True", "boolean DEFAULT true"),
+        (1, 1, "-1", "boolean DEFAULT true"),
+        (1, 1, "False", "boolean DEFAULT false"),
+        (1, 1, "0", "boolean DEFAULT false"),
+        (7, 8, "2", "double precision DEFAULT 2"),
+        (10, 50, '"Pendiente"', "varchar(50) DEFAULT 'Pendiente'"),
+        (10, 50, '"O\'Neil"', "varchar(50) DEFAULT 'O''Neil'"),
+    ],
+)
+def test_access_literal_defaults(
+    tmp_path: Path, type_: int, size: int, access: str, expected: str
+) -> None:
+    erd = _one_table(_field("F", type_, size=size, default=access))
+    assert '  "F" ' + expected + "\n" in _ok(erd, tmp_path, "--collation", "none")
 
 
 def test_untranslated_default_is_a_comment_and_a_warning(tmp_path: Path) -> None:
@@ -154,6 +252,24 @@ def test_collation_ci_applies_to_text_columns_only(tmp_path: Path) -> None:
     assert _run(_sample(), tmp_path, "--collation", "es").returncode == 2
 
 
+def test_only_enforced_relations_between_local_tables_become_foreign_keys(tmp_path: Path) -> None:
+    out = _ok(_sample(), tmp_path)
+    fk = (
+        "ALTER TABLE " + SCHEMA + '."TbNCInformacionRACAnexos" ADD CONSTRAINT '
+        '"fk_TbNCInformacionRACTbNCInformacionRACAnexos" FOREIGN KEY ("IDInformacionRAC") '
+        "REFERENCES " + SCHEMA + '."TbNCInformacionRAC" ("IDInformacionRAC") '
+        "ON UPDATE CASCADE ON DELETE CASCADE;"
+    )
+    assert fk in out
+    assert out.count("FOREIGN KEY") == 1
+    assert "-- Relation not emitted (table not local): TbNoConformidadesTbNCInformacionRAC" in out
+    erd = _sample()
+    erd["relations"][1]["attributes"] = 4352 | 2
+    out = _ok(erd, tmp_path)
+    assert "FOREIGN KEY" not in out
+    assert "-- Relation not emitted (not enforced by Access): TbNCInformacionRACTb" in out
+
+
 def test_output_is_deterministic_idempotent_and_confined_to_its_schema(tmp_path: Path) -> None:
     out = _ok(_sample(), tmp_path)
     reversed_erd = _sample()
@@ -165,3 +281,40 @@ def test_output_is_deterministic_idempotent_and_confined_to_its_schema(tmp_path:
     assert "search_path" not in out
     for statement in re.findall(r"^(?:CREATE|ALTER) (?:TABLE|INDEX|UNIQUE).*$", out, re.M):
         assert SCHEMA + "." in statement
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_real_corpus_generates_without_error(tmp_path: Path, backend: str) -> None:
+    if CORPUS is None or not (CORPUS / backend / "erd.json").is_file():
+        pytest.skip("PGENSAYO_ERD_DIR does not hold the erd.json of " + backend)
+    erd = json.loads((CORPUS / backend / "erd.json").read_text(encoding="utf-8-sig"))
+    result = _run(erd, tmp_path, backend=backend)
+    assert result.returncode == 0, result.stderr
+    local = [t for t in erd["tables"] if not t["linked"]]
+    assert result.stdout.count("CREATE TABLE IF NOT EXISTS ") == len(local)
+    summary = result.stderr.strip().splitlines()[-1]
+    assert summary.startswith(f"{backend}: {len(local)} tables, ")
+    print(summary)
+
+
+@pytest.mark.integration
+def test_noconformidades_ddl_applies_twice_to_the_rehearsal_container(tmp_path: Path) -> None:
+    source = CORPUS / "NoConformidades_Datos" / "erd.json" if CORPUS else None
+    if source is None or not source.is_file():
+        pytest.skip("PGENSAYO_ERD_DIR does not hold NoConformidades_Datos/erd.json")
+    if not _container_reachable():
+        pytest.skip("a2w-pgensayo-postgres is not reachable through wsl.exe docker exec")
+    erd = json.loads(source.read_text(encoding="utf-8-sig"))
+    schema = f"t3_check_{secrets.token_hex(4)}_legacy"
+    ddl = _ok(copy.deepcopy(erd), tmp_path, "--schema", schema)
+    try:
+        for _ in range(2):
+            applied = _psql(ddl)
+            assert applied.returncode == 0, applied.stderr.decode("utf-8", "replace")
+        count = _psql(
+            f"SELECT count(*) FROM information_schema.tables WHERE table_schema = '{schema}';"
+        )
+        local = [t for t in erd["tables"] if not t["linked"]]
+        assert count.stdout.decode().strip() == str(len(local))
+    finally:
+        _psql(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE;')
