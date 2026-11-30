@@ -70,6 +70,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from host_plan import PLAN_403_MARKER, is_plan_403  # noqa: E402
 
+# #1793: la forma de `stop_the_line` vive en assets/stop_the_line_contract.py, el
+# mismo modulo que usa el merge gobernado, para que los dos gates no puedan
+# divergir: un contrato con la forma rota no pasa este gate para fallar solo al
+# fusionar.
+from stop_the_line_contract import (  # noqa: E402
+    STOP_THE_LINE_KEY,
+    StopTheLineShapeError,
+    stop_the_line_switch,
+)
+
 HOST_ENFORCED = "host-enforced"
 DOCUMENTED_ONLY = "documented-only"
 RUNNER_ENFORCED = "runner-enforced"
@@ -121,6 +131,21 @@ def validate_backup_publisher(pin: object) -> None:
     msg = ("deploy_backup_publisher must be {check_name: non-empty string, app_id: integer >= 0, "
            f"todo?: string}} with no other keys; {problem}")
     raise ContractError(msg)
+
+def validate_stop_the_line(data: dict) -> None:
+    """#1793: la forma de `stop_the_line`, con la misma regla que el merge gobernado.
+
+    El modulo compartido decide cual es la forma valida; aqui una forma rota se
+    traduce al exit 2 del gate de deriva: un contrato que este gate acepta no
+    puede fallar solo al intentar fusionar (HR-3).
+    """
+    if STOP_THE_LINE_KEY not in data:
+        return
+    try:
+        stop_the_line_switch(data)
+    except StopTheLineShapeError as exc:
+        raise ContractError(str(exc)) from exc
+
 
 ADVISORY_CHECKS_ERROR = ("advisory_checks must be a list of non-empty glob patterns "
                          "(the check names that do not block the merge, #1762)")
@@ -183,6 +208,7 @@ def validate_contract(data: object) -> dict:
             "(the self-hosted runner that applies runner-enforced rules)")
     if "deploy_backup_publisher" in data:
         validate_backup_publisher(data["deploy_backup_publisher"])
+    validate_stop_the_line(data)
     contract: dict = {"labels": {}, "required_checks": {}, "merge_methods": {}, "protection": {}, "rulesets": [],
                       "host_capabilities": {cap: caps.get(cap, "available") for cap in CAPABILITIES}}
     for where in ("labels", "required_checks"):

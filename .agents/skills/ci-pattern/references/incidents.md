@@ -45,6 +45,12 @@ redactado se marca de forma explícita (`[IP interna redactada]`), nunca se borr
 en silencio. El gate de la fase 5 bloquea secretos, datos personales y evidencia
 declarada sin hash ni ubicación; las IPs, los hostnames y los comandos internos
 están permitidos (el repositorio es privado y lo ven las mismas personas).
+El gate distingue la declaración de evidencia del uso corriente de las palabras
+«evidencia» o «adjunto». Declara evidencia la línea en que la palabra es la
+etiqueta y va seguida de `:` (`- Evidencia: …`, `Evidencia: …`), o la que lleva
+la marca `[evidencia redactada]`. El uso corriente («cada adjunto», «16 adjuntos
+indexados», «Preservar evidencia: archive completo…») no es una declaración y no
+da hallazgo. Una declaración sin `sha256` ni ubicación sigue siendo un hallazgo.
 
 ## Lecciones que generaliza
 

@@ -925,6 +925,7 @@ baseline versionada con `target`/`target_date`; rechaza lo nuevo, exige encoger 
 fijar lo eliminado, compara contra la copia de la rama base (toda entrada añadida exige campo
 `relaxation` con `reason`/`reference`) y trata la fecha vencida como hallazgo; sin prueba de vida de
 la medición sale por 2 (liveness, HR-3).
+- `assets/gate-hr-contract/` — contrato gate → HR → ruta (#1755, paso a): cada `assets/*/check_*.py` cita una HR que existe en SKILL.md y su ruta aparece en el bloque de esa HR; los incumplimientos de hoy están en `baseline.json` y el ratchet solo reduce (uno nuevo falla, uno corregido también hasta quitarlo del baseline). Sin gate de ejecución: lo corre la suite unitaria.
 - `assets/gates/` — fricción de gates (#1179): `measure_gates.py` mide la línea base sobre un export; `run_gates.py` emite un veredicto único de los gates (en sombra: no es exigido).
 - `assets/deps-chain/` — gate de la cadena de dependencias (HR-76, #1181): un PR que cambia el manifiesto de dependencias (`pyproject.toml` con `[project].dependencies`, `[project].optional-dependencies` o `dependency-groups`) y no cambia su lock (`uv.lock`, `requirements*.lock`, `poetry.lock` del
 mismo directorio) es rojo; el gate nombra el manifiesto, el lock que falta y el comando que lo regenera (`uv lock --project <dir>`). Un manifiesto sin lock no se mide (avisa) y uno ilegible falla cerrado (HR-3). Solo stdlib, sin red y sin ejecutar `git`: recibe la lista de ficheros cambiados del PR.
@@ -956,7 +957,7 @@ mismo directorio) es rojo; el gate nombra el manifiesto, el lock que falta y el 
   (disparador propio y llamada `workflow_call`) separe su cola por instancia:
   sin discriminante, la instancia pendiente se cancela y el PR queda rojo sin defecto (#1145, HR-73);
   la lista de jobs requeridos viene de la política de `required-jobs` y un
-  job requerido ausente de todo workflow analizado es hallazgo.
+  job requerido ausente de todo workflow analizado es hallazgo; fuera de los eventos de PR, el único `true` admitido es un grupo de `concurrency` cuyo nombre termina en el sufijo fijo `-postmerge`, y solo en un workflow que se dispara por `push` a la rama base y por nada más (#4356): la verificación de post-fusión de una fusión más nueva deja obsoleta la anterior.
 - `assets/audit-issue-to-merge.md` — procedimiento reproducible de la auditoría issue→merge del patrón web (HR-10 y protocolo de mejora continua): recorrido ordenado, matriz de enforcement con el vocabulario de las cinco capas, consultas de solo lectura al host, preguntas del patrón con su HR y salida con evidencia `fichero:línea`; Markdown puro, sin script (el check de deriva ejecutable es el gate de host-readback).
 - `assets/host-readback/` — asset de readback del host: contrato de
   ejemplo (`host-contract.example.json`), drift check de solo lectura
@@ -973,7 +974,7 @@ mismo directorio) es rojo; el gate nombra el manifiesto, el lock que falta y el 
 - `references/porting-guide.md` — checklist de pre-vuelo de la adopción fase
   por fase; cada gate cita el incidente real de Cadete (2026-09-30/10-01) que
   lo justifica. Exigido por el GATE DE ADOPCIÓN del §1.
-- `references/gate-verdicts.md` — veredicto de cada gate del inventario con su base.
+- `references/gate-verdicts.md` — veredicto de cada gate del inventario con su base. `references/propagation-fast-path.md` — vía rápida del PR de propagación (#1865): job `propagation-scope` y `marker_lane` para que `required` salga en verde sin el CI caro cuando el PR solo toca `AGENTS.md`, `.team-skills.yaml` o `CLAUDE.md`.
 - `references/benchmark-gentle-ai.md` — ideas transferibles y rechazadas de otro CI.
 - `references/incidents.md` — ejemplo destilado de hotfix, post-mortem y release sobre un incidente real de pérdida de datos.
 - `references/release-runbook.md` — el camino de release y de hotfix paso a

@@ -43,6 +43,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 GIT_TIMEOUT = 15
+#: The bundle may take longer than a plain git call on a large repository
+#: (APAP_WEB, 2026-11-27: ``git bundle create`` did not end in 15 s). It only
+#: carries the commits that the active branch does not have, and it has its own
+#: budget, overridable with ``SAFE_CLEANUP_BUNDLE_TIMEOUT`` (seconds).
+BUNDLE_TIMEOUT_DEFAULT = 300
 EXIT_FAIL_CLOSED = 2
 
 
@@ -96,7 +101,13 @@ class Result:
     deleted: list[str] = field(default_factory=list)
 
 
-def _run_git(args: list[str], cwd: Path) -> subprocess.CompletedProcess:
+def _bundle_timeout() -> int:
+    """The budget of the bundle, in seconds; the default when the variable is not a positive integer."""
+    raw = os.environ.get("SAFE_CLEANUP_BUNDLE_TIMEOUT", "")
+    return int(raw) if raw.isdigit() and int(raw) > 0 else BUNDLE_TIMEOUT_DEFAULT
+
+
+def _run_git(args: list[str], cwd: Path, timeout: int = GIT_TIMEOUT) -> subprocess.CompletedProcess:
     """Ejecuta un subcomando git con timeout. Falla cerrado en OSError."""
     try:
         git = shutil.which("git")
@@ -106,7 +117,7 @@ def _run_git(args: list[str], cwd: Path) -> subprocess.CompletedProcess:
             [git, *args],
             # Salida en UTF-8 sea cual sea el locale (#1601).
             capture_output=True, encoding="utf-8", errors="replace", cwd=cwd,
-            timeout=GIT_TIMEOUT,
+            timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise GitCallFailedError(args[0] if args else "", exc) from exc
@@ -249,17 +260,44 @@ def _create_bundle(repo: Path, branch: str, bundle_dir: Path) -> Path | None:
     bundle_dir.mkdir(parents=True, exist_ok=True)
     safe_name = branch.replace("/", "_").replace("\\", "_")
     bundle_path = bundle_dir / f"{safe_name}.bundle"
-    proc = _run_git(
-        ["bundle", "create", str(bundle_path), branch], cwd=repo
-    )
-    if proc.returncode != 0:
-        return None
-    verify = _run_git(["bundle", "verify", str(bundle_path)], cwd=repo)
-    if verify.returncode != 0:
-        with contextlib.suppress(OSError):
-            bundle_path.unlink()
+    tip = _rev(repo, branch)
+    active = _active_branch(repo)
+    base = f"origin/{active}"
+    # Without origin/HEAD the active branch falls back to the checked-out one, which
+    # may be this very branch: then there is no other base and the bundle is full.
+    revs = [branch]
+    if active != branch and tip is not None and _rev(repo, base) is not None:
+        found = _run_git(["merge-base", tip, base], cwd=repo)
+        fork = found.stdout.strip() if found.returncode == 0 else ""
+        # Only the commits the active branch lacks, so the bundle stays small (the
+        # full-history bundle is what timed out). A branch already contained in the
+        # active branch keeps its tip commit, so the bundle still restores the ref.
+        # Without a common ancestor nothing is excluded: the bundle keeps the full
+        # history, because a prerequisite outside the active branch cannot be restored.
+        if fork:
+            exclude = fork if fork != tip else _rev(repo, f"{tip}^")
+            if exclude is not None:
+                revs = [branch, f"^{exclude}"]
+    try:
+        proc = _run_git(["bundle", "create", str(bundle_path), *revs], cwd=repo,
+                        timeout=_bundle_timeout())
+        ok = proc.returncode == 0 and _run_git(
+            ["bundle", "verify", str(bundle_path)], cwd=repo, timeout=_bundle_timeout()
+        ).returncode == 0
+    except EnvironmentFailError:
+        _discard_bundle(bundle_path)
+        raise
+    if not ok:
+        _discard_bundle(bundle_path)
         return None
     return bundle_path
+
+
+def _discard_bundle(bundle_path: Path) -> None:
+    """A failed bundle leaves nothing behind: neither the file nor its lock."""
+    for leftover in (bundle_path, bundle_path.with_name(bundle_path.name + ".lock")):
+        with contextlib.suppress(OSError):
+            leftover.unlink()
 
 
 def _bundle_step(repo: Path, branch: str, bundle_path: Path | None) -> tuple[Path | None, Result | None]:

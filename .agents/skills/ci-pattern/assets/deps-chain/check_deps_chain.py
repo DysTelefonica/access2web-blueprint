@@ -36,9 +36,12 @@ LOCK_NAMES = ("uv.lock", "requirements*.lock", "poetry.lock")
 #: Comando canonico para re-resolver el lock de un directorio.
 RELOCK_COMMAND = "uv lock --project <dir>"
 
-#: Como se documenta el comando de exportacion de un lock.
-EXPORT_COMMAND = ("uv export --project <dir> --frozen --no-emit-project --extra dev "
-                   "--format requirements-txt --no-annotate --no-header")
+#: Comando base de exportacion de un lock (#1848): sin grupo de desarrollo ni cabecera.
+EXPORT_COMMAND = ("uv export --project <dir> --frozen --no-emit-project "
+                  "--format requirements-txt --no-annotate --no-header")
+#: El lock de desarrollo exporta el extra `dev`; el de runtime excluye el grupo `dev`.
+DEV_EXPORT_FLAG = "--extra dev"
+RUNTIME_EXPORT_FLAG = "--no-dev"
 
 
 class ManifestUnreadableError(RuntimeError):
@@ -123,13 +126,41 @@ def _changed_manifests(repo: Path, changed_files: list[str]) -> list[Path]:
     return out
 
 
+def header_export_command(lock: Path) -> str | None:
+    """#1848: el comando de exportación que escribe la cabecera de un lock de `uv export`.
+
+    `uv` anota en la cabecera (`#    uv export ...`) el comando que generó el lock;
+    ese comando es el que lo regenera, sin adivinar por el nombre del fichero.
+    """
+    try:
+        head = lock.read_text(encoding="utf-8", errors="replace").splitlines()[:40]
+    except OSError:
+        return None
+    for line in head:
+        text = line.lstrip("#").strip()
+        if text.startswith("uv export "):
+            return text
+    return None
+
+
 def regeneration_command(repo: Path, lock: Path, directory: str) -> str:
-    """El comando que regenera ESE lock (#1693): cada tipo de lock tiene el suyo."""
+    """El comando que regenera ESE lock (#1693, #1848): cada tipo de lock tiene el suyo.
+
+    Un `requirements*.lock` usa el comando de su cabecera; sin cabecera, un lock
+    de desarrollo (`dev` en el nombre) exporta el extra `dev` y el resto excluye
+    el grupo `dev`. Un lock de runtime nunca sale con las dependencias de desarrollo.
+    """
     relative = lock.relative_to(repo).as_posix()
     if lock.name == "uv.lock":
         return RELOCK_COMMAND.replace("<dir>", directory)
     if lock.name.startswith("requirements") and lock.name.endswith(".lock"):
-        return f"{EXPORT_COMMAND.replace('<dir>', directory)} --output-file {relative}"
+        command = header_export_command(lock)
+        if command is None:
+            flag = DEV_EXPORT_FLAG if "dev" in lock.name else RUNTIME_EXPORT_FLAG
+            command = f"{EXPORT_COMMAND.replace('<dir>', directory)} {flag}"
+        if "--output-file" not in command:
+            command += f" --output-file {relative}"
+        return command
     return f"cd {directory} && poetry lock"
 
 

@@ -38,6 +38,7 @@ PR_SIZE_GATE = SKILL_ROOT / "assets" / "pr-size" / "check_pr_size.py"
 BRANCH_NAME_GATE = SKILL_ROOT / "assets" / "branch-name" / "check_branch_name.py"
 PR_CONTRACT_GATE = SKILL_ROOT / "assets" / "pr-contract" / "check_pr_contract.py"
 PR_CONTRACT_LOCAL = BIN / "pr_contract_local.py"
+WORKFLOW_OVERLAP_GATE = SKILL_ROOT / "assets" / "runner-controls" / "workflow_overlap.py"
 CLI_BIN = BIN / "ci-pattern"
 
 DEFAULT_BRANCH_PATTERN = (
@@ -228,6 +229,41 @@ def _gate_size_local(base, labels, gate):
     return [("pr-size", "ok" if code == 0 else "fail", detail)]
 
 
+def _git_lines(args):
+    """Líneas de salida de `git <args>`; un fallo de git es entrada inválida (exit 2)."""
+    try:
+        proc = subprocess.run(  # noqa: S603 — git en PATH, args de control.
+            ["git", *args], capture_output=True, encoding="utf-8", errors="replace",  # noqa: S607
+            check=False, timeout=60, shell=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise _PreflightInputError(f"git {args[0]}: {exc}") from exc  # noqa: TRY003
+    if proc.returncode != 0:
+        raise _PreflightInputError(f"git {args[0]}: {proc.stderr.strip()}")  # noqa: TRY003
+    return [line for line in proc.stdout.splitlines() if line]
+
+
+def _gate_workflow_overlap(base, gate):
+    """#1735: avisa antes del push si la rama y la base tocan el mismo workflow.
+
+    Mismo criterio que el gate del merge (#783), compartido en
+    `runner-controls/workflow_overlap.py`. Es un aviso: el merge sigue siendo el
+    que decide."""
+    base_ref = _resolve_draft_base(base)
+    merge_base = _git_lines(["merge-base", base_ref, "HEAD"])
+    if not merge_base:
+        raise _PreflightInputError(f"no hay merge-base entre «{base_ref}» y HEAD")  # noqa: TRY003
+    branch = _git_lines(["diff", "--name-only", "--no-renames", merge_base[0], "HEAD"])
+    base_side = _git_lines(["diff", "--name-only", "--no-renames", merge_base[0], base_ref])
+    shared = gate.shared_workflow_files(branch, base_side)
+    if not shared:
+        return []
+    return [("workflow-overlap", "advisory",
+             f"la rama y «{base_ref}» tocan {', '.join(shared)} desde el merge-base: "
+             "el gate del merge no puede fusionar contenido de workflow nuevo con "
+             "GITHUB_TOKEN (sin permiso `workflows`, #783). Fusione la base en la rama "
+             f"antes del push: git fetch origin && git merge {base_ref}")]
+
+
 def _run_draft_preflight(body, base, labels, as_json, title=None):
     """Ejecuta cuerpo, tamaño y título sin API, gh ni red."""
     issue_spec = _load_gate("check_issue_spec", ISSUE_SPEC_GATE)
@@ -237,6 +273,8 @@ def _run_draft_preflight(body, base, labels, as_json, title=None):
         title, _load_gate("check_pr_contract", PR_CONTRACT_GATE)))
     findings.extend(_gate_size_local(
         base, labels, _load_gate("check_pr_size", PR_SIZE_GATE)))
+    findings.extend(_gate_workflow_overlap(
+        base, _load_gate("workflow_overlap", WORKFLOW_OVERLAP_GATE)))
     return _emit(findings, as_json)
 
 
@@ -296,7 +334,7 @@ def run_preflight(  # noqa: PLR0913 — orquestador de gates; kwargs 1:1 con la 
     *, body_file, repository="", branch=None,
     branch_pattern=DEFAULT_BRANCH_PATTERN, actor="", policy="",
     changed_files_file=None, with_adoption=False, repo="",
-    fetch_issue=None, as_json=False, draft=False, base=None, labels=(),
+    fetch_issue=None, as_json=False, draft=False, base=None, labels=(), base_ref=None,
     title=None,
 ):
     """Ejecuta el preflight; devuelve el código de salida (0/1/2)."""
@@ -324,6 +362,9 @@ def run_preflight(  # noqa: PLR0913 — orquestador de gates; kwargs 1:1 con la 
         findings.extend(_gate_pr_title(
             title, _load_gate("check_pr_contract", PR_CONTRACT_GATE)))
         _collect_adoption(findings, with_adoption, repo)
+        if base_ref:
+            findings.extend(_gate_workflow_overlap(
+                base_ref, _load_gate("workflow_overlap", WORKFLOW_OVERLAP_GATE)))
     except _PreflightInputError as exc:
         print(f"pr preflight: {exc}", file=sys.stderr)
         return EXIT_USAGE
@@ -337,6 +378,8 @@ def _build_parser():
                    help="Título del PR (HR-93: de él sale el tipo).")
     p.add_argument("--draft", action="store_true",
                    help="Modo API-free de cuerpo y tamaño; exige --base.")
+    p.add_argument("--base-ref", default=None,
+                   help="Rama base para el solape de workflows (#1735); sin ella no se mide.")
     p.add_argument("--base", default=None,
                    help="Rama base del borrador; obligatoria con --draft.")
     p.add_argument("--label", action="append", default=[],
@@ -438,7 +481,8 @@ def main(argv=None):
         branch=args.branch, branch_pattern=args.branch_pattern, actor=args.actor,
         policy=args.policy, changed_files_file=args.changed_files_file,
         with_adoption=args.with_adoption, repo=args.repo,
-        fetch_issue=fetch_issue, as_json=args.as_json, title=args.pr_title)
+        fetch_issue=fetch_issue, as_json=args.as_json, base_ref=args.base_ref,
+        title=args.pr_title)
 
 
 if __name__ == "__main__":

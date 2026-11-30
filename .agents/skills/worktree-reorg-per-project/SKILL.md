@@ -4,8 +4,8 @@ description: "Trigger: worktree reorg per project, clean main. Reorganize git wo
 license: Apache-2.0
 metadata:
   author: ardelpeal
-  version: 2.0.1
-  last_verified: 2026-09-05
+  version: 2.1.0
+  last_verified: 2026-11-20
   scope: ['universal']
   auto_invoke: ['reorganizing worktrees per project']
   tiers: ['universal']
@@ -103,6 +103,41 @@ git -C $wtRoot commit -m "chore(dysflow): align .dysflow/project.json to this wo
 Also update the allowlist if the branch will add new `Test_*` procedures: append each new procedure name to `capabilities.procedures.allow` in the same commit.
 
 Why: the runtime resolves `frontendFile` under the worktree that physically owns `.dysflow/project.json`, but explicit `projectRoot` and `destinationRoot` stay cached and must point at the worktree, otherwise writes land in the wrong tree. See DysTelefonica/dysflow#1662 (config drift) and DysTelefonica/dysflow#1663 (allowlist drift).
+
+### Phase 1.6 — Pin the engram project identity (ALWAYS)
+
+Engram must resolve the same canonical project from `main`, from every linked worktree and from the sibling container. The layout alone does not guarantee it (engram 3.7.2, observed 2026-11-20):
+
+| cwd | Default resolution | Why |
+|---|---|---|
+| `<project>\` | basename of `<project>`, lowercased (`00_condor`) | source `git_root`, not the remote name |
+| `<project>-worktrees\<wt>\` | same basename of `<project>` (`00_condor`) | `git_root` resolves to the main worktree, not the linked one |
+| `<project>-worktrees\` | `unsorted` | the container is not a git repository |
+
+So a project whose main folder carries a prefix (`00_CONDOR`) or a different name than the canonical engram project (`condor`) fragments its memories, and the container always lands in `unsorted`. A `.engram/config.json` alone does not fix it: `00_HPS` has one with `hps` and the resolver still returns `00_hps`.
+
+Pin it with aliases. They live in the engram store, not in the repository, and cover main, every linked worktree and the container in one go:
+
+```powershell
+$canonical = 'condor'                       # the enrolled engram project; never invent one
+$key = $proj.ToLowerInvariant()             # e.g. '00_condor'
+
+# 1. Map the main folder key to the canonical project (skip when they already match)
+if ($key -ne $canonical) { engram projects alias set --key $key --project $canonical }
+
+# 2. Map the sibling container
+engram projects alias set --cwd "C:\00repos\codigo\$proj-worktrees" --project $canonical
+
+# 3. Verify: all three must print the canonical project with enrolled = True
+foreach ($c in @("C:\00repos\codigo\$proj", "C:\00repos\codigo\$proj-worktrees", $wtRoot)) {
+    engram projects alias resolve --cwd $c | ConvertFrom-Json |
+        ForEach-Object { '{0} => {1} (enrolled={2})' -f $c, $_.project, $_.enrolled }
+}
+```
+
+The canonical project is the one enrolled in engram cloud. Name the GitHub repository exactly like it whenever possible (`DysTelefonica/condor` ↔ `condor`). If you do not know which project is canonical, ask the user before creating any alias; an alias to the wrong project scatters future memories just as badly. Aliases only steer future writes: memories already saved under `00_condor` stay there until the user consolidates them (`engram-project-hygiene`).
+
+Reference: `00_CADETE` already carries `key 00_cadete -> cadete` and `cwd 00_CADETE-worktrees -> cadete`, and resolves to `cadete` from all three places.
 
 ### Phase 2 — Move each scattered worktree out of the project (SECOND)
 
@@ -222,6 +257,10 @@ git -C "C:\00repos\codigo\$proj" rev-parse --show-toplevel
 git -C "C:\00repos\codigo\$proj" status --short --branch
 # Should show: `## main...origin/main` plus any preserved dirty files.
 
+# Engram identity: main, container and each linked worktree resolve to the canonical project
+engram projects alias resolve --cwd "C:\00repos\codigo\$proj-worktrees"
+# Expected: "project": "<canonical>", "enrolled": true (never "unsorted" or "00_<proj>")
+
 # If main was the active worktree during reorganization, dirty state survives.
 # The reorganization only moves files; it does NOT modify the working tree content.
 ```
@@ -244,6 +283,7 @@ git -C "C:\00repos\codigo\$proj" status --short --branch
 | 11 | `.codegraph/codegraph.db` lock from MCP codegraph server (not AV / Indexer) | `Process cannot access the file because it is being used by another process` on Move-Item. The lock is held by 4 `codegraph.exe` + N node processes of the MCP codegraph-vba server. | Waiting 5-10s does NOT release it. Either kill the MCP processes (`Stop-Process` on `codegraph.exe` + node processes whose path contains `codegraph-vba`), or accept the directory as residual and move on. The user prefers to close other active sessions first before killing the MCP. |
 | 12 | `Move-Item -LiteralPath src dst` fails when destination is a child path that already contains a directory of the same name nested inside | `Cannot create 'X' because a file or directory with the same name already exists`. Happens when a previous partial move created the dest with subdirs. | Copy the loose files (`codegraph.db`, `daemon.log`, etc.) individually with `Copy-Item -Force`, then `Remove-Item -Recurse -Force` on the source. Don't try to merge whole dirs. |
 | 13 | Container already exists but is empty / stale | `git worktree move` fails because the dest dir exists with a `.git` file from a previous run. | `Remove-Item -LiteralPath $dest\.git -Force` (and prune), then retry the move. |
+| 14 | Engram files memories under `00_<proj>`, `<wt-name>` or `unsorted` | Memories saved from main, a worktree or the container do not appear under the canonical project. | Phase 1.6: alias the main folder key and the container to the canonical project, then verify with `engram projects alias resolve --cwd`. Do not move main and the worktrees into one folder to fix it: that is the v1 layout and the container still is not a git repo. |
 
 ## Special Cases
 
@@ -321,6 +361,8 @@ For orphan dirs without git tracking:
 - The user's shared AGENTS.md (`~/.config/opencode/AGENTS.md`, `~/.codex/AGENTS.md`, `~/.claude/CLAUDE.md`) references this skill — the AI auto-loads it when needed via the `available_skills` mechanism.
 
 ## Changelog
+
+- **v2.1** (2026-11-20): new Phase 1.6 pins the engram project identity with `engram projects alias set` for the main folder key and the sibling container, plus its verification and gotcha #14. Without it, engram resolved `00_<proj>` from main and worktrees and `unsorted` from the container (DysTelefonica/team-skills#1782).
 
 - **v2.0** (2026-08-13): inverted convention. Main stays at the project root (classic git layout); linked worktrees live in a sibling `<project>-worktrees\` container **outside** the repo. `.git\` remains a directory. Supersedes the v1 "main inside `00_main/` + nested worktrees + `.git` FILE" layout.
 - **v1.0** (2026-07-23): initial convention. Main in `<project>/00_main/`, linked worktrees in `<project>/<wt-name>/`, `.git` as a FILE pointing to `00_main/.git`.

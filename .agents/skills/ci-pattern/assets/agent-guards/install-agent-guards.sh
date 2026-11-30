@@ -52,8 +52,11 @@ root=$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null) || {
 }
 hooks_abs=$(git -C "$repo" config --get core.hooksPath 2>/dev/null)
 if [ -n "$hooks_abs" ]; then
+  # Absoluta: POSIX (/...), unidad de Windows (C:/... o C:\...) o UNC (\\servidor\...).
+  # Git Bash en Windows guarda core.hooksPath con unidad: tratarla como relativa
+  # le antepone el toplevel y el instalador apunta dentro del checkout (#1846).
   case "$hooks_abs" in
-    /*) hooks_dir="$hooks_abs" ;;
+    /*|[A-Za-z]:[/\\]*|\\\\*) hooks_dir="$hooks_abs" ;;
     *)  hooks_dir="$root/$hooks_abs" ;;
   esac
 else

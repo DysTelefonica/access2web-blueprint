@@ -12,6 +12,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import check_runner_binding  # noqa: E402
+
 ASSET = Path(__file__).resolve().parent.parent / "check_runner_binding.py"
 
 LABEL = "cadete"
@@ -103,6 +106,20 @@ class RunnerBindingTests(unittest.TestCase):
                               capture_output=True, text=True, timeout=60)
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
         self.assertIn("fail", (proc.stdout + proc.stderr).lower())
+
+
+class RequiredDispatchInputsTests(unittest.TestCase):
+    """#1819: el lector de inputs obligatorios de workflow_dispatch."""
+
+    def test_returns_only_required_inputs(self):
+        text = ("name: m\non:\n  workflow_dispatch:\n    inputs:\n      pr:\n"
+                "        required: true\n      note:\n        required: false\n"
+                "jobs:\n  j:\n    runs-on: x\n")
+        self.assertEqual(check_runner_binding.required_dispatch_inputs(text), {"pr"})
+
+    def test_without_inputs_returns_empty(self):
+        text = "name: m\non:\n  workflow_dispatch:\njobs:\n  j:\n    runs-on: x\n"
+        self.assertEqual(check_runner_binding.required_dispatch_inputs(text), set())
 
 
 if __name__ == "__main__":

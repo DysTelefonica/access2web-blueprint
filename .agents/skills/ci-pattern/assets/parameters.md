@@ -205,6 +205,16 @@ mal tipada. Reglas que el adoptante debe respetar:
 - **Ni claves ni subclaves duplicadas**: la subclave repetida es entrada inválida
   (exit 2), no una sobrescritura silenciosa.
 
+## Convención fija: el sufijo `-postmerge` (no es un parámetro)
+
+Un grupo de `concurrency` cuyo nombre termine en el sufijo fijo `-postmerge` es el único que
+admite `cancel-in-progress: true`, y solo en un workflow que se dispara por `push` a la rama base
+y por nada más: la verificación de post-fusión de una fusión más nueva deja obsoleta la anterior
+(#4356, APAP_WEB#4356). El sufijo no se configura, no es un parámetro del contrato de adopción y
+no tiene lista de excepciones: el gate `assets/workflow-policy/check_workflow_policy.py` lo exige
+junto al disparo por `push` a la rama base. Cualquier otro grupo con `true` en la rama base —y
+cualquier `-postmerge` en un workflow con evento de PR o con `schedule`— es hallazgo.
+
 ## Checks advisory del host-contract (`advisory_checks`, no es un parámetro)
 
 El consumer declara en `.github/host-contract.json` la clave opcional `advisory_checks`: una

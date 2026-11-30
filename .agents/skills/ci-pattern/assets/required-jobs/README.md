@@ -226,10 +226,11 @@ El gate compara la política del PR contra esa copia.
 | Cambio respecto a la base | Clase | Exige `relaxation` |
 |---|---|---|
 | Job retirado de `required_jobs` | Relajación | Sí |
-| Entrada añadida a `accepted_skips` de un evento | Relajación | Sí |
+| Entrada añadida a `accepted_skips` de un evento, para un job que la base ya exigía | Relajación | Sí |
 | Evento añadido | Relajación | Sí |
 | Skip añadido a `docs_only_lane.skips`, o cambio de `event`, `gate_job` u `output` del lane | Relajación | Sí |
 | Job añadido, skip retirado o evento retirado | Endurecimiento | No |
+| Entrada añadida a `accepted_skips` de un evento, para un job que la base NO exigía | Endurecimiento | No |
 
 Una relajación solo pasa si la política del PR lleva el campo `relaxation`:
 

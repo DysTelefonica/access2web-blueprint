@@ -2454,7 +2454,8 @@ def _operating_doc_lifecycle_lines(params, host, jobs, entrypoint, repo=None):
         "  Hecho: todos los checks en pass sobre la cabeza y la base actuales.",
         ("- **9. Merge gobernado.** El merge lo decide un humano con CI en verde. "
          "Un agente lo despacha solo por orden explícita y registrada de un mantenedor "
-         "con cuenta con permiso de escritura en el repositorio, por el camino gobernado "
+         "con una identidad (persona o App) con permiso de escritura en el repositorio, "
+         "por el camino gobernado "
          "y nunca con `--admin`. "
          if _agent_roles_enabled(repo) else
          "- **9. Merge gobernado.** Con la CI en verde, el agente que lleva la issue "
@@ -2557,6 +2558,23 @@ def _governed_merge_workflow(repo):
         return str(files[0])
 
 
+def _governed_merge_command(repo, gm, name):
+    """#1819: `gh workflow run` con los inputs obligatorios del workflow gobernado
+    (alfabeticos, `pr` primero). Sin legible o sin mas inputs: el comando de siempre."""
+    base = f"gh workflow run {name} -f pr=<N>"
+    controls = Path(__file__).resolve().parent.parent / "runner-controls"
+    if str(controls) not in sys.path:
+        sys.path.insert(0, str(controls))
+    try:
+        import check_runner_binding as binding
+        text = (Path(repo) / gm).read_text(encoding="utf-8")
+        required = binding.required_dispatch_inputs(text)
+    except (ImportError, OSError, ValueError):
+        return base
+    extra = "".join(f" -f {key}=<{key}>" for key in sorted(required - {"pr"}))
+    return base + extra
+
+
 def _integrated_tree_lines():
     """#1303: evidencia del arbol integrado del merge gobernado (#1265). Los codigos
     de salida son los de references/integrated-tree-evidence.md, copiados tal cual;
@@ -2589,8 +2607,8 @@ def _operating_doc_merge_lines(repo, allowed_merges):
     roles = _agent_roles_enabled(repo)
     if roles:
         who = ("- El merge lo decide un humano con CI en verde. Un agente lo despacha solo por "
-               "orden explícita y registrada de un mantenedor con cuenta con permiso de "
-               "escritura en el repositorio, nunca con `--admin`.")
+               "orden explícita y registrada de un mantenedor con una identidad (persona o App) "
+               "con permiso de escritura en el repositorio, nunca con `--admin`.")
     else:
         who = (f"- El merge gobernado lo lanza el agente que lleva la issue, con el perfil del "
                f"{SESSION_ADMIN}, cuando la CI está en verde; nunca con `--admin`.")
@@ -2605,7 +2623,7 @@ def _operating_doc_merge_lines(repo, allowed_merges):
         lines.append(
             f"- Camino gobernado: el workflow `{name}` (workflow_dispatch) "
             "audita el PR antes de merge y exige CI en verde; lo lanza "
-            f"{launcher} con `gh workflow run {name} -f pr=<N>`.")
+            f"{launcher} con `{_governed_merge_command(repo, gm, name)}`.")
         lines += _integrated_tree_lines()
     return lines
 
@@ -3035,27 +3053,42 @@ def _hr_blocks(lines):
     return [(hr, "\n".join(cuerpo)) for hr, cuerpo in bloques]
 
 
-def _hr_citing_gate(skill, rel):
-    """#1742 / #1756: la línea HR de SKILL.md que cita el asset del gate.
+def _hr_sort_key(hr):
+    """Orden numérico de las HR (HR-2 antes que HR-10; HR-54.5 tras HR-54)."""
+    return [int(part) for part in hr[len("HR-"):].split(".")]
 
-    La cita puede caer en la primera línea de la entrada HR (lo que ya
-    resolví­a) o en su continuación, incluida la sub-regla indentada. Si la
-    primera línea no cita el asset, se lee el bloque entero de la entrada: se
-    prefiere la cita del fichero y, si no hay, la de su carpeta. Un gate que
-    ninguna entrada HR cita devuelve None: el aviso lo dice, sin inventar.
-    """
+
+def _hr_citations(skill, rel):
+    """#1844: las HR que citan el gate, como (fuertes, débiles), ordenadas.
+
+    Fuerte: el bloque de la HR cita la ruta completa del gate. Débil: solo cita
+    la carpeta. Una sola pasada sobre todos los bloques: el resultado no depende
+    del orden de las entradas en SKILL.md."""
     folder = Path(rel).parent.name
     name = Path(rel).name
     lines = (skill / "SKILL.md").read_text(encoding="utf-8").splitlines()
-    for line in lines:
-        m = re.match(r"- \*\*(HR-\d+)", line)
-        if m and f"assets/{folder}/" in line:
-            return m.group(1)
-    bloques = _hr_blocks(lines)
-    for cita in (f"assets/{folder}/{name}", f"assets/{folder}/"):
-        for hr, cuerpo in bloques:
-            if cita in cuerpo:
-                return hr
+    full, folder_only = set(), set()
+    for hr, cuerpo in _hr_blocks(lines):
+        if f"assets/{folder}/{name}" in cuerpo:
+            full.add(hr)
+        elif f"assets/{folder}/" in cuerpo:
+            folder_only.add(hr)
+    folder_only -= full
+    return sorted(full, key=_hr_sort_key), sorted(folder_only, key=_hr_sort_key)
+
+
+def _hr_citing_gate(skill, rel):
+    """#1742 / #1756 / #1844: la(s) HR de SKILL.md que citan el asset del gate.
+
+    Con citas fuertes (la ruta completa) las lista todas, separadas por coma, sin
+    elegir una por orden de fichero. Las débiles (solo la carpeta) son mención de
+    familia y no afirman nada del gate: solo se usan si no hay ninguna fuerte.
+    Un gate que ninguna entrada HR cita devuelve None: el aviso lo dice, sin inventar."""
+    full, weak = _hr_citations(skill, rel)
+    if full:
+        return ", ".join(full)
+    if weak:
+        return ", ".join(weak)
     return None
 
 
@@ -3115,11 +3148,39 @@ def _wired_by_invoked_file(asset, name, invoked):
     return False
 
 
-def _warn_unwired_gates(repo):
+def _phase_zero_inventory(contract):
+    """Inventario de la fase 0 del contrato; lista vacía si no hay uno legible."""
+    phases = contract.get("phases") if isinstance(contract, dict) else None
+    zero = phases.get("0") if isinstance(phases, dict) else None
+    inventory = zero.get("inventory") if isinstance(zero, dict) else None
+    return inventory if isinstance(inventory, list) else []
+
+
+def _equivalent_covered_assets(repo, inventory):
+    """#1747 (2/2): assets canónicos que una entrada `equivalent` VÁLIDA declara
+    cubiertos por su gate del consumer (`target`). Una entrada que no pasa la
+    validación de la fase 0 no cubre nada: el aviso sigue (fallo cerrado).
+    `canonical` se acepta con o sin el prefijo `assets/` de la skill."""
+    covered = set()
+    for entry in inventory:
+        if not isinstance(entry, dict) or entry.get("disposition") != "equivalent":
+            continue
+        artifact = entry.get("artifact")
+        if not isinstance(artifact, str) or not artifact.strip():
+            continue
+        if _equivalent_findings(artifact, entry, repo):
+            continue
+        canonical = entry["canonical"].strip()
+        covered.add(canonical if canonical.startswith("assets/") else "assets/" + canonical)
+    return covered
+
+
+def _warn_unwired_gates(repo, inventory=()):
     """#1742: AVISO por stderr (no fallo) de cada gate distribuido al consumer
     (.agents/skills/ci-pattern/<asset>) que ningún workflow invoca, ni por ruta ni
     por nombre de fichero. Los gates que ejecuta la propia CLI no cuentan: el
-    workflow que corre `adoption check` ya los invoca."""
+    workflow que corre `adoption check` ya los invoca. Un gate que el inventario
+    declara `equivalent` válido (#1747) queda cubierto por su `target` y no avisa."""
     skill = skill_dir()
     vendored = repo / ".agents" / "skills" / "ci-pattern"
     workflows = repo / WORKFLOW_DIR
@@ -3130,9 +3191,10 @@ def _warn_unwired_gates(repo):
     invoked = _invoked_files(repo, text)
     cli_invoked = set(ADOPTION_GATES.values()) | set(RUNNER_BINDING_GATES.values()) \
         | {ENV_ISOLATION_GATE, CI_IMAGES_GATE}
+    covered = _equivalent_covered_assets(repo, inventory)
     for rel in _gate_assets(skill):
         asset = vendored / rel
-        if rel in cli_invoked or not asset.is_file():
+        if rel in cli_invoked or rel in covered or not asset.is_file():
             continue
         # La unidad es la carpeta del gate: un wrapper de la misma carpeta (p. ej.
         # run_docs_links.py) o una copia adoptada en scripts/<carpeta>/ ejecuta el
@@ -3861,7 +3923,19 @@ INCIDENT_PII_PATTERNS = (
     (r"(?i)\b(?:tel[eé]fono|m[oó]vil|celular|whatsapp)\b\s*[:=]?\s*"
      r"\+?[0-9][0-9\s().-]{6,}", "teléfono"),
 )
-INCIDENT_EVIDENCE_RE = re.compile(r"(?i)\b(?:evidencia|evidence|adjunto|attachment)\b")
+# #1781: una línea DECLARA evidencia cuando la palabra es la ETIQUETA de la
+# línea o de un elemento de lista: la palabra inicia la línea (tras sangría y
+# marcador `- `, `* `, `1. `) o va tras un `:`, y va seguida de `:`. El uso
+# corriente («cada adjunto», «16 adjuntos indexados», «Preservar evidencia:
+# archive completo…») no es una declaración: la palabra va en medio de la
+# frase y no etiqueta nada.
+_INCIDENT_EVIDENCE_WORD = r"(?:evidencias?|evidences?|adjuntos?|attachments?)\b"
+INCIDENT_EVIDENCE_DECL_RE = re.compile(
+    r"(?i)(?:^\s*(?:[-*+]\s+|\d+[.)]\s+)*|:\s*)" + _INCIDENT_EVIDENCE_WORD + r"\s*:")
+# Marca explícita de redacción que el gate reconoce: `[evidencia redactada]`.
+INCIDENT_EVIDENCE_REDACTED_RE = re.compile(
+    r"(?i)\[\s*(?:evidencias?|evidences?|adjuntos?|attachments?)\s+"
+    r"(?:redactad[oa]s?|redacted)\s*\]")
 INCIDENT_HASH_RE = re.compile(r"(?i)\b(?:sha256:)?[0-9a-f]{40,64}\b")
 INCIDENT_LOCATION_RE = re.compile(
     r"https?://|s3://|gs://"
@@ -3972,12 +4046,15 @@ def _incident_line_findings(rel, number, line):
                 "personales y las conversaciones con terceros se quedan en el sistema de "
                 "tickets y se referencian por su número (HR-21)")
             break
-    if INCIDENT_EVIDENCE_RE.search(line) and not INCIDENT_HASH_RE.search(line) \
+    if INCIDENT_EVIDENCE_DECL_RE.search(line) \
+            and not INCIDENT_EVIDENCE_REDACTED_RE.search(line) \
+            and not INCIDENT_HASH_RE.search(line) \
             and not INCIDENT_LOCATION_RE.search(line):
         findings.append(
             f"fase 5: '{rel}:{number}' declara evidencia sin `sha256` ni ubicación: cite "
             "la evidencia con su hash y su ubicación de acceso controlado, o márquela "
-            "como redactada de forma explícita (HR-21)")
+            "como redactada con `[evidencia redactada]`; la declaración es la palabra "
+            "como etiqueta de la línea o de un elemento de lista (`Evidencia: …`) (HR-21)")
     return findings
 
 
@@ -5050,7 +5127,7 @@ def _phase_findings(repo, n, decl, contract, seal=None):
             _check_agents_structure(repo, contract) + \
             _check_governance_seals(repo, contract)
     if n == 4:
-        _warn_unwired_gates(repo)
+        _warn_unwired_gates(repo, _phase_zero_inventory(contract))
         return _check_gates_phase(repo, decl, contract, seal) + _check_review_budget(repo)
     if n == 5:
         # #1396: HR-55 (_check_agents_structure) la mide la fase 3; repetirla

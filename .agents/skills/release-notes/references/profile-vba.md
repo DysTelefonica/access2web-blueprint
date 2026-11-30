@@ -1,6 +1,6 @@
 # Perfil VBA/Access
 
-Proyectos Access de la flota (`Expedientes`, `AGEDYS_ECO`, `seguridad`, `GESTION_RIESGOS`, `Lanzadera`, `HPS`, `No_conformidades`). Se distribuye un fichero, no una imagen: el front-end `.accdb` (o `.accde`) versionado en el repositorio, con el código exportado en `src/`. Parte del trabajo entra por PR a la rama `release/<versión>.rc<n>` y parte se empuja como commits directos; ninguno de los dos caminos puede quedar fuera de las notas.
+Proyectos Access de la flota (`Expedientes`, `AGEDYS_ECO`, `seguridad`, `GESTION_RIESGOS`, `Lanzadera`, `HPS`, `No_conformidades`). Se distribuye un fichero, no una imagen: el front-end `.accdb` (o `.accde`) versionado en el repositorio, con el código exportado en `src/`. Parte del trabajo entra por PR a la rama `<versión>.rc<n>` y parte se empuja como commits directos; ninguno de los dos caminos puede quedar fuera de las notas.
 
 ## Fuente de verdad
 

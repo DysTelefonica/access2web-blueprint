@@ -113,22 +113,26 @@ def main(argv) -> int:
             # --pull and --no-cache: a release never reuses a cached base or a
             # cached `dnf update` layer from an earlier build, or its package
             # fixes never reach the image.
-            ip.run_cmd([*engine, "build", "--pull", "--no-cache",
-                        "-f", str(clone / cfg.get("containerfile", "Dockerfile")),
-                        "--label", f"{ip.ImageTree.REVISION}={commit}",
-                        "--label", f"{ip.ImageTree.VERSION}={args.tag}",
-                        "--label", "org.opencontainers.image.source="
-                                   f"https://github.com/{cfg['github_repo']}",
-                        "-t", image, str(clone)], f"building {image}")
+            build = [*engine, "build", "--pull", "--no-cache",
+                     "-f", str(clone / cfg.get("containerfile", "Dockerfile")),
+                     "--label", f"{ip.ImageTree.REVISION}={commit}",
+                     "--label", f"{ip.ImageTree.VERSION}={args.tag}",
+                     "--label", "org.opencontainers.image.source="
+                                f"https://github.com/{cfg['github_repo']}",
+                     "-t", image, str(clone)]
+            # The command and the engine output go to stdout, so a saved log
+            # shows how the image was built (cadete#1309).
+            print("$ " + " ".join(build), flush=True)
+            print(ip.run_cmd(build, f"building {image}"), flush=True)
         if args.push:
             ip.run_cmd([*engine, "push", image], f"pushing {image}")
     except ip.GateError as exc:
         print(f"RELEASE-BUILD ERROR: {exc}", file=sys.stderr)
         return 2
     print(f"RELEASE-BUILD OK: {image} built from tag {args.tag!r} ({commit[:12]})"
-          f"{' and pushed' if args.push else ''}. Before `oc set image`, run: "
+          f"{' and pushed' if args.push else ''}. Before any deploy, run: "
           f"image_provenance.py gate --config {args.config} --image {image} "
-          "--current-from-cluster")
+          f"--tag {args.tag}")
     return 0
 
 

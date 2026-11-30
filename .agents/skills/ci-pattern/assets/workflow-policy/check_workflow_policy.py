@@ -87,6 +87,14 @@ head SHA. The merge gates skip that cancelled check when a twin of the same name
 SHA (``safe_merge`` and ``check_push_compliance``, #1591/#1598), so the ref-based form cancels
 superseded runs off ``main`` without blocking the merge.
 
+A workflow that runs on a push to the base branch, on a schedule or on a manual dispatch is judged
+too: there is no pull request to protect there, and a literal ``true`` cancels the run of the base
+branch, where the merge gates judge the newest run of a group and a cancelled run can hide a failed
+one. The only admitted exception is a concurrency group whose name ends with the fixed suffix
+``-postmerge`` (``<algo>-postmerge``) in a workflow that runs on a push to the base branch and on
+nothing else: the post-merge verification of a newer merge supersedes the previous one
+(#4356, APAP_WEB#4356).
+
 The same job can run in two instances: its own workflow (a ``pull_request`` trigger) and the
 same file called with ``workflow_call`` from another workflow. Two instances sharing one
 concurrency group are a finding (#1145): GitHub keeps a single pending request per group and
@@ -159,6 +167,10 @@ class Line(NamedTuple):
 #: Los eventos que evalúan un PR. `pull_request_target` corre el workflow de la base, así que
 #: también puede publicar el nombre de un check requerido (#1270).
 PR_EVENTS = ("pull_request", "pull_request_target")
+# The one admitted `cancel-in-progress: true` on the base branch (#4356, APAP_WEB#4356): a
+# concurrency group whose name ends with this fixed suffix, in a workflow that runs on a push to
+# the base branch and on nothing else.
+POSTMERGE_SUFFIX = "-postmerge"
 
 
 #: El token del catálogo. En `pull_request` el workflow, las acciones locales y el sello
@@ -872,6 +884,61 @@ def _expression_cancels(tokens: list, pr_events, base_branch: str) -> bool:
                for event in _BASE_EVENTS)
 
 
+def _push_runs_on_base(cfg: dict, base: str) -> bool:
+    """Whether a `push` trigger can fire on the base branch.
+
+    A `push` filtered to the base (or to nothing, which reaches every branch) runs there. A filter
+    that excludes the base does not. Anything not provable (both filter kinds, a malformed list)
+    reports True: the run is judged, because the gate cannot prove it never reaches the base."""
+    branches, ignore = cfg.get("branches"), cfg.get("branches-ignore")
+    if branches is not None and ignore is not None:
+        return True
+    for flt in (branches, ignore):
+        if flt is not None and not (isinstance(flt, list) and flt and all(isinstance(x, str) for x in flt)):
+            return True
+    if branches is not None:
+        return any(_branch_glob(x, base) for x in branches)
+    if ignore is not None:
+        return not any(_branch_glob(x, base) for x in ignore)
+    return "tags" not in cfg and "tags-ignore" not in cfg
+
+
+def _postmerge_group(block: dict) -> bool:
+    """A concurrency group whose name ends with the fixed suffix `-postmerge` (#4356)."""
+    group = block.get("group")
+    return isinstance(group, str) and group.strip().endswith(POSTMERGE_SUFFIX)
+
+
+def _text_cancels_on_base(text: str, base_branch: str) -> bool:
+    """A string `cancel-in-progress` value under the base branch contexts (see `_cancels_on_base`)."""
+    if text.lower() == "true":
+        return True
+    if not (text.startswith("${{") and text.endswith("}}")):
+        return "${{" in text
+    tokens = _expr_tokens(text[3:-2])
+    if not tokens:
+        return True
+    try:
+        return any(_evaluate(tokens, {"github.event_name": ev, "github.event.action": "",
+                                      "github.ref": f"refs/heads/{base_branch}"})
+                   for ev in _BASE_EVENTS)
+    except (_UnknownExpressionError, KeyError):
+        return True
+
+
+def _cancels_on_base(value: object, base_branch: str) -> bool:
+    """`cancel-in-progress` that cancels a run of the base branch (push, dispatch, schedule).
+
+    Literal true cancels. An expression is evaluated under the base branch contexts: it is a
+    finding when it can be true there (`github.event.action` is empty on those runs: it does not
+    exist outside the pull request events). Anything outside the understood subset fails closed."""
+    if value is True:
+        return True
+    if not isinstance(value, str):
+        return False
+    return _text_cancels_on_base(value.strip(), base_branch)
+
+
 def cancel_in_progress_findings(wf: str, doc: dict, base_branch: str = "main") -> list[str]:
     """#978: in a workflow with a `pull_request` trigger, only a new commit may cancel a run.
 
@@ -888,9 +955,20 @@ def cancel_in_progress_findings(wf: str, doc: dict, base_branch: str = "main") -
     #1598: an expression on the ref (`${{ github.ref != 'refs/heads/main' }}`) is accepted too.
     It can cancel a run of the same SHA, but the merge gates (`safe_merge`,
     `check_push_compliance`) let the newest non-cancelled check run of a name decide, so the
-    cancelled twin no longer blocks; a cancelled check with no twin still blocks."""
-    pr_events = [ev for ev in PR_EVENTS if ev in workflow_events(doc)]
-    if not pr_events:
+    cancelled twin no longer blocks; a cancelled check with no twin still blocks.
+
+    #4356: a workflow that runs on the base branch (a push to it, a schedule or a manual dispatch)
+    is judged too: there is no pull request to protect there, so a literal `true` cancels the run of
+    the base branch, where the merge gates judge the newest run of a group and a cancelled run can
+    hide a failed one. The only admitted exception is a concurrency group whose name ends with the
+    fixed suffix `-postmerge`, in a workflow that runs on a push to the base branch and on nothing
+    else: the post-merge verification of a newer merge supersedes the previous one (APAP_WEB#4356).
+    """
+    events = workflow_events(doc)
+    pr_events = [ev for ev in PR_EVENTS if ev in events]
+    push_base = "push" in events and _push_runs_on_base(events["push"], base_branch)
+    base_runs = push_base or "schedule" in events or "workflow_dispatch" in events
+    if not pr_events and not base_runs:
         return []
     why = ("`cancel-in-progress` can cancel a run of the same head SHA and leave a cancelled "
            "required check that blocks the merge: use `false`, an expression that is false for "
@@ -899,16 +977,32 @@ def cancel_in_progress_findings(wf: str, doc: dict, base_branch: str = "main") -
            f"`${{{{ github.ref != 'refs/heads/{base_branch}' }}}}` "
            "(#1598); the expression is evaluated, and `||` with a constant, functions or other "
            "contexts are refused (#1600)")
+    why_base = (
+        "`cancel-in-progress` cancels the run of the base branch, where the merge gates judge the "
+        "newest run of a group: a cancelled run can hide a failed one. Use `false`, or an expression "
+        f"that is false on the base branch, e.g. `${{{{ github.ref != 'refs/heads/{base_branch}' }}}}`; "
+        "only a concurrency group whose name ends with `-postmerge` may use `true`, and only in a "
+        "workflow that runs on a push to the base branch and on nothing else (#4356)")
     found = []
-    block = doc.get("concurrency")
-    if isinstance(block, dict) and _cancels_on_any_event(block.get("cancel-in-progress"),
-                                                         pr_events, base_branch):
-        found.append(f"{wf} workflow concurrency: {why}")
+    blocks = [("workflow", doc.get("concurrency"))]
     for jid, job in doc["jobs"].items():
-        block = job.get("concurrency")
-        if isinstance(block, dict) and _cancels_on_any_event(block.get("cancel-in-progress"),
-                                                             pr_events, base_branch):
-            found.append(f"{wf} job '{jid}' concurrency: {why}")
+        blocks.append((f"job '{jid}'", job.get("concurrency")))
+    for label, block in blocks:
+        if not isinstance(block, dict):
+            continue
+        # #1760: el juicio de los eventos de PR no corta el de la rama base. Un workflow con
+        # pull_request y push a la rama base se juzga en las dos partes.
+        if pr_events and _cancels_on_any_event(block.get("cancel-in-progress"), pr_events, base_branch):
+            found.append(f"{wf} {label} concurrency: {why}")
+            continue
+        if not base_runs or not _cancels_on_base(block.get("cancel-in-progress"), base_branch):
+            continue
+        # The one admitted exception: a `-postmerge` group in a workflow that runs on a push to the
+        # base branch and on nothing else (a PR event or a schedule in the same workflow would let
+        # that run be cancelled outside the post-merge window).
+        if push_base and set(events) == {"push"} and _postmerge_group(block):
+            continue
+        found.append(f"{wf} {label} concurrency: {why_base}")
     return found
 
 
