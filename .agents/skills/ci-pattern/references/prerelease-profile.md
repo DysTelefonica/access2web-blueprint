@@ -94,10 +94,12 @@ Un consumer puede apagar cada señal de la parada de línea por separado desde s
   Ningún consumer cambia de comportamiento sin declarar la clave.
 - Una señal apagada no se consulta (el merge gobernado no lee su etiqueta) ni bloquea
   el merge, y el merge lo dice en una línea por `stderr`.
-- Una forma que no sea un objeto con esos miembros hace fallar cerrado el merge
-  (sale con 2): una declaración rota que se ignorase dejaría la puerta en verde
-  sin ella. La valida el merge gobernado
-  (`assets/runner-controls/check_governed_merge.py`), no el readback del host.
+- Una forma que no sea un objeto con esos miembros hace fallar cerrado (sale con 2): una
+  declaración rota que se ignorase dejaría la puerta en verde sin ella. La regla vive en el
+  módulo compartido `assets/stop_the_line_contract.py` y la aplican los dos gates con la misma
+  forma: el merge gobernado (`assets/runner-controls/check_governed_merge.py`) y el readback del
+  host (`assets/host-readback/check_host_drift.py`) (#1793). Un contrato con la forma rota no
+  pasa el readback para fallar solo al fusionar.
 
 Es la vía que usa `ardelperal/APAP_WEB`: la noche verde es su única puerta de
 deploy, así que una noche roja deja una issue prioritaria y un relanzamiento el mismo

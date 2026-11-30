@@ -36,6 +36,8 @@ ISSUE_SPEC_GATE = Path(__file__).resolve().parents[2] / "issue-spec" / "check_is
 PR_SIZE_GATE = PREFLIGHT.parent.parent / "pr-size" / "check_pr_size.py"
 BRANCH_NAME_GATE = Path(__file__).resolve().parents[2] / "branch-name" / "check_branch_name.py"
 PR_CONTRACT_GATE = Path(__file__).resolve().parents[2] / "pr-contract" / "check_pr_contract.py"
+CI_YML = ".github/workflows/ci.yml"
+LINT_YML = ".github/workflows/lint.yml"
 DEFAULT_BRANCH_PATTERN = (
     r"^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)/[a-z0-9._-]+$")
 
@@ -612,6 +614,71 @@ def _load_snippet(name, path):
         "mod = importlib.util.module_from_spec(spec)\n"
         "loader.exec_module(mod)\n"
     )
+
+
+class WorkflowOverlapTests(unittest.TestCase):
+    """#1735: el preflight avisa antes del push si rama y base tocan el mismo workflow."""
+
+    @staticmethod
+    def _repo(tmp, branch_files, base_files):
+        repo = Path(tmp) / "repo"
+        repo.mkdir()
+        _git(repo, "init", "-q", "-b", "main")
+        _git(repo, "config", "user.name", "preflight fixture")
+        _git(repo, "config", "user.email", "preflight@example.invalid")
+        for name in (CI_YML, LINT_YML, "docs/a.md"):
+            (repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (repo / name).write_text("v0\n", encoding="utf-8")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-q", "-m", "chore: base")
+        _git(repo, "switch", "-q", "-c", "feature/overlap")
+        WorkflowOverlapTests._commit(repo, branch_files, "feat: rama")
+        _git(repo, "switch", "-q", "main")
+        WorkflowOverlapTests._commit(repo, base_files, "chore: base avanza")
+        _git(repo, "switch", "-q", "feature/overlap")
+        return repo
+
+    @staticmethod
+    def _commit(repo, files, message):
+        for name in files:
+            (repo / name).write_text(f"{message}\n", encoding="utf-8")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-q", "-m", message)
+
+    @staticmethod
+    def _overlap_findings(repo, tmp):
+        body = Path(tmp) / "body.md"
+        body.write_text("Closes #1\n", encoding="utf-8")
+        proc = _run_draft(repo, body, [])
+        findings = json.loads(proc.stdout)["findings"]
+        return proc, [item for item in findings if item["gate"] == "workflow-overlap"]
+
+    def test_shared_workflow_is_an_advisory_naming_the_file_and_the_action(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self._repo(tmp, [CI_YML], [CI_YML])
+            proc, found = self._overlap_findings(repo, tmp)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual([item["code"] for item in found], ["advisory"])
+            self.assertIn(CI_YML, found[0]["detail"])
+            self.assertIn("git merge main", found[0]["detail"])
+
+    def test_different_workflows_do_not_overlap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self._repo(tmp, [CI_YML], [LINT_YML])
+            _, found = self._overlap_findings(repo, tmp)
+            self.assertEqual(found, [])
+
+    def test_a_branch_that_does_not_touch_workflows_is_silent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self._repo(tmp, ["docs/a.md"], [CI_YML])
+            _, found = self._overlap_findings(repo, tmp)
+            self.assertEqual(found, [])
+
+    def test_only_the_branch_touching_workflows_is_silent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self._repo(tmp, [CI_YML], ["docs/a.md"])
+            _, found = self._overlap_findings(repo, tmp)
+            self.assertEqual(found, [])
 
 
 class GitOutputEncodingTests(unittest.TestCase):

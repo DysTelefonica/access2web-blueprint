@@ -1,0 +1,3 @@
+type: patch
+
+`pr-size` resuelve el ancestro común de la base y la cabeza y mide el rango desde ahí, en vez de delegar el rango en `git diff base...HEAD` (team-skills#1745). Sin ancestro común o con una base que no resuelve, el gate falla cerrado (exit 1) con su propio motivo, que nombra los dos refs, en vez de citar el stderr crudo de git. Cuando la base ya contiene la cabeza, el rango medido está vacío: la figura sigue siendo 0 y el presupuesto se respeta, pero el mensaje y el sobre JSON lo dicen, porque un «0 changed line(s)» a secas se lee como un PR diminuto. No cambia el conteo de finales de linea ni el modo API de #1753.

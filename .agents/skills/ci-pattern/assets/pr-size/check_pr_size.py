@@ -118,13 +118,38 @@ DEFAULT_API_URL = "https://api.github.com"
 # --------------------------------------------------------------------------------------------
 
 
-def _git(*args: str) -> str:
+def _git_raw(*args: str) -> tuple[int, str, str]:
+    """``git`` without raising: the return code, stdout and stderr.
+
+    For the cases where the gate has to own the reason (#1745): the return
+    code is what tells «no common ancestor» from «this ref does not resolve».
+    """
     result = subprocess.run(
         ["git", *args], capture_output=True, text=True, check=False, encoding="utf-8"
     )
-    if result.returncode != 0:
-        raise RuntimeError(f"git {' '.join(args)} failed: {result.stderr.strip()}")
-    return result.stdout
+    return result.returncode, result.stdout, result.stderr
+
+
+def _git(*args: str) -> str:
+    code, out, err = _git_raw(*args)
+    if code != 0:
+        raise RuntimeError(f"git {' '.join(args)} failed: {err.strip()}")
+    return out
+
+
+def merge_base(base_ref: str, head: str = "HEAD") -> str:
+    """The common ancestor of ``base_ref`` and ``head``: the floor of the range.
+
+    Resolved on its own instead of letting ``git diff A...B`` do it, so the
+    gate owns the reason when there is none (#1745): git would fail with its
+    own stderr, which names the command and not the two refs compared.
+    """
+    code, out, _err = _git_raw("merge-base", base_ref, head)
+    if code == 0 and out.strip():
+        return out.strip()
+    if code == 1:
+        raise NoMergeBaseError(base_ref, head)
+    raise UnresolvedBaseError(base_ref)
 
 
 def base_gitattributes(base_ref: str) -> str:
@@ -139,8 +164,11 @@ def base_gitattributes(base_ref: str) -> str:
         return ""
 
 
-def _numstat(base_ref: str, ignore_eol: bool) -> str:
+def _numstat(ancestor: str, ignore_eol: bool) -> str:
     """``git diff --numstat`` of the range, with or without normalizing CRLF.
+
+    The range starts at the resolved ancestor, so it is the range of the
+    common ancestor and not of the tip of the base (#1745).
 
     Two flags, one purpose: the real count is the one the API and A1
     measure (no normalization), and the normalized one says how much of
@@ -149,12 +177,12 @@ def _numstat(base_ref: str, ignore_eol: bool) -> str:
     args = ["diff", "--numstat", "--find-renames=50%"]
     if ignore_eol:
         args.append("--ignore-cr-at-eol")
-    args.append(f"{base_ref}...HEAD")
+    args.append(f"{ancestor}..HEAD")
     return _git(*args)
 
 
 def changed_lines(base_ref: str, generated_rules: GeneratedPatterns | None = None,
-                  *, ignore_eol: bool = False,
+                  *, ignore_eol: bool = False, ancestor: str | None = None,
                   ) -> tuple[int, int, int, list[tuple[str, int]]]:
     """Return ``(counted_total, vendored_excluded, generated_excluded, per_file)``.
 
@@ -168,10 +196,14 @@ def changed_lines(base_ref: str, generated_rules: GeneratedPatterns | None = Non
     ``ignore_eol`` normalizes CRLF away before counting. It is OFF by
     default: the local measurement has to count what the API counts, or the
     worker measures 308 lines where CI measures 716 (#1753).
+
+    ``ancestor`` is the resolved common ancestor of the base and the head
+    (#1745). Without it, the gate resolves it: one resolution per measurement
+    keeps the range the same for the count and for the EOL noise.
     """
     if generated_rules is None:
         generated_rules = generated_patterns(base_gitattributes(base_ref))
-    raw = _numstat(base_ref, ignore_eol)
+    raw = _numstat(ancestor or merge_base(base_ref), ignore_eol)
     per_file: list[tuple[str, int]] = []
     counted = 0
     vendored = 0
@@ -273,6 +305,26 @@ def split_labels(raw: str) -> set[str]:
 
 class MeasureError(RuntimeError):
     """The size cannot be measured; the gate fails closed (exit 1)."""
+
+
+class NoMergeBaseError(MeasureError):
+    """The base and the head share no common ancestor: there is no range to measure (#1745)."""
+
+    def __init__(self, base_ref: str, head: str = "HEAD") -> None:
+        super().__init__(
+            f"the base {base_ref} and {head} share no common ancestor: "
+            f"there is no range to measure"
+        )
+
+
+class UnresolvedBaseError(MeasureError):
+    """The base does not resolve here: there is nothing to measure against (#1745)."""
+
+    def __init__(self, base_ref: str) -> None:
+        super().__init__(
+            f"the base {base_ref} does not resolve in this repository: "
+            f"fetch it or point --base-ref at a ref that exists"
+        )
 
 
 class EventUnreadableError(MeasureError):
@@ -525,6 +577,8 @@ class SizeFigure(NamedTuple):
     generated: int
     per_file: list[tuple[str, int]]
     eol_only: int = 0
+    # #1745: la nota del rango vacío; vacía cuando el rango sí se midió.
+    note: str = ""
 
 
 def measure(args: argparse.Namespace) -> tuple[SizeFigure, set[str], str]:
@@ -545,13 +599,20 @@ def measure(args: argparse.Namespace) -> tuple[SizeFigure, set[str], str]:
         counted, vendored, generated, per_file, labels = api_changed_lines(args.event, rules or ())
         return SizeFigure(counted, vendored, generated, per_file), labels, "the GitHub API"
     base_ref = args.base_ref or os.environ.get("BASE_REF") or pr_base_ref() or "origin/main"
-    counted, vendored, generated, per_file = changed_lines(base_ref, rules)
+    # #1745: el rango medido es el del ancestro común, resuelto aquí para que
+    # el gate sea el dueño del motivo cuando no hay rango.
+    ancestor = merge_base(base_ref)
+    counted, vendored, generated, per_file = changed_lines(base_ref, rules, ancestor=ancestor)
     eol_only = 0
     if counted:
-        normalized = changed_lines(base_ref, rules, ignore_eol=True)[0]
+        normalized = changed_lines(base_ref, rules, ignore_eol=True, ancestor=ancestor)[0]
         eol_only = max(0, counted - normalized)
+    note = ""
+    if ancestor == _git("rev-parse", "HEAD").strip():
+        note = (f"the measured range is empty: the base {base_ref} contains the head "
+                f"{ancestor[:12]}, so there is nothing to measure")
     labels = split_labels(args.labels or os.environ.get("PR_LABELS", ""))
-    return SizeFigure(counted, vendored, generated, per_file, eol_only), labels, base_ref
+    return SizeFigure(counted, vendored, generated, per_file, eol_only, note), labels, base_ref
 
 
 def eol_notice(eol_only: int) -> str:
@@ -586,6 +647,8 @@ def envelope_for(figure: SizeFigure, overridden: bool) -> dict:
     }
     if figure.eol_only:
         envelope["notice"] = eol_notice(figure.eol_only)
+    if figure.note:
+        envelope["note"] = figure.note
     return envelope
 
 
@@ -652,14 +715,16 @@ def report(figure: SizeFigure, source: str, overridden: bool) -> int:
     """
     counted = figure.counted
     suffix = excluded_suffix(figure.vendored, figure.generated)
+    # #1745: cuando el rango medido está vacío, el mensaje lo dice.
+    empty = f"; {figure.note}" if figure.note else ""
     over_budget = counted > MAX_CHANGED_LINES
     if over_budget and overridden:
-        print(f"OK    {counted} changed line(s) vs {source} over budget{suffix}, overridden by the "
+        print(f"OK    {counted} changed line(s) vs {source} over budget{suffix}{empty}, overridden by the "
               f"'{OVERRIDE_LABEL}' label")
     elif over_budget:
-        print(f"FAIL  {counted} changed line(s) vs {source}, budget is {MAX_CHANGED_LINES}{suffix}")
+        print(f"FAIL  {counted} changed line(s) vs {source}, budget is {MAX_CHANGED_LINES}{suffix}{empty}")
     else:
-        print(f"OK    {counted} changed line(s) vs {source}, budget is {MAX_CHANGED_LINES}{suffix}")
+        print(f"OK    {counted} changed line(s) vs {source}, budget is {MAX_CHANGED_LINES}{suffix}{empty}")
     if figure.eol_only:
         print(f"WARN  {eol_notice(figure.eol_only)}")
     if over_budget and not overridden:

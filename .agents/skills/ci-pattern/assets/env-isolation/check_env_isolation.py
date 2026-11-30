@@ -198,7 +198,9 @@ DOTENV_EXEMPT = re.compile(r"\.env\.(?:example|sample|template)\b")
 # silencio: se nombra, y solo pasa si el contrato lo excluye explícitamente
 # (`excluded_extensions` del allowlist) o si el dominio se amplía con su
 # escáner. Un sujeto incompleto no es un pase (HR-3).
-DOMAIN_EXTENSIONS = (".sh", ".py")
+# #1852: JavaScript entra en el dominio con su propio escáner (scan_js). Un contrato
+# puede excluir una de estas extensiones con excluded_extensions: el fichero no se escanea.
+DOMAIN_EXTENSIONS = (".sh", ".py", ".mjs", ".cjs", ".js")
 # Extensiones que son CÓDIGO y por tanto exigen una decisión explícita. Un
 # `.md`, un `.json` de datos o un `.env.example` no son sujeto de este gate.
 SOURCE_EXTENSIONS = (".sh", ".py", ".php", ".ts", ".tsx", ".js", ".mjs", ".cjs",
@@ -279,9 +281,10 @@ def load_dotenv_data(doc: dict) -> dict:
     return {e["file"]: e["reason"] for e in entries}
 
 
-def suite_files(root: Path) -> list[Path]:
+def suite_files(root: Path, excluded: set) -> list[Path]:
+    # #1852: una extensión excluida por el contrato no se escanea (no solo no se avisa).
     files = [p for p in sorted(root.rglob("*"))
-             if p.is_file() and p.suffix in DOMAIN_EXTENSIONS]
+             if p.is_file() and p.suffix in DOMAIN_EXTENSIONS and p.suffix not in excluded]
     if not files:
         raise GateError(
             f"no {' or '.join('*' + e for e in DOMAIN_EXTENSIONS)} suite files under "
@@ -382,6 +385,102 @@ def scan_py(path: Path, rel: str, scan: Scan, data_ok: bool) -> bool:
     return found_ref
 
 
+# #1852: JavaScript. Un comentario no es lectura; process.env se lee por nombre
+# (punto, corchetes con literal o desestructuración). Lo que no se puede nombrar
+# (copia o recorrido del entorno completo) no es hallazgo, igual que en Python.
+JS_READ = re.compile(r"process.env\.([A-Za-z_$][A-Za-z0-9_$]*)|"
+                     r"process.env\[\s*['\"]([A-Za-z_$][A-Za-z0-9_$]*)['\"]\s*\]")
+JS_DESTRUCT = re.compile(r"\{([^{}]*)\}\s*=\s*process.env\b")
+JS_BULK = re.compile(r"Object\.(?:keys|values|entries)\(\s*process.env\s*\)|"
+                     r"\.\.\.\s*process.env\b|process.env\b(?!\s*[.\[])")
+JS_DOTENV = re.compile(r"require\(\s*['\"]dotenv|(?:from|import)\s+['\"]dotenv")
+
+
+def strip_js_comments(text: str) -> str:
+    """Quita los comentarios // y /* */ solo cuando empiezan la línea (tras espacios).
+    Una línea que empieza por un marcador de comentario no puede estar dentro de una
+    expresión regular ni de una cadena de la misma línea, así que no esconde código.
+    Un comentario al final de una línea (``x; // ...``) NO se quita: su texto cuenta
+    como lectura. Es la dirección segura: como mucho un hallazgo de más, nunca una
+    lectura de process.env oculta. Las cadenas ' " ` se respetan; una cadena que queda
+    abierta por error también desactiva el quitado (mismo sesgo). Los saltos de línea
+    se conservan para citar la línea original."""
+    out: list[str] = []
+    i, n, quote, first = 0, len(text), None, True
+    while i < n:
+        c = text[i]
+        if quote:
+            out.append(c)
+            first = c == "\n"
+            if c == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+            i += 1
+            continue
+        if first and text.startswith("//", i):
+            end = text.find("\n", i)
+            i = n if end < 0 else end
+            continue
+        if first and text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            out.append("\n" * text.count("\n", i, end))
+            i = end
+            continue
+        if c == "\n":
+            first = True
+        elif c not in " \t":
+            first = False
+        if c in "'\"`":
+            quote = c
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def _js_names(line: str) -> tuple:
+    """Nombres leídos por nombre en una línea JS y si la línea lee el entorno en bloque."""
+    names: list = []
+    spread = False
+    for m in JS_DESTRUCT.finditer(line):
+        for part in m.group(1).split(","):
+            part = part.strip()
+            if part.startswith("..."):
+                spread = True
+            elif part:
+                names.append(re.split(r"[:=]", part)[0].strip())
+    rest = JS_DESTRUCT.sub(lambda m: " " * len(m.group(0)), line)
+    names += [m.group(1) or m.group(2) for m in JS_READ.finditer(rest)]
+    return names, spread or bool(JS_BULK.search(rest))
+
+
+def scan_js(path: Path, rel: str, scan: Scan, data_ok: bool) -> bool:
+    text = strip_js_comments(path.read_text(encoding="utf-8", errors="replace"))
+    for number, line in enumerate(text.splitlines(), 1):
+        if JS_DOTENV.search(line) and not data_ok:
+            scan.report.append(f"HR-28 {rel}:{number}: references a local .env file — "
+                               "the suite must not read the developer's local environment")
+        names, bulk = _js_names(line)
+        if bulk:
+            # Paridad con Python: una lectura masiva no se atribuye a un nombre. No es
+            # hallazgo; en modo estricto deja sin probar las entradas sin lectura por nombre.
+            scan.bulk = True
+        for name in names:
+            scan.vars.add(name)
+            if name not in scan.allow:
+                scan.report.append(f"HR-28 {rel}:{number}: reads environment variable "
+                                   f"{name!r} via process.env not declared in the versioned "
+                                   "allowlist")
+    return False
+
+
+# Escáner por extensión; lo que no esté aquí se escanea como shell (scan_sh).
+SCANNERS = {".py": scan_py, ".mjs": scan_js, ".cjs": scan_js, ".js": scan_js}
+
+
 def _pin_output_encoding() -> None:
     """Pin stdout/stderr to UTF-8: la salida no debe depender del locale."""
     if hasattr(sys.stdout, "reconfigure"):
@@ -428,7 +527,7 @@ def main(argv):
         allow, excluded, dotenv_data = load_allowlist(args.allowlist)
         fuera = out_of_domain_files(root, excluded)
         try:
-            files = suite_files(root)
+            files = suite_files(root, excluded)
         except GateError:
             # Un árbol con SOLO ficheros fuera del dominio no es duda: es el
             # hallazgo de dominio, y se nombra.
@@ -444,7 +543,7 @@ def main(argv):
     refs = set()
     for path in files:
         rel = path.relative_to(root).as_posix()
-        scanner = scan_py if path.suffix == ".py" else scan_sh
+        scanner = SCANNERS.get(path.suffix, scan_sh)
         if scanner(path, rel, ctx, rel in dotenv_data):
             refs.add(rel)
     # #635: una exención que ya no hace falta falla, para que la lista solo encoja.

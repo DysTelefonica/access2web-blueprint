@@ -549,6 +549,66 @@ class PrEventApiRetryTests(unittest.TestCase):
                       "failed: HTTP Error 503: Service Unavailable", p.stderr)
 
 
+class LocalReferenceCheckTests(unittest.TestCase):
+    """#1771 (HR-10, APAP_WEB): el modo local puede comprobar las referencias.
+
+    Sin el flag, el modo local no cambia de veredicto pero AVISA de que las
+    referencias no se comprobaron contra la API. Con el flag y red, una
+    referencia que resuelve a una PR es hallazgo (la misma regla que el modo
+    remoto). Sin red, avisa y el exit no cambia.
+    """
+
+    ISSUE = "/repos/team/skills/issues/12"
+
+    def setUp(self) -> None:
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), _ApiHandler)
+        self.server.routes, self.server.seen = {}, []
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def _run(self, body: str, *extra: str) -> subprocess.CompletedProcess:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GH_API_RETRY_")}
+        env.update({"GITHUB_TOKEN": "test-token", "GH_API_RETRY_ESPERA_S": "0",
+                    "GITHUB_API_URL": f"http://127.0.0.1:{self.server.server_address[1]}"})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "body.md"
+            path.write_text(body, encoding="utf-8")
+            return subprocess.run(
+                [sys.executable, str(GATE), "local", "--body-file", str(path),
+                 "--repository", "team/skills", *extra],
+                capture_output=True, text=True, check=False, env=env, timeout=60)
+
+    def test_a_reference_to_a_pull_request_fails_with_the_rule(self):
+        self.server.routes[self.ISSUE] = [(200, {"number": 12, "pull_request": {"url": "x"}})]
+        p = self._run("Refs #12\n", "--check-references")
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertIn("resuelve a una pull request", p.stderr)
+        self.assertIn("depends-on", p.stderr)
+
+    def test_a_reference_to_an_issue_passes(self):
+        self.server.routes[self.ISSUE] = [(200, plain_issue())]
+        p = self._run("Refs #12\n", "--check-references")
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_without_the_flag_it_warns_that_the_references_were_not_checked(self):
+        # Sin el flag el veredicto no cambia, pero el aviso dice lo que no se comprobo.
+        p = run_local("Refs #12\n", "--repository", "team/skills")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("NO se han comprobado contra la API", p.stderr)
+
+    def test_without_network_it_warns_and_does_not_change_the_exit(self):
+        # La API no responde (run_local apunta a un puerto cerrado): aviso y mismo exit.
+        p = run_local("Refs #12\n", "--repository", "team/skills", "--check-references")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("AVISO", p.stderr)
+
+    def test_without_repository_the_check_cannot_run_and_warns(self):
+        p = self._run("Refs #12\n", "--check-references")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("AVISO", p.stderr)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

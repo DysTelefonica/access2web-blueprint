@@ -607,6 +607,46 @@ class DeployBackupPublisherTests(unittest.TestCase):
         self.assertIn("unknown keys", proc.stderr)
 
 
+class StopTheLineContractTests(unittest.TestCase):
+    """#1793: el gate de deriva valida la forma de `stop_the_line` como el merge gobernado.
+
+    Una sola definición de la regla (el modulo compartido), para que un contrato con
+    `stop_the_line` mal formado no pase el gate de deriva y solo falle al fusionar.
+    """
+
+    def test_malformed_stop_the_line_fails_closed(self) -> None:
+        bad_objects = {
+            "no es objeto": ["night-red"],
+            "null": None,
+            "miembro desconocido": {"night_red_enabled": True, "signal_enabled": False},
+            "miembro no booleano": {"night_red_enabled": "si"},
+            "miembro numerico": {"main_red_enabled": 1},
+        }
+        for name, bad in bad_objects.items():
+            with self.subTest(case=name):
+                contract = base_contract()
+                contract["stop_the_line"] = bad
+                proc = run_gate(contract, base_snapshots())
+                self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+                self.assertIn("stop_the_line", proc.stderr)
+
+    def test_well_formed_stop_the_line_passes_the_drift_gate(self) -> None:
+        for name, good in {
+            "ambos miembros": {"night_red_enabled": False, "main_red_enabled": True},
+            "un miembro": {"night_red_enabled": False},
+            "vacio": {},
+        }.items():
+            with self.subTest(case=name):
+                contract = base_contract()
+                contract["stop_the_line"] = good
+                proc = run_gate(contract, base_snapshots())
+                self.assertNotEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+
+    def test_absent_stop_the_line_does_not_fail(self) -> None:
+        proc = run_gate(base_contract(), base_snapshots())
+        self.assertNotEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+
+
 class AdvisoryContractTests(unittest.TestCase):
     """#1762: el validador del host-contract acepta `advisory_checks` (la forma la
     comprueban las herramientas que lo leen, que fallan cerradas)."""
@@ -619,6 +659,69 @@ class AdvisoryContractTests(unittest.TestCase):
         contract = dict(base_contract(), advisory_checks=["*-gh"])
         proc = run_gate(contract, base_snapshots())
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+
+class StopTheLineParityTests(unittest.TestCase):
+    """#1793: el MISMO contrato roto sale con 2 por los dos gates.
+
+    El gate de deriva y el merge gobernado comparten la regla de la forma de
+    `stop_the_line`; este test lo comprueba sobre el mismo contrato y el mismo
+    exit, para que la paridad sea una propiedad comprobada y no una promesa.
+    """
+
+    GOVERNED_MERGE = ASSET.parent / "runner-controls" / "check_governed_merge.py"
+
+    BROKEN = {
+        "no es objeto": ["night-red"],
+        "null": None,
+        "miembro desconocido": {"night_red_enabled": True, "signal_enabled": False},
+        "miembro no booleano": {"night_red_enabled": "si"},
+        "miembro numerico": {"main_red_enabled": 1},
+    }
+
+    def governed_merge(self, contract: dict) -> subprocess.CompletedProcess:
+        """El merge gobernado con ese contrato; sin la API: la forma se valida antes."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "host-contract.json"
+            path.write_text(json.dumps(contract), encoding="utf-8")
+            return subprocess.run(
+                [sys.executable, str(self.GOVERNED_MERGE), "--repo", "o/r", "--pr", "7",
+                 "--contract", str(path), "--nightly-workflow", "ci.yml",
+                 "--dispatch-marker", "night-redispatch"],
+                capture_output=True, text=True, encoding="utf-8")
+
+    def test_the_same_broken_contract_fails_closed_in_both_gates(self) -> None:
+        for name, bad in self.BROKEN.items():
+            with self.subTest(case=name):
+                contract = base_contract()
+                contract["stop_the_line"] = bad
+                drift = run_gate(contract, base_snapshots())
+                merge = self.governed_merge(contract)
+                for label, proc in (("drift", drift), ("merge", merge)):
+                    self.assertEqual(proc.returncode, 2,
+                                     f"{label}: " + proc.stdout + proc.stderr)
+                    self.assertIn("stop_the_line", proc.stderr,
+                                  f"{label}: " + proc.stdout + proc.stderr)
+
+    def test_a_well_formed_contract_does_not_fail_in_either_gate(self) -> None:
+        for name, good in {
+            "ambos miembros": {"night_red_enabled": False, "main_red_enabled": True},
+            "un miembro": {"night_red_enabled": False},
+            "vacio": {},
+        }.items():
+            with self.subTest(case=name):
+                contract = base_contract()
+                contract["stop_the_line"] = good
+                drift = run_gate(contract, base_snapshots())
+                merge = self.governed_merge(contract)
+                # El gate de deriva, que no sale a la red: una forma valida no falla.
+                self.assertNotEqual(drift.returncode, 2,
+                                    drift.stdout + drift.stderr)
+                # El merge sale a la API con este contrato, asi que puede fallar
+                # por eso; lo que no puede es fallar por la FORMA: su motivo no
+                # nombra `stop_the_line`.
+                self.assertNotIn("stop_the_line", merge.stderr,
+                                 merge.stdout + merge.stderr)
 
 
 if __name__ == "__main__":

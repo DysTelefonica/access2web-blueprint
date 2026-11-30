@@ -679,6 +679,90 @@ class TestOverAllowlist(unittest.TestCase):
         self.assertIn("os.environ.copy()", doc)
 
 
+class TestJsScanner(unittest.TestCase):
+    """#1852 (HR-28): el escáner de JS (.mjs, .cjs, .js) lee process.env por nombre
+    (acceso con punto, corchetes con literal y desestructuración), falla cerrado ante
+    lecturas masivas, ignora comentarios, y una extensión excluida por el contrato
+    (p. ej. .js en cadete) no se escanea."""
+
+    def _gate(self, files, allow=ALLOWLIST):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d, "testing")
+            build(root, files)
+            return run_gate(root, allow)
+
+    def test_undeclared_dot_read_is_a_finding(self):
+        code, out = self._gate({"suites/a.mjs": "const t = process.env.SECRETO_X;\n"})
+        self.assertEqual(code, 1, out)
+        self.assertIn("SECRETO_X", out)
+
+    def test_bracket_literal_read_is_a_finding(self):
+        code, out = self._gate({"suites/a.cjs": 'const t = process.env["SECRETO_Y"];\nconst u = process.env[\'SECRETO_Z\'];\n'})
+        self.assertEqual(code, 1, out)
+        self.assertIn("SECRETO_Y", out)
+        self.assertIn("SECRETO_Z", out)
+
+    def test_destructuring_reads_name_each_variable(self):
+        code, out = self._gate({"suites/a.js": "const { SECRETO_D, OTRO: alias } = process.env;\n"})
+        self.assertEqual(code, 1, out)
+        self.assertIn("SECRETO_D", out)
+        self.assertIn("OTRO", out)
+
+    def test_declared_names_pass(self):
+        allow = {**ALLOWLIST, "env_vars": ALLOWLIST["env_vars"] + ["SECRETO_X", "SECRETO_D", "OTRO"]}
+        code, out = self._gate({"suites/a.mjs": "const t = process.env.SECRETO_X;\nconst { SECRETO_D, OTRO: alias } = process.env;\n"}, allow)
+        self.assertEqual(code, 0, out)
+
+    def test_bulk_reads_are_notes_not_findings_like_python(self):
+        """Paridad con Python: una lectura masiva no es hallazgo. En modo estricto, la
+        entrada declarada sin lectura por nombre se informa como BLOCK-READ."""
+        for body in ("const all = Object.keys(process.env);\n", "const copia = { ...process.env };\n", "const e = process.env;\n"):
+            with self.subTest(body=body):
+                code, out = self._gate({"suites/a.mjs": body})
+                self.assertEqual(code, 0, out)
+                self.assertNotIn("HR-28 BULK", out)
+        allow = {**ALLOWLIST, "env_vars": ALLOWLIST["env_vars"] + ["SIN_LEER"]}
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d, "testing")
+            build(root, {"suites/a.mjs": "const all = Object.keys(process.env);\n"})
+            code, out = run_gate(root, allow, extra=("--strict-over-allowlist",))
+        self.assertEqual(code, 0, out)
+        self.assertIn("HR-28 BLOCK-READ", out)
+
+    def test_escaped_slashes_in_a_regex_do_not_hide_a_read(self):
+        """Dirección segura del quitado de comentarios: una barra escapada dentro de una
+        expresión regular no abre un comentario; la lectura de su misma línea sigue
+        visible."""
+        code, out = self._gate({"suites/a.mjs": "const re = /\\/\\//; const s = process.env.HIDDEN_READ;\n"})
+        self.assertEqual(code, 1, out)
+        self.assertIn("HIDDEN_READ", out)
+
+    def test_trailing_comment_counts_as_a_read_by_design(self):
+        """Dirección segura: un comentario al final de una línea no se quita, así que
+        su mención cuenta como lectura. Puede dar un hallazgo de más, nunca esconder una
+        lectura."""
+        code, out = self._gate({"suites/a.mjs": "const a = 1; // process.env.TRAILING_NOTE\n"})
+        self.assertEqual(code, 1, out)
+        self.assertIn("TRAILING_NOTE", out)
+
+    def test_comments_are_not_reads(self):
+        code, out = self._gate({"suites/a.mjs": "// process.env.FANTASMA_1\n/* process.env.FANTASMA_2 */\nconst ok = 1;\n"})
+        self.assertEqual(code, 0, out)
+
+    def test_excluded_extension_is_not_scanned(self):
+        # Consumidores que ya excluyen .js (p. ej. cadete): la exclusión evita el escaneo,
+        # no solo el aviso de dominio.
+        code, out = self._gate({"suites/ok.sh": "#!/bin/sh\necho ok\n",
+                                "suites/a.js": "const t = process.env.SECRETO_X;\n"},
+                               {**ALLOWLIST, "excluded_extensions": [".js"]})
+        self.assertEqual(code, 0, out)
+
+    def test_ts_stays_out_of_domain(self):
+        code, out = self._gate({"suites/a.ts": "export const x = process.env.SECRETO_X;\n"})
+        self.assertEqual(code, 1)
+        self.assertIn("HR-28 DOMAIN", out)
+
+
 class Dogfooding(unittest.TestCase):
     """Dogfooding (#195): en team-skills el escaneo real NO puede saltarse —
     la allowlist vive en .github/ y su ausencia es un fallo, no un skip."""

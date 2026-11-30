@@ -1065,17 +1065,134 @@ class TestCancelInProgress(GateCase):
         self.assertEqual(code, 1, out)
         self.assertIn("cancel-in-progress", out)
 
-    def test_without_a_pull_request_trigger_true_is_not_judged(self):
+    def test_a_push_that_never_reaches_the_base_is_not_judged(self):
+        # #4356: a push to the base branch IS judged (there is no pull request to protect there);
+        # a push filtered to other branches is not.
         import importlib.util
         spec = importlib.util.spec_from_file_location("cwp", Path(__file__).resolve().parents[1] / "check_workflow_policy.py")
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         doc = mod.parse_workflow(self.wf("concurrency:\n  group: wf\n  cancel-in-progress: true\n",
-                                         on="on:\n  push:\n    branches: [main]\n"), "wf.yml")
+                                         on="on:\n  push:\n    branches: [feature]\n"), "wf.yml")
         self.assertEqual(mod.cancel_in_progress_findings("wf.yml", doc), [])
 
     def test_absent_cancel_in_progress_passes(self):
         self.assertEqual(self.run_gate(yml())[0], 0)
+
+
+class TestPostmergeConcurrency(GateCase):
+    """#4356 (APAP_WEB#4356): the only admitted `cancel-in-progress: true` on the base branch.
+
+    A concurrency group whose name ends with the fixed suffix `-postmerge` may use `true`, and
+    only in a workflow that runs on a push to the base branch and on nothing else: the
+    post-merge verification of a newer merge supersedes the previous one. Any other group with
+    `true` on the base branch is a finding, and so is a `-postmerge` group in a workflow that
+    also runs on a pull request or on a schedule.
+
+    The rule is asked directly, through the function the gate calls: a workflow that runs only on
+    a push or on a schedule triggers other rules of this gate (HR-30: a required check that no PR
+    event publishes), which are not what these cases measure."""
+
+    PUSH_BASE = "on:\n  push:\n    branches: [main]\n"
+    SCHEDULE = "on:\n  schedule:\n    - cron: '0 3 * * *'\n"
+
+    def wf(self, concurrency, on=None):
+        return yml(on=on or self.PUSH_BASE).replace(
+            "concurrency:\n  group: wf-${{ github.ref }}\n", concurrency)
+
+    def findings(self, text):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "cwp_postmerge", Path(__file__).resolve().parents[1] / "check_workflow_policy.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        doc = mod.parse_workflow(text, "wf.yml")
+        return mod.cancel_in_progress_findings("wf.yml", doc)
+
+    def test_a_postmerge_group_with_true_on_a_push_to_the_base_passes(self):
+        text = self.wf("concurrency:\n  group: deploy-${{ github.ref }}-postmerge\n"
+                       "  cancel-in-progress: true\n")
+        self.assertEqual(self.findings(text), [])
+
+    PR_AND_PUSH_BASE = "on:\n  pull_request:\n  push:\n    branches: [main]\n"
+    # La expresion exacta de team-skills/tests.yml (#1760 diag): vale true en un push a main.
+    TESTS_YML_EXPR = ("concurrency:\n  group: wf-${{ github.ref }}\n"
+                      "  cancel-in-progress: ${{ (github.event_name == 'pull_request' && "
+                      "github.event.action == 'synchronize') || github.event_name == 'push' }}\n")
+
+    def test_a_base_run_expression_true_on_push_is_judged_even_with_a_pull_request(self):
+        """#1760 (correccion): un workflow con pull_request y push a la rama base no se libra del
+        juicio de la corrida de la rama base. La expresion de tests.yml vale true en push a main."""
+        text = self.wf(self.TESTS_YML_EXPR, on=self.PR_AND_PUSH_BASE)
+        findings = self.findings(text)
+        self.assertEqual(len(findings), 1, findings)
+        self.assertIn("base branch", findings[0])
+
+    def test_a_ref_guard_false_on_the_base_still_passes_with_a_pull_request(self):
+        """#1760: la guarda por github.ref (false en la rama base) sigue admitida con pull_request."""
+        text = self.wf("concurrency:\n  group: wf-${{ github.ref }}\n"
+                       "  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n",
+                       on=self.PR_AND_PUSH_BASE)
+        self.assertEqual(self.findings(text), [])
+
+    def test_a_literal_true_on_the_base_with_a_pull_request_is_a_finding(self):
+        """#1760: un true literal sin sufijo -postmerge en una corrida de la rama base es hallazgo."""
+        text = self.wf("concurrency:\n  group: wf-${{ github.ref }}\n  cancel-in-progress: true\n",
+                       on=self.PR_AND_PUSH_BASE)
+        self.assertEqual(len(self.findings(text)), 1)
+
+    def test_a_job_level_postmerge_group_on_a_push_to_the_base_passes(self):
+        text = self.wf("concurrency:\n  group: wf-${{ github.ref }}\n").replace(
+            "    timeout-minutes: 5\n",
+            "    timeout-minutes: 5\n    concurrency:\n      group: j-postmerge\n"
+            "      cancel-in-progress: true\n")
+        self.assertEqual(self.findings(text), [])
+
+    def test_a_postmerge_group_with_true_on_a_pull_request_is_a_finding(self):
+        text = self.wf("concurrency:\n  group: deploy-postmerge\n  cancel-in-progress: true\n",
+                       on="on:\n  pull_request:\n")
+        found = self.findings(text)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("cancel-in-progress", found[0])
+
+    def test_a_postmerge_group_with_true_on_a_schedule_is_a_finding(self):
+        text = self.wf("concurrency:\n  group: deploy-postmerge\n  cancel-in-progress: true\n",
+                       on=self.SCHEDULE)
+        found = self.findings(text)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("cancel-in-progress", found[0])
+
+    def test_another_group_with_true_on_a_push_to_the_base_is_a_finding(self):
+        text = self.wf("concurrency:\n  group: deploy\n  cancel-in-progress: true\n")
+        found = self.findings(text)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("cancel-in-progress", found[0])
+        self.assertIn("-postmerge", found[0])
+
+    def test_a_postmerge_group_with_true_on_a_push_and_a_schedule_is_a_finding(self):
+        text = self.wf("concurrency:\n  group: deploy-postmerge\n  cancel-in-progress: true\n",
+                       on="on:\n  push:\n    branches: [main]\n  schedule:\n    - cron: '0 3 * * *'\n")
+        found = self.findings(text)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("cancel-in-progress", found[0])
+
+    def test_false_on_a_push_to_the_base_passes(self):
+        text = self.wf("concurrency:\n  group: deploy\n  cancel-in-progress: false\n")
+        self.assertEqual(self.findings(text), [])
+
+    def test_the_ref_based_form_on_a_push_to_the_base_passes(self):
+        # false on the base branch: it cancels nothing there.
+        text = self.wf("concurrency:\n  group: deploy\n"
+                       "  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n")
+        self.assertEqual(self.findings(text), [])
+
+    def test_a_pull_request_workflow_keeps_its_own_verdict(self):
+        # the #978/#1598/#1600 rule is untouched: a literal true on a pull request is a finding.
+        text = self.wf("concurrency:\n  group: deploy\n  cancel-in-progress: true\n",
+                       on="on:\n  pull_request:\n")
+        found = self.findings(text)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("synchronize", found[0])
 
 
 class TestServicePorts(GateCase):

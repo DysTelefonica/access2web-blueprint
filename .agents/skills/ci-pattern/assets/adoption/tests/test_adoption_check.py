@@ -741,6 +741,30 @@ class PhaseZeroEquivalentTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("'canonical'", err)
 
+    def test_reference_line_zero_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, _, err = self._check(tmp, reference="scripts/gate.py:0")
+            self.assertEqual(code, 1)
+            self.assertIn("'reference'", err)
+
+    def test_reference_to_absent_file_fails_naming_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, _, err = self._check(tmp, reference="scripts/absent.py:1")
+            self.assertEqual(code, 1)
+            self.assertIn("scripts/absent.py", err)
+
+    def test_empty_canonical_fails_naming_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, _, err = self._check(tmp, canonical="")
+            self.assertEqual(code, 1)
+            self.assertIn("'canonical'", err)
+
+    def test_absolute_canonical_fails_naming_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, _, err = self._check(tmp, canonical="/etc/check_deploy_policy.py")
+            self.assertEqual(code, 1)
+            self.assertIn("'canonical'", err)
+
     def test_schema_documents_equivalent_fields(self):
         schema = json.loads((SKILL_ROOT / "assets" / "adoption"
                              / "adoption-contract.schema.json").read_text(encoding="utf-8"))
@@ -2823,6 +2847,28 @@ class GovernedMergeDocTests(unittest.TestCase):
             self.assertIn("perfil del administrador que lleva la sesión", text)
             self.assertNotIn("mantenedor", text)
 
+    def test_merge_command_names_extra_required_inputs(self):
+        """#1819: un input obligatorio ademas de `pr` se nombra en el comando."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self._repo(tmp, "merge.yml", invoke_asset=True)
+            wf = repo / ".github" / "workflows" / "merge.yml"
+            body = wf.read_text(encoding="utf-8").replace(
+                "on: workflow_dispatch\n",
+                "on:\n  workflow_dispatch:\n    inputs:\n      pr:\n"
+                "        required: true\n        type: string\n      sha:\n"
+                "        required: true\n        type: string\n")
+            wf.write_text(body, encoding="utf-8")
+            text = "\n".join(CLI._operating_doc_merge_lines(repo, ["merge"]))
+            self.assertIn("gh workflow run merge.yml -f pr=<N> -f sha=<sha>", text)
+
+    def test_merge_command_unchanged_without_extra_required_inputs(self):
+        """#1819: sin inputs obligatorios el comando es el de siempre."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self._repo(tmp, "merge.yml", invoke_asset=True)
+            text = "\n".join(CLI._operating_doc_merge_lines(repo, ["merge"]))
+            self.assertIn("gh workflow run merge.yml -f pr=<N>`.", text)
+            self.assertNotIn("-f sha=", text)
+
     def test_merge_lines_silent_without_wired_workflow(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = self._repo(tmp, "governed-merge.yml", invoke_asset=False)
@@ -3291,6 +3337,54 @@ class IncidentRecordTests(unittest.TestCase):
         seed_operating_doc(repo)
         seed_manifest(repo)
         return repo
+
+    def _record_code(self, record):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo_with_incidents(tmp, record=record)
+            return run_cli(["adoption", "check", "--phase", "5", str(repo)])
+
+    def test_ordinary_use_of_evidence_words_is_not_a_declaration(self):
+        # #1781 (cadete#1154): «adjunto» es la entidad de datos y «evidencia»
+        # una palabra corriente de un procedimiento; no declaran evidencia.
+        lines = (
+            "En `main`, Cadete resuelve cada adjunto como "
+            "`EXT_ROOT/adj/{id}.{tipoAdjunto}` en el servidor.",
+            "Resultado: 16 adjuntos indexados y ningún registro unforeseen "
+            "sin adjunto.",
+            "Preservar evidencia: archive completo validado por SHA-256 antes "
+            "de tocar nada.",
+            "Recuperar evidencia secundaria desde `00_general.00_log` si falta.",
+        )
+        for line in lines:
+            with self.subTest(line=line):
+                code, _, err = self._record_code(f"# Registro\n\n{line}\n")
+                self.assertEqual(code, 0, err)
+
+    def test_declared_evidence_label_without_hash_is_finding(self):
+        code, _, err = self._record_code(
+            "# Registro\n\n- Evidencia: volcado de la base del 19-sep\n")
+        self.assertEqual(code, 1, err)
+        self.assertIn("declara evidencia sin `sha256` ni ubicación", err)
+        self.assertIn("[evidencia redactada]", err)
+
+    def test_a_line_starting_with_the_word_is_not_a_declaration(self):
+        """#1781: la palabra suelta al principio de la línea no etiqueta nada.
+
+        «Adjuntos indexados: 16» es un recuento y «Evidencia secundaria
+        recuperada del pod.» un paso de procedimiento: ninguna de las dos
+        declara evidencia, así que no dan hallazgo.
+        """
+        for line in ("Adjuntos indexados: 16",
+                     "Evidencia secundaria recuperada del pod.",
+                     "- adjuntos del registro: 3"):
+            with self.subTest(line=line):
+                code, _, err = self._record_code(f"# Registro\n\n{line}\n")
+                self.assertEqual(code, 0, err)
+
+    def test_explicit_redaction_mark_is_recognised(self):
+        code, _, err = self._record_code(
+            "# Registro\n\n- Evidencia del volcado: [evidencia redactada]\n")
+        self.assertEqual(code, 0, err)
 
     def test_secret_in_postmortem_names_file_and_line(self):
         with tempfile.TemporaryDirectory() as tmp:

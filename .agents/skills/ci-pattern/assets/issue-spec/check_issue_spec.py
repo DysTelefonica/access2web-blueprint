@@ -189,6 +189,46 @@ def validate_body(body: str, repository: str = "") -> list[str]:
     return rule_same_repository(refs, repository)
 
 
+# #1771 (HR-10, APAP_WEB): el modo local no comprobaba las referencias contra la
+# API, asi que un `Refs #N` que en realidad es una PR pasaba aqui y lo
+# rechazaba la CI. Con `--check-references` el modo local puede comprobarlo; sin
+# el, o sin red, AVISA de que no lo comprobo: nunca un "correctas" que lo
+# oculte.
+NO_API_CHECK_WARNING = (
+    "las referencias NO se han comprobado contra la API: un `Refs #N` que resuelva a una pull "
+    "request no se detecta en este modo (use --check-references con red y credenciales)")
+
+
+def validate_body_references(
+    body: str,
+    repository: str,
+    fetch_issue: Callable[[int], Mapping[str, Any]],
+) -> tuple[list[str], list[str]]:
+    """(hallazgos, avisos) de la comprobacion opcional contra la API (modo local).
+
+    Reutiliza `rule_reference_is_issue`, la misma regla que el modo remoto: una
+    referencia que resuelve a una PR es hallazgo. Un error de la API aqui NO es
+    hallazgo (el modo remoto si falla cerrado, regla 6): sin red, el modo local
+    avisa de que no pudo comprobar las referencias y sigue igual.
+    """
+    refs = judged_references(body, repository)
+    same_repo_refs = tuple(
+        ref for ref in refs
+        if not ref.repo or ref.repo.lower() == repository.lower()
+    )
+    violations: list[str] = []
+    warnings: list[str] = []
+    for number in sorted({ref.number for ref in same_repo_refs}):
+        try:
+            issue = fetch_issue(number)
+        except GitHubApiError as exc:
+            warnings.append(rule_api_error(number, exc))
+            continue
+        if message := rule_reference_is_issue(issue, number):
+            violations.append(message)
+    return violations, warnings
+
+
 # --------------------------------------------------------------------------------------------
 # Reglas de la issue remota: las que necesitan la API.
 # --------------------------------------------------------------------------------------------
@@ -475,6 +515,10 @@ def _build_parser() -> argparse.ArgumentParser:
     local.add_argument(
         "--required-sections", default=None,
         help=("obsoleta (#1103): se acepta y se ignora; retirela del workflow"))
+    local.add_argument(
+        "--check-references", action="store_true",
+        help=("comprueba cada Refs/Closes contra la API y falla si resuelve a una pull request "
+              "(#1771); sin red o sin credenciales avisa y sigue igual"))
     event = subparsers.add_parser("pr-event", help="payload de evento de PR, con la API")
     event.add_argument("event", help="ruta al payload JSON del evento")
     event.add_argument(
@@ -499,6 +543,47 @@ def _warn_obsolete_flag(flag: str) -> None:
           file=sys.stderr)
 
 
+def _run_local(args: argparse.Namespace) -> int:
+    """Modo local: forma del cuerpo y, con `--check-references`, la regla de la API."""
+    try:
+        body = _read_body(args.body_file)
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"issue-spec: no se puede leer el cuerpo: {exc}", file=sys.stderr)
+        return 2
+    violations = validate_body(body, args.repository)
+    warnings: list[str] = []
+    checked = False
+    if args.check_references:
+        if not args.repository:
+            warnings.append("no se pueden comprobar las referencias sin --repository")
+        else:
+            try:
+                more, api_warnings = validate_body_references(
+                    body, args.repository, _make_fetcher(args.repository))
+            except GitHubApiError as exc:
+                warnings.append(f"no se pudieron comprobar las referencias contra la API: {exc}")
+            else:
+                violations += more
+                warnings += api_warnings
+                checked = True
+    else:
+        warnings.append(NO_API_CHECK_WARNING)
+    success = "issue-spec local: forma de las referencias correcta."
+    if checked:
+        success += " (comprobadas contra la API)"
+    for violation in violations:
+        print(f"issue-spec: {violation}", file=sys.stderr)
+    for warning in warnings:
+        # Los avisos van DETRAS de los hallazgos: la primera linea de stderr es
+        # el veredicto (el gate de preflight compara esa primera linea).
+        print(f"issue-spec: AVISO: {warning}", file=sys.stderr)
+    if violations:
+        print(f"issue-spec: fallo con {len(violations)} hallazgo(s)", file=sys.stderr)
+        return 1
+    print(success)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     _pin_output_encoding()
     args = _build_parser().parse_args(argv)
@@ -510,21 +595,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.required_sections is not None:
         _warn_obsolete_flag("required-sections")
     if args.command == "local":
-        try:
-            body = _read_body(args.body_file)
-        except (OSError, UnicodeDecodeError) as exc:
-            print(f"issue-spec: no se puede leer el cuerpo: {exc}", file=sys.stderr)
-            return 2
-        violations = validate_body(body, args.repository)
-        success = ("issue-spec local: forma de las referencias correcta. Si la "
-                   "referencia es a una PR lo verifica el gate remoto.")
-        for violation in violations:
-            print(f"issue-spec: {violation}", file=sys.stderr)
-        if violations:
-            print(f"issue-spec: fallo con {len(violations)} hallazgo(s)", file=sys.stderr)
-            return 1
-        print(success)
-        return 0
+        return _run_local(args)
     try:
         payload = json.loads(Path(args.event).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:

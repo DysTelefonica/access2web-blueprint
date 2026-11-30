@@ -96,6 +96,7 @@ class ClosingMentionAdvisoryTests(unittest.TestCase):
 
 
 class RefsAndClosingContradictionTests(unittest.TestCase):
+    maxDiff = None
     def test_the_1614_body_fails_and_quotes_the_line(self):
         done = run_gate(f"Refs #1592\n\n{LINE_1614}\n\n- Changelog fragment.\n")
 
@@ -106,6 +107,45 @@ class RefsAndClosingContradictionTests(unittest.TestCase):
             "`Refs #1592`.\n"))
         self.assertEqual(done.stderr, STDERR)
         self.assertEqual(done.returncode, 1)
+
+    def test_a_chain_tip_line_with_a_closing_word_names_the_fix_and_keeps_refs(self):
+        line = ("DysTelefonica/cadete#1378 (chain:partial, Refs #1376) ──> "
+                "cadete#1380 (Closes #1376)")
+        body = ("Refs #1376\n\n## Chain Context\n\n- chain: 333\n- position: 1/3\n"
+                "- base: main\n- depends-on: none\n- follow-up: none\n- starts-at: —\n"
+                "- ends-with: —\n- review-budget: 280/400\n\n📍 este PR (1/3)\n\n"
+                f"{line}\n")
+        done = run_gate(body, labels=("chain:partial",))
+
+        self.assertEqual(done.returncode, 1)
+        # El aviso de `chain:partial` también sale por stdout: se fija el bloque FAIL.
+        self.assertTrue(done.stdout.endswith(
+            "FAIL: contrato de PR con 1 hallazgo(s):\n"
+            f"  ✗ HR-7: el cuerpo dice `Refs #1376` y la línea «{line}» cerraría #1376 "
+            "al fusionar este PR: es contradictorio. La línea describe la punta de la "
+            "cadena (el PR #1380), así que la palabra de cierre está de más: quítela de "
+            "esa línea y describa la punta sin ella (por ejemplo `PR-N (la punta)`; la "
+            "punta cierra la issue en su propio cuerpo). Quitar el `Refs #1376` no es "
+            "opción: el eslabón lo necesita.\n"), done.stdout)
+        self.assertNotIn("o el `Refs #1376`", done.stdout)
+        self.assertEqual(done.stderr, STDERR)
+
+    def test_prose_mentioning_another_number_keeps_the_plain_message(self):
+        """#1816: «see #13 closes #12» no nombra ninguna punta de cadena.
+
+        El texto nuevo solo es para la línea que describe la punta; en prosa el
+        mensaje sigue siendo el de siempre.
+        """
+        line = "see #13 closes #12"
+        done = run_gate(f"Refs #12\n\n{line}\n")
+
+        self.assertEqual(done.returncode, 1)
+        self.assertIn(
+            f"HR-7: el cuerpo dice `Refs #12` y la línea «{line}» cierra #12 al fusionar "
+            "el PR: es contradictorio. Quite la palabra de cierre o el `Refs #12`.",
+            done.stdout)
+        self.assertNotIn("la punta de la cadena", done.stdout)
+        self.assertEqual(done.stderr, STDERR)
 
     def test_every_keyword_variant_on_a_referenced_issue_fails(self):
         for keyword in ("close", "closes", "closed", "fix", "fixes", "fixed",

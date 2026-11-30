@@ -110,6 +110,30 @@ class BuildTests(unittest.TestCase):
         self.assertIn("RELEASE-BUILD ERROR: building registry.example.test/team/app:v1.0.0",
                       r.stderr)
 
+    # #1801 (upstream de cadete#1309): el log guardado muestra cómo se construyó la imagen
+    # y el mensaje final no sugiere el clúster.
+
+    def test_the_build_command_is_printed_with_a_dollar_prefix(self):
+        r = self.build()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        lines = [line for line in r.stdout.splitlines() if line.startswith("$ ")]
+        self.assertEqual(len(lines), 1, r.stdout)
+        self.assertIn(" build --pull --no-cache ", lines[0])
+        self.assertIn("-t registry.example.test/team/app:v1.0.0", lines[0])
+
+    def test_the_engine_output_goes_to_stdout(self):
+        write_config(self.cfg, engine_cmd=[sys.executable, "-c",
+                     RECORDER + "; print('ENGINE-OUTPUT-LINE')", str(self.calls)])
+        r = self.build()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("ENGINE-OUTPUT-LINE", r.stdout)
+
+    def test_the_final_message_names_the_tag_not_the_cluster(self):
+        r = self.build()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("--tag v1.0.0", r.stdout)
+        self.assertNotIn("--current-from-cluster", r.stdout + r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

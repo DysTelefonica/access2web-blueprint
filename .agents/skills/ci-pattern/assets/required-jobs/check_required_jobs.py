@@ -615,12 +615,15 @@ def find_relaxations(candidate: dict, base: dict) -> list[str]:
     """List every way the candidate policy is laxer than the base copy.
 
     Tightening — a job added, an accepted skip removed, an event removed — is
-    not listed: it needs no justification. The lane walk lives in
+    not listed: it needs no justification. An accepted skip of a job the base
+    did NOT require is tightening too: that job was nobody's guarantee yet
+    (#1833, APAP_WEB#5379). The lane walk lives in
     :func:`_docs_only_lane_relaxations` so the body keeps its complexity under
     C901 (#857).
     """
     found: list[str] = []
     kept = set(candidate["required_jobs"])
+    required_in_base = set(base["required_jobs"])
     for job in base["required_jobs"]:
         if job not in kept:
             found.append(f"job '{job}' removed from required_jobs")
@@ -631,7 +634,7 @@ def find_relaxations(candidate: dict, base: dict) -> list[str]:
             continue
         before = set(base["events"][event]["accepted_skips"])
         for job in candidate["events"][event]["accepted_skips"]:
-            if job not in before:
+            if job not in before and job in required_in_base:
                 found.append(f"event '{event}': accepted skip '{job}' added")
     found.extend(_marker_lane_relaxations(candidate, base))
     return found

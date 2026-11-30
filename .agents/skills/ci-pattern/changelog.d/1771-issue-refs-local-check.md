@@ -1,0 +1,6 @@
+type: minor
+
+**Qué.** El modo local del gate de referencias (`check_issue_spec.py local`) puede comprobar cada `Refs`/`Closes` contra la API con `--check-references`: una referencia que resuelve a una pull request es hallazgo, con la misma regla que el modo remoto (`rule_reference_is_issue`). Sin la flag, el veredicto no cambia, pero el modo local **avisa en `stderr`** de que las referencias no se han comprobado contra la API, en vez de declarar «correctas» algo que no sabe. Con la flag y sin red o sin credenciales, el aviso dice que no se pudo comprobar y el exit no cambia (#1771, HR-10, APAP_WEB).
+**Causa.** El modo local solo aplicaba `rule_has_reference` y `rule_same_repository`: la regla que ve si un número referenciado es una PR vive solo en el modo remoto. Un `Refs #N` que en realidad era una PR pasaba el preflight local y lo rechazaba después la CI en `pr-gate` (en APAP_WEB, un `Refs #4231`).
+**Arreglo.** La comprobación opcional reutiliza la regla del modo remoto, pero un error de la API no es hallazgo aquí (el modo remoto sí falla cerrado, regla 6): sin red, el modo local avisa y sigue igual. El modo `pr-event` no cambia.
+**A partir de ahora.** Un consumer que quiera la comprobación en local añade `--check-references` a su wrapper; el canon no la impone, y sin la flag el aviso deja claro qué no se comprobó.
