@@ -1,11 +1,11 @@
 # Avance de la migración por fases
 
-> Fichero generado. No edite este fichero a mano: se regenera con `python scripts/migration_progress.py` a partir de `fases.json` y de las issues de GitHub. Fecha de corte: 2026-11-27.
+> Fichero generado. No edite este fichero a mano: se regenera con `python scripts/migration_progress.py` a partir de `fases.json` y de las issues de GitHub. Fecha de corte: 2026-11-30.
 
 | Fase | Nombre | Estado | Hechas | Total |
 |---|---|---|---|---|
 | 0 | Inventario | revisada | 4 | 4 |
-| 1 | Saneamiento en Access | en curso | 16 | 191 |
+| 1 | Saneamiento en Access | en curso | 23 | 202 |
 | 2 | Unificar el acceso a datos | pendiente | 0 | 5 |
 | 3 | Ensayo en Citrix con todos los backends | revisada (diseño revisado, pendiente de ejecutar) | 0 | 7 |
 | 4 | Traslado único de todos los datos a PostgreSQL | pendiente | 0 | 5 |
@@ -22,7 +22,7 @@
 
 ## Fase 1. Saneamiento en Access
 
-**Estado:** en curso · **Hechas:** 16/191
+**Estado:** en curso · **Hechas:** 23/202
 
 ### Preparación
 
@@ -198,7 +198,7 @@
 - [ ] [BRASS#11](https://github.com/DysTelefonica/BRASS/issues/11) refactor: revisar que el front no escriba en el share de producción desde desarrollo
 - [ ] [BRASS#12](https://github.com/DysTelefonica/BRASS/issues/12) refactor: poner en cuarentena las 7 tablas huérfanas de Gestion_Brass_Gestion_Datos
 
-### APGEDYS (0/41)
+### APGEDYS (7/52)
 
 - [ ] [AGEDYS#3](https://github.com/DysTelefonica/AGEDYS/issues/3) refactor: retirar el código dormido de aperturas y el vínculo a TbConexionesRegistro
 - [ ] [AGEDYS#4](https://github.com/DysTelefonica/AGEDYS/issues/4) refactor: retirar el código muerto de códigos de compras de expediente
@@ -220,13 +220,20 @@
 - [ ] [AGEDYS#21](https://github.com/DysTelefonica/AGEDYS/issues/21) refactor: poner en cuarentena las 57 tablas huérfanas de AGEDYS_DATOS
 - [ ] [AGEDYS#22](https://github.com/DysTelefonica/AGEDYS/issues/22) refactor: poner en cuarentena Copia de TbRequisitosSTG del front
 - [ ] [AGEDYS#23](https://github.com/DysTelefonica/AGEDYS/issues/23) refactor: poner en cuarentena TbAuxNPedido del front
+- [ ] [AGEDYS#27](https://github.com/DysTelefonica/AGEDYS/issues/27) refactor: dejar un solo getdb() para todo el acceso por DAO directo
+- [ ] [AGEDYS#29](https://github.com/DysTelefonica/AGEDYS/issues/29) refactor: renombrar los módulos con espacios o caracteres no ASCII
+- [ ] [AGEDYS#31](https://github.com/DysTelefonica/AGEDYS/issues/31) bug: EnviarCorreo no aplica la limpieza de destinatarios (duplicados y exclusiones)
+- [x] [AGEDYS#33](https://github.com/DysTelefonica/AGEDYS/issues/33) test: carpeta de pruebas aislada para AGEDYS (C:\00repos\datos\AGEDYS\)
+- [x] [AGEDYS#34](https://github.com/DysTelefonica/AGEDYS/issues/34) test: guarda de vínculos del front en BeginTestSession (CurrentDb)
+- [ ] [AGEDYS#40](https://github.com/DysTelefonica/AGEDYS/issues/40) test: seguimiento de la guarda de vínculos del front (#34)
+- [ ] [AGEDYS#41](https://github.com/DysTelefonica/AGEDYS/issues/41) test: fase 1, tanda 1: funciones puras de utilidades e informes (A16, A15)
 - [ ] [AGEDYS_ECO#10](https://github.com/DysTelefonica/AGEDYS_ECO/issues/10) refactor: retirar el código dormido de aperturas de la Lanzadera
 - [ ] [AGEDYS_ECO#11](https://github.com/DysTelefonica/AGEDYS_ECO/issues/11) refactor: retirar la gestión de códigos de compras de expediente
 - [ ] [AGEDYS_ECO#13](https://github.com/DysTelefonica/AGEDYS_ECO/issues/13) refactor: dejar `TbExpedientesAnualidades` única en `Expedientes_datos`
 - [ ] [AGEDYS_ECO#14](https://github.com/DysTelefonica/AGEDYS_ECO/issues/14) refactor: unificar el acceso a TbSalidas_RES
 - [ ] [AGEDYS_ECO#15](https://github.com/DysTelefonica/AGEDYS_ECO/issues/15) refactor: migrar los 24 recordsets de tipo tabla a sentencias SELECT explícitas.
 - [ ] [AGEDYS_ECO#16](https://github.com/DysTelefonica/AGEDYS_ECO/issues/16) refactor: mudar al backend las 7 tablas de trabajo de la función «Consultas» (TbAuxProyectos
-- [ ] [AGEDYS_ECO#17](https://github.com/DysTelefonica/AGEDYS_ECO/issues/17) refactor: retirar la credencial literal de las siete cadenas de apertura (src/modules/Variables
+- [x] [AGEDYS_ECO#17](https://github.com/DysTelefonica/AGEDYS_ECO/issues/17) refactor: retirar la credencial literal de las siete cadenas de apertura (src/modules/Variables
 - [ ] [AGEDYS_ECO#18](https://github.com/DysTelefonica/AGEDYS_ECO/issues/18) refactor: corregir la referencia muerta TbDPDDocAnexada (src/classes/AnexoOperaciones.cls:32)
 - [ ] [AGEDYS_ECO#19](https://github.com/DysTelefonica/AGEDYS_ECO/issues/19) refactor: corregir los dos generadores de identificador que apuntan al front
 - [ ] [AGEDYS_ECO#20](https://github.com/DysTelefonica/AGEDYS_ECO/issues/20) refactor: declarar la clave primaria de TbAuxGTVContratos
@@ -241,6 +248,10 @@
 - [ ] [AGEDYS_ECO#29](https://github.com/DysTelefonica/AGEDYS_ECO/issues/29) refactor: fijar la semántica de comparación de cadenas
 - [ ] [AGEDYS_ECO#30](https://github.com/DysTelefonica/AGEDYS_ECO/issues/30) refactor: decidir el destino de Option Compare Database y de los 215 recordsets sin opciones de
 - [ ] [AGEDYS_ECO#31](https://github.com/DysTelefonica/AGEDYS_ECO/issues/31) refactor: poner en cuarentena las 3 tablas del front sin uso (TbAuxExpPrado
+- [x] [AGEDYS_ECO#32](https://github.com/DysTelefonica/AGEDYS_ECO/issues/32) chore: regenerar src desde el binario de producción y versionar el binario
+- [x] [AGEDYS_ECO#36](https://github.com/DysTelefonica/AGEDYS_ECO/issues/36) refactor: renombrar los módulos con espacios o caracteres no ASCII
+- [x] [AGEDYS_ECO#38](https://github.com/DysTelefonica/AGEDYS_ECO/issues/38) refactor: dejar un solo getdb() para todo el acceso por DAO directo
+- [x] [AGEDYS_ECO#40](https://github.com/DysTelefonica/AGEDYS_ECO/issues/40) test: arnés de pruebas con guarda de vínculos y caracterización de la cola de correo
 
 ### Transversal (2/12)
 
