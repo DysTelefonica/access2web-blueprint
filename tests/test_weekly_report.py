@@ -377,6 +377,9 @@ def test_the_effort_of_every_hito_is_shown_with_its_observaciones_or_sin_estimar
     tmp_path: Path,
 ) -> None:
     definition = json.loads(PHASES.read_text(encoding="utf-8"))
+    # The test pins the state of the hito it checks; the real progress must not move it.
+    for task in next(h for h in definition["hitos"] if h["id"] == AGEDYS)["tasks"]:
+        task["done"] = False
     february = next(h for h in definition["hitos"] if h["id"] == "2027-02")
     february["esfuerzo"] = {"jornadas": 1, "observaciones": "Una <b>tarea</b>."}
     phases = tmp_path / "fases.json"
