@@ -1,0 +1,47 @@
+# Local PostgreSQL rehearsal of the legacy-shaped backends (#1854, D92, D93).
+# Started from WSL with scripts/pg-ensayo/ensayo.sh; never point it at production data.
+name: a2w-pgensayo
+
+services:
+  postgres:
+    image: postgres:16.6-bookworm
+    container_name: a2w-pgensayo-postgres
+    environment:
+      POSTGRES_DB: a2w_ensayo
+      POSTGRES_USER: a2w_ensayo
+      POSTGRES_PASSWORD_FILE: /run/secrets/pgensayo_password
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale-provider=icu --icu-locale=es-ES"
+    secrets:
+      - pgensayo_password
+    # WSL runs with networkingMode=mirrored: a port published by docker-proxy is not reachable
+    # from Windows, but a socket on the WSL host network is. PostgreSQL listens on the loopback
+    # only, so nothing outside this machine reaches it.
+    network_mode: host
+    command:
+      - postgres
+      - -c
+      - listen_addresses=127.0.0.1
+      - -c
+      - port=${PGENSAYO_PORT:-25432}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+    labels:
+      a2w.owner: pgensayo
+      a2w.issue: "1854"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p ${PGENSAYO_PORT:-25432} -U a2w_ensayo -d a2w_ensayo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+secrets:
+  pgensayo_password:
+    environment: PGENSAYO_PASSWORD
+
+volumes:
+  pgdata:
+    name: a2w-pgensayo-data
+    labels:
+      a2w.owner: pgensayo

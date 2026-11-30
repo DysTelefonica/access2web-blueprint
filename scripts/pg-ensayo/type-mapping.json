@@ -1,0 +1,20 @@
+{
+  "status": "provisional until the D-<n> of task T7 (#1854)",
+  "types": {
+    "1": {"access": "Boolean", "postgres": "boolean"},
+    "2": {"access": "Byte", "postgres": "smallint"},
+    "3": {"access": "Integer", "postgres": "smallint"},
+    "4": {"access": "Long", "postgres": "integer"},
+    "5": {"access": "Currency", "postgres": "numeric(19,4)"},
+    "6": {"access": "Single", "postgres": "real"},
+    "7": {"access": "Double", "postgres": "double precision"},
+    "8": {"access": "Date", "postgres": "timestamp(0) without time zone"},
+    "10": {"access": "Text", "postgres": "varchar({size})"},
+    "11": {"access": "Binary/OLE", "postgres": "bytea"},
+    "12": {"access": "Memo", "postgres": "text"},
+    "15": {"access": "GUID", "postgres": "uuid"},
+    "16": {"access": "BigInt", "postgres": "bigint"},
+    "17": {"access": "VarBinary", "postgres": "bytea"},
+    "20": {"access": "Decimal", "postgres": "numeric"}
+  }
+}

@@ -1,0 +1,91 @@
+{
+"tables": [
+{"name": "TbCacheNCProyecto", "linked": false, "connect": null, "source": "", "linkError": null, "validationRule": "", "recordCount": 0,
+ "fields": [
+  {"name": "IDNoConformidad", "type": 4, "size": 4, "required": true, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "IDCache", "type": 4, "size": 4, "required": false, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "Version", "type": 3, "size": 2, "required": false, "allowZeroLength": false, "defaultValue": "1", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "FechaCache", "type": 8, "size": 8, "required": false, "allowZeroLength": false, "defaultValue": "date()", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "DatosNC", "type": 12, "size": 0, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "DatosACs", "type": 12, "size": 0, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "DatosARs", "type": 12, "size": 0, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "DatosReplanificaciones", "type": 12, "size": 0, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "DatosRiesgos", "type": 12, "size": 0, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "UsuarioCache", "type": 10, "size": 50, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "CacheValida", "type": 1, "size": 1, "required": false, "allowZeroLength": false, "defaultValue": "Yes", "validationRule": "", "attributes": 1, "isComplex": false}
+ ],
+ "indexes": [
+  {"name": "IDCache", "primary": false, "unique": false, "fields": ["IDCache"]},
+  {"name": "IDNoConformidad", "primary": false, "unique": false, "fields": ["IDNoConformidad"]},
+  {"name": "idxCacheValida", "primary": false, "unique": false, "fields": ["CacheValida"]},
+  {"name": "idxFechaCache", "primary": false, "unique": false, "fields": ["FechaCache"]},
+  {"name": "idxUsuarioCache", "primary": false, "unique": false, "fields": ["UsuarioCache"]},
+  {"name": "PrimaryKey", "primary": true, "unique": true, "fields": ["IDNoConformidad"]}
+ ]},
+{"name": "TbExpedientes", "linked": true, "connect": ";DATABASE=Expedientes_datos.accdb", "source": "TbExpedientes", "linkError": null, "validationRule": null, "recordCount": null,
+ "fields": [
+  {"name": "IDExpediente", "type": 4, "size": 4, "required": true, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false}
+ ],
+ "indexes": [
+  {"name": "PrimaryKey", "primary": true, "unique": true, "fields": ["IDExpediente"]}
+ ]},
+{"name": "TbLogCache", "linked": false, "connect": null, "source": "", "linkError": null, "validationRule": "", "recordCount": 5542,
+ "fields": [
+  {"name": "IDLog", "type": 4, "size": 4, "required": false, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 17, "isComplex": false},
+  {"name": "IDNoConformidad", "type": 4, "size": 4, "required": true, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "TipoOperacion", "type": 10, "size": 50, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "SeccionCache", "type": 10, "size": 50, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "Detalles", "type": 12, "size": 0, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "FechaOperacion", "type": 8, "size": 8, "required": false, "allowZeroLength": false, "defaultValue": "now()", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "Usuario", "type": 10, "size": 50, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "DuracionMs", "type": 4, "size": 4, "required": false, "allowZeroLength": false, "defaultValue": "0", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "Exito", "type": 1, "size": 1, "required": false, "allowZeroLength": false, "defaultValue": "No", "validationRule": "", "attributes": 1, "isComplex": false}
+ ],
+ "indexes": [
+  {"name": "IDLog", "primary": false, "unique": false, "fields": ["IDLog"]},
+  {"name": "idxLogCache_Fecha", "primary": false, "unique": false, "fields": ["FechaOperacion"]},
+  {"name": "idxLogCache_IDNC", "primary": false, "unique": false, "fields": ["IDNoConformidad"]},
+  {"name": "idxLogCache_TipoOperacion", "primary": false, "unique": false, "fields": ["TipoOperacion"]},
+  {"name": "idxLogCache_Usuario", "primary": false, "unique": false, "fields": ["Usuario"]},
+  {"name": "PrimaryKey", "primary": true, "unique": true, "fields": ["IDLog"]}
+ ]},
+{"name": "TbNCInformacionRAC", "linked": false, "connect": null, "source": "", "linkError": null, "validationRule": "", "recordCount": 2,
+ "fields": [
+  {"name": "IDInformacionRAC", "type": 4, "size": 4, "required": true, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "IDNoConformidad", "type": 4, "size": 4, "required": false, "allowZeroLength": false, "defaultValue": "0", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "Informacion", "type": 12, "size": 0, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "FechaInformacion", "type": 8, "size": 8, "required": false, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "FechaCreacion", "type": 8, "size": 8, "required": false, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "FechaEdicion", "type": 8, "size": 8, "required": false, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "UsuarioCrea", "type": 10, "size": 255, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "UltimoUsuarioEdita", "type": 10, "size": 255, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false}
+ ],
+ "indexes": [
+  {"name": "IDInformacionRAC", "primary": false, "unique": false, "fields": ["IDInformacionRAC"]},
+  {"name": "IDNC", "primary": false, "unique": false, "fields": ["IDNoConformidad"]},
+  {"name": "PrimaryKey", "primary": true, "unique": true, "fields": ["IDInformacionRAC"]},
+  {"name": "TbNoConformidadesTbNCInformacionRAC", "primary": false, "unique": false, "fields": ["IDNoConformidad"]}
+ ]},
+{"name": "TbNCInformacionRACAnexos", "linked": false, "connect": null, "source": "", "linkError": null, "validationRule": "", "recordCount": 1,
+ "fields": [
+  {"name": "IDAnexoInformacionRAC", "type": 4, "size": 4, "required": true, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "IDInformacionRAC", "type": 4, "size": 4, "required": false, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "NombreArchivo", "type": 10, "size": 255, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "FechaAnexo", "type": 8, "size": 8, "required": false, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false}
+ ],
+ "indexes": [
+  {"name": "IDAnexoInformacionRAC", "primary": false, "unique": false, "fields": ["IDAnexoInformacionRAC"]},
+  {"name": "IDInformacionRAC", "primary": false, "unique": false, "fields": ["IDInformacionRAC"]},
+  {"name": "PrimaryKey", "primary": true, "unique": true, "fields": ["IDAnexoInformacionRAC"]},
+  {"name": "Segunda", "primary": false, "unique": true, "fields": ["IDInformacionRAC", "NombreArchivo"]},
+  {"name": "TbNCInformacionRACTbNCInformacionRACAnexos", "primary": false, "unique": false, "fields": ["IDInformacionRAC"]}
+ ]}
+],
+"relations": [
+ {"name": "MSysNavPaneGroupCategoriesMSysNavPaneGroups", "table": "MSysNavPaneGroupCategories", "foreignTable": "MSysNavPaneGroups", "attributes": 4352, "fields": [{"name": "Id", "foreignName": "GroupCategoryID"}]},
+ {"name": "TbNCInformacionRACTbNCInformacionRACAnexos", "table": "TbNCInformacionRAC", "foreignTable": "TbNCInformacionRACAnexos", "attributes": 4352, "fields": [{"name": "IDInformacionRAC", "foreignName": "IDInformacionRAC"}]},
+ {"name": "TbNoConformidadesTbNCInformacionRAC", "table": "TbNoConformidades", "foreignTable": "TbNCInformacionRAC", "attributes": 4352, "fields": [{"name": "IDNoConformidad", "foreignName": "IDNoConformidad"}]}
+],
+"queries": [],
+"forms": []
+}

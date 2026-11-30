@@ -20,6 +20,8 @@ Seis fichas ya medían estos patrones a mano (HPS, Condor, Gestión de Riesgos, 
 | `LIKE` con comodines de Access | `LIKE` con `*` o `?` dentro del SQL. | PostgreSQL usa `%` y `_`: el filtro no devuelve nada o devuelve otra cosa. Hay muchos `Like '*'`, que significan «cualquier valor» y se pueden quitar. |
 | `Seek` o `dbOpenTable` | Su uso en el código. | No existen sobre tablas vinculadas por ODBC. |
 | `Option Compare Database` | Módulos con esa cabecera, sobre el total de módulos. | Compara texto sin distinguir mayúsculas; PostgreSQL sí las distingue por defecto. |
+| SQL que concatena valores (`sql_concatena_valor`) | Líneas con un literal de SQL (con `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `WHERE`, `VALUES` o `SET`) seguido de `&` y una expresión que no es otro literal. | El valor viaja dentro del texto del SQL con la sintaxis de Access (fechas con `#`, booleanos, comillas): el servidor lo lee de otra forma o lo rechaza. Con parámetros, el controlador ODBC convierte el valor. |
+| Funciones de Access en el SQL (`sql_funcion_access`) | Líneas cuyos literales llevan una palabra clave de SQL y, en alguno de ellos, una función de Access. La columna `family` dice cuál: `iif`, `nz`, `dominio` (`DLookup`, `DCount`, `DSum`, `DMax`, `DMin`, `DFirst`, `DLast`), `format`, `texto` (`Mid`, `Left`, `Right`, `InStr`, `Len`, `Trim`, `UCase`, `LCase`), `conversion` (`Val`, `CStr`, `CLng`, `CInt`, `CDbl`, `CDate`, `CBool`), `booleano` (`True` o `False`) y `concatenacion` (`&` dentro del SQL). Una línea cuenta una vez por familia. | PostgreSQL no conoce esas funciones o las conoce con otros argumentos (`CASE`, `COALESCE`, `to_char`, `substr`, `CAST`, `\|\|`), y un booleano de Access vale `-1`, no `true`. Las consultas que pasan tal cual al servidor fallan. |
 
 ## Recuento por aplicación
 
@@ -69,4 +71,4 @@ Los 37 procedimientos. Cada uno se sustituye por un identificador que asigna la 
 
 - **Es lectura de código, no ejecución.** Un patrón dentro de un procedimiento que nadie llama cuenta igual, y el SQL que se compone en variables a lo largo de varias líneas solo se ve si el patrón cae en un mismo literal.
 - **Las consultas guardadas no están en este recuento.** Su SQL está en el [anexo de controles conectados](controles-conectados.md) y en `queries.tsv` de la recogida; los patrones de ese SQL se revisan con él.
-- **Falsos positivos posibles:** un `#` dentro de un texto que no es SQL, o un `Max(` y un `+ 1` del mismo procedimiento que no tienen relación. La lista de generadores se ha revisado a mano; los demás recuentos son cotas.
+- **Falsos positivos posibles:** un `#` dentro de un texto que no es SQL, un `Max(` y un `+ 1` del mismo procedimiento que no tienen relación, o un `&` tras un literal de SQL que pega un nombre de tabla y no un valor (`"DELETE FROM " & NOMBRE_TABLA`). La lista de generadores se ha revisado a mano; los demás recuentos son cotas.

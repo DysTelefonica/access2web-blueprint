@@ -3,7 +3,8 @@
 Input: the directory written by collect-usage.ps1 (bases.tsv and src/<repo>/src).
 Output: patterns.tsv (one row per hit) and summary.tsv (hits and files per application and
 pattern). The patterns are the ones the epic lists for every front: code that would not survive
-the move of the data to PostgreSQL behind ODBC.
+the move of the data to PostgreSQL behind ODBC. The family column splits sql_funcion_access; it
+is empty for every other pattern.
 
 Usage: python risk-patterns.py <input dir> [<output dir>]
 """
@@ -22,8 +23,8 @@ OUT = sys.argv[2] if len(sys.argv) > 2 else D
 # String literals are where SQL lives, so most tests look inside them.
 
 
-def strings_of(line):
-    """Text inside the double-quoted literals of a VBA line ("" is an escaped quote)."""
+def literals_of(line):
+    """(text, index after its closing quote) of each double-quoted literal ("" escapes a quote)."""
     out, cur, inq, i = [], [], False, 0
     while i < len(line):
         ch = line[i]
@@ -33,13 +34,18 @@ def strings_of(line):
                 i += 2
                 continue
             if inq:
-                out.append("".join(cur))
+                out.append(("".join(cur), i + 1))
                 cur = []
             inq = not inq
         elif inq:
             cur.append(ch)
         i += 1
     return out
+
+
+def strings_of(line):
+    """Text inside the double-quoted literals of a VBA line."""
+    return [text for text, _end in literals_of(line)]
 
 
 LIKE_STAR = re.compile(r"\blike\s*'?\*|\blike\s*'[^']*\*", re.IGNORECASE)
@@ -100,6 +106,42 @@ def seek_table(line, strs):
 def no_see_changes(line, strs):
     # Recordsets opened without dbSeeChanges fail on SQL Server/PostgreSQL identity tables.
     return bool(OPEN_RS.search(line)) and not SEE_CHANGES.search(line)
+
+
+SQL_KEYWORD = re.compile(r"\b(?:select|insert|update|delete|where|values|set)\b", re.IGNORECASE)
+VALUE_AFTER = re.compile(r'\s*&\s*[^"\s]')
+
+
+def concatenates_value(line):
+    # A SQL literal followed by & and an expression that is not a literal: the value is pasted
+    # into the SQL text instead of passed as a parameter.
+    return any(
+        SQL_KEYWORD.search(text) and VALUE_AFTER.match(line, end) for text, end in literals_of(line)
+    )
+
+
+# Family of sql_funcion_access -> test on one SQL literal. Functions that Access evaluates and the
+# server does not know, or knows with other arguments.
+ACCESS_FUNCTIONS = [
+    ("iif", re.compile(r"\biif\s*\(", re.IGNORECASE)),
+    ("nz", re.compile(r"\bnz\s*\(", re.IGNORECASE)),
+    ("dominio", re.compile(r"\bd(?:lookup|count|sum|max|min|first|last)\s*\(", re.IGNORECASE)),
+    ("format", re.compile(r"\bformat\$?\s*\(", re.IGNORECASE)),
+    (
+        "texto",
+        re.compile(r"\b(?:mid|left|right|instr|len|trim|ucase|lcase)\$?\s*\(", re.IGNORECASE),
+    ),
+    ("conversion", re.compile(r"\b(?:val|cstr|clng|cint|cdbl|cdate|cbool)\s*\(", re.IGNORECASE)),
+    ("booleano", re.compile(r"\b(?:true|false)\b", re.IGNORECASE)),
+    ("concatenacion", re.compile(r"&")),
+]
+
+
+def access_functions(strs):
+    # Families present in the literals of a line whose literals carry SQL.
+    if not any(SQL_KEYWORD.search(s) for s in strs):
+        return []
+    return [fam for fam, rx in ACCESS_FUNCTIONS if any(rx.search(s) for s in strs)]
 
 
 PATTERNS = [
@@ -192,7 +234,9 @@ for app, repo, _ref in bases:
                     opened, reported, with_var = {}, set(), None
                 elif PROC_END.match(line):
                     if proc and proc[2] and proc[3]:
-                        hits.append((app, "max_mas_uno", rel, proc[1], "procedimiento " + proc[0]))
+                        hits.append(
+                            (app, "max_mas_uno", rel, proc[1], "procedimiento " + proc[0], "")
+                        )
                     proc = None
                 elif proc:
                     if any("max(" in s.lower() for s in strs) or DMAX.search(line):
@@ -211,26 +255,42 @@ for app, repo, _ref in bases:
                         if var in opened and var not in reported:
                             reported.add(var)
                             ln0, code0 = opened[var]
-                            hits.append((app, "sin_dbseechanges_edita", rel, ln0, code0))
+                            hits.append((app, "sin_dbseechanges_edita", rel, ln0, code0, ""))
                 for pid, _desc, test in PATTERNS:
                     if test(line, strs):
-                        hits.append((app, pid, rel, n + offset, line.strip()[:200]))
+                        hits.append((app, pid, rel, n + offset, line.strip()[:200], ""))
+                if concatenates_value(line):
+                    hits.append(
+                        (app, "sql_concatena_valor", rel, n + offset, line.strip()[:200], "")
+                    )
+                for fam in access_functions(strs):
+                    hits.append(
+                        (app, "sql_funcion_access", rel, n + offset, line.strip()[:200], fam)
+                    )
 
 os.makedirs(OUT, exist_ok=True)
 with open(os.path.join(OUT, "patterns.tsv"), "w", encoding="utf-8", newline="") as f:
     w = csv.writer(f, delimiter="\t", lineterminator="\n")
-    w.writerow(["app", "pattern", "file", "line", "code"])
+    w.writerow(["app", "pattern", "file", "line", "code", "family"])
     w.writerows(hits)
 
-count = collections.Counter((h[0], h[1]) for h in hits)
+count = collections.Counter((h[0], h[1], h[5]) for h in hits)
 files = collections.defaultdict(set)
 for h in hits:
-    files[(h[0], h[1])].add(h[2])
+    files[(h[0], h[1], h[5])].add(h[2])
 with open(os.path.join(OUT, "summary.tsv"), "w", encoding="utf-8", newline="") as f:
     w = csv.writer(f, delimiter="\t", lineterminator="\n")
-    w.writerow(["app", "pattern", "hits", "files"])
+    w.writerow(["app", "pattern", "hits", "files", "family"])
     for app, _repo, _ref in bases:
-        for pid in ["max_mas_uno"] + [p[0] for p in PATTERNS] + ["sin_dbseechanges_edita"]:
-            w.writerow([app, pid, count[(app, pid)], len(files[(app, pid)])])
-        w.writerow([app, "option_compare_database", modules_compare_db[app], modules_total[app]])
+        rows = [(pid, "") for pid in ["max_mas_uno"] + [p[0] for p in PATTERNS]]
+        rows += [("sin_dbseechanges_edita", "")]
+        for pid, fam in rows:
+            w.writerow([app, pid, count[(app, pid, fam)], len(files[(app, pid, fam)]), fam])
+        w.writerow(
+            [app, "option_compare_database", modules_compare_db[app], modules_total[app], ""]
+        )
+        rows = [("sql_concatena_valor", "")]
+        rows += [("sql_funcion_access", fam) for fam, _rx in ACCESS_FUNCTIONS]
+        for pid, fam in rows:
+            w.writerow([app, pid, count[(app, pid, fam)], len(files[(app, pid, fam)]), fam])
 print(len(hits), "hits;", dict(collections.Counter(h[1] for h in hits)))
