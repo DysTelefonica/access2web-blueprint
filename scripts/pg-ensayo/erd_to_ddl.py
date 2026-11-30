@@ -6,6 +6,7 @@ versioned mapping does not cover.
 """
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -17,6 +18,10 @@ DB_LONG = 4
 DB_BOOLEAN = 1
 TEXT_TYPES = {10, 12}
 NUMERIC_TYPES = {2, 3, 4, 5, 6, 7, 16, 20}
+REL_DONT_ENFORCE = 2
+REL_UPDATE_CASCADE = 256
+REL_DELETE_CASCADE = 4096
+MAX_IDENTIFIER_BYTES = 63
 BOOLEAN_LITERALS = {"true": "true", "yes": "true", "-1": "true"}
 BOOLEAN_LITERALS |= {"false": "false", "no": "false", "0": "false"}
 
@@ -36,6 +41,16 @@ def literal(text: str) -> str:
 def default_schema(backend: str) -> str:
     # D93 names the schema after the application: Expedientes_datos -> expedientes_legacy.
     return re.sub(r"_datos$", "", backend.lower()) + "_legacy"
+
+
+def object_name(*parts: str) -> str:
+    """Schema-unique name for an index or constraint, within PostgreSQL's 63-byte limit."""
+    name = "_".join(parts)
+    if len(name.encode("utf-8")) <= MAX_IDENTIFIER_BYTES:
+        return name
+    digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:8]
+    head = name.encode("utf-8")[: MAX_IDENTIFIER_BYTES - 9].decode("utf-8", "ignore")
+    return f"{head}_{digest}"
 
 
 def column_type(table: str, field: dict, types: dict) -> str:
@@ -69,7 +84,9 @@ def generate(erd: dict, backend: str, schema: str, collation: str, types: dict):
     """Return (sql, warnings, summary) for the local tables of one backend."""
     qschema = quote(schema)
     tables = sorted((t for t in erd["tables"] if not t["linked"]), key=lambda t: t["name"])
+    local = {t["name"] for t in tables}
     linked = sorted(t["name"] for t in erd["tables"] if t["linked"])
+    without_pk = [t["name"] for t in tables if not any(i["primary"] for i in t["indexes"])]
     warnings: list[str] = []
     body: list[str] = []
     identities = 0
@@ -95,8 +112,48 @@ def generate(erd: dict, backend: str, schema: str, collation: str, types: dict):
                 else:
                     line += f" DEFAULT {default}"
             lines.append(line)
+        for index in table["indexes"]:
+            if index["primary"]:
+                columns = ", ".join(quote(f) for f in index["fields"])
+                pk = quote(object_name(name, index["name"]))
+                lines.append(f"  CONSTRAINT {pk} PRIMARY KEY ({columns})")
         body.append(f"CREATE TABLE IF NOT EXISTS {qtable} (\n" + ",\n".join(lines) + "\n);")
+        for index in sorted(table["indexes"], key=lambda i: i["name"]):
+            if index["primary"]:
+                continue
+            kind = "UNIQUE INDEX" if index["unique"] else "INDEX"
+            columns = ", ".join(quote(f) for f in index["fields"])
+            iname = quote(object_name(name, index["name"]))
+            body.append(f"CREATE {kind} IF NOT EXISTS {iname} ON {qtable} ({columns});")
         body.append("")
+    foreign_keys = 0
+    for relation in sorted(erd["relations"], key=lambda r: r["name"]):
+        rname = relation["name"]
+        if relation["table"] not in local or relation["foreignTable"] not in local:
+            body.append(f"-- Relation not emitted (table not local): {rname}")
+            continue
+        if relation["attributes"] & REL_DONT_ENFORCE:
+            body.append(f"-- Relation not emitted (not enforced by Access): {rname}")
+            continue
+        fk = object_name("fk", rname)
+        child = f"{qschema}.{quote(relation['foreignTable'])}"
+        parent = f"{qschema}.{quote(relation['table'])}"
+        own = ", ".join(quote(f["foreignName"]) for f in relation["fields"])
+        ref = ", ".join(quote(f["name"]) for f in relation["fields"])
+        actions = ""
+        if relation["attributes"] & REL_UPDATE_CASCADE:
+            actions += " ON UPDATE CASCADE"
+        if relation["attributes"] & REL_DELETE_CASCADE:
+            actions += " ON DELETE CASCADE"
+        body.append(
+            "DO $$ BEGIN\n"
+            f"  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = {literal(fk)}"
+            f" AND connamespace = {literal(qschema)}::regnamespace) THEN\n"
+            f"    ALTER TABLE {child} ADD CONSTRAINT {quote(fk)} FOREIGN KEY ({own})"
+            f" REFERENCES {parent} ({ref}){actions};\n"
+            "  END IF;\nEND $$;"
+        )
+        foreign_keys += 1
     header = [
         f"-- {schema}: legacy-shape tables of the Access backend {backend}"
         " (scripts/pg-ensayo/erd_to_ddl.py, #1854).",
@@ -107,10 +164,16 @@ def generate(erd: dict, backend: str, schema: str, collation: str, types: dict):
             "-- Linked tables, not created (they belong to their own backend): "
             + ", ".join(quote(n) for n in linked)
         )
+    if without_pk:
+        header.append(
+            "-- Tables without primary key (not updatable through ODBC without a key): "
+            + ", ".join(quote(n) for n in without_pk)
+        )
     header += [f"CREATE SCHEMA IF NOT EXISTS {qschema};", ""]
     summary = (
         f"{backend}: {len(tables)} tables, {len(linked)} linked skipped, "
-        f"{identities} identity columns, {len(warnings)} warnings"
+        f"{len(without_pk)} without primary key, {identities} identity columns, "
+        f"{foreign_keys} foreign keys, {len(warnings)} warnings"
     )
     return "\n".join(header + body) + "\n", warnings, summary
 
