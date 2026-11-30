@@ -1,0 +1,14 @@
+{
+  "title": "Monográfico de decisión — Tres escenarios para diciembre de 2026 a mayo de 2027",
+  "brief": "Documento de decisión para dirección que compara tres escenarios de plan (sendero mínimo con piloto de dos aplicaciones, orden canónico con saneamiento completo y ensayo en Citrix, y aceleración del mismo orden) sobre el cronograma canónico de hitos fusionado en main. El orden es el de la épica: primero sanear en Access (decisión 11), después preparar el acceso, ensayar en Citrix con todos los backends (decisión 19), aprobar el plan de traslado y decidir el camino; el traslado único y el paso a la web quedan después de mayo de 2027. La web de Lanzadera y de Expedientes aparece solo como trabajo en paralelo, sin hitos de uso real. El reparto del saneamiento sale del plan de aplicación: bloque A de IDCorreo en diciembre (backend común y luego los once fronts, con ensayo previo en una copia) y bloque B por aplicación en el orden de la decisión 24, con el cupo mensual de acciones declarado a confirmar. Cifras: 182 issues con la etiqueta saneamiento:coexistencia en catorce repositorios y 102 acciones del grupo (a) por ejecutar de las 105 filas del catálogo. El calendario se expresa en ventanas mensuales, nunca en fechas cerradas ni compromisos de entrega: cada cierre de mes se revisa qué se ha cerrado y se recalcula lo que viene. Incluye criterios de comparación, calendario mensual de los tres escenarios, tabla comparativa con veredicto, recomendación argumentada con condición de repliegue, decisiones con ventana mensual, riesgos comunes y supuestos con sus referencias.",
+  "feature": "odd/tasks/cronograma-6-meses-lanzadera-expedientes.md",
+  "artboards": [
+    {
+      "file": "01-monografico.html",
+      "title": "Monográfico corporativo de decisión: tres escenarios sobre el orden canónico",
+      "tradeoff": "Un solo documento con los tres escenarios en la misma estructura, la tabla comparativa y la recomendación en un pliego: permite decidir en una reunión y leerlo impreso en PDF; a cambio no ofrece la vista de un único escenario a pantalla completa, que sería más cómoda en una presentación hablada.",
+      "width": 1180,
+      "height": 3900
+    }
+  ]
+}

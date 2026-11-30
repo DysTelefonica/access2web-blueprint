@@ -1,0 +1,21 @@
+{
+  "title": "Access2Web: el proyecto",
+  "brief": "Vista pájaro del proyecto Access2Web en un solo documento HTML autónomo: qué es, por dónde va, cómo se organiza, qué falta y dónde está cada cosa. Documento de referencia y mapa de navegación hacia el resto de la documentación, no informe de estado ni cronograma. Debe leerse de una sentada e imprimirse en PDF.",
+  "feature": "odd/tasks/cronograma-6-meses-lanzadera-expedientes.md",
+  "artboards": [
+    {
+      "file": "01-plan-del-proyecto.html",
+      "title": "Plan del proyecto: vista pájaro y mapa documental",
+      "tradeoff": "Documento denso con las cifras, los estados y las referencias completas: optimizado para leerse de un tirón, para imprimir y para servir de índice; a cambio no cabe en una pantalla y hay que leerlo con calma, así que no sirve como apoyo único en una reunión.",
+      "width": 1180,
+      "height": 3600
+    },
+    {
+      "file": "02-el-proyecto-en-dos-paginas.html",
+      "title": "El proyecto y los seis meses en dos páginas",
+      "tradeoff": "condensado para repartir o dejar sobre la mesa: cabe en dos páginas impresas y lleva la ficha base, el estado, los seis meses, los bloqueos, los tres caminos y las decisiones; a cambio no incluye la evidencia ni el detalle de los escenarios, que quedan en el documento largo y en el monográfico.",
+      "width": 1120,
+      "height": 2600
+    }
+  ]
+}
