@@ -503,9 +503,7 @@ def ficha_card() -> str:
 
 def render_weekly(report: dict[str, Any]) -> str:
     css = compact_css(
-        "\n".join(
-            path.read_text(encoding="utf-8") for path in STYLE_SOURCES if path.is_file()
-        )
+        "\n".join(path.read_text(encoding="utf-8") for path in STYLE_SOURCES if path.is_file())
     )
     lines = [
         "<!doctype html>",
