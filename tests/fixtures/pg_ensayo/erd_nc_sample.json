@@ -1,0 +1,40 @@
+{
+"tables": [
+{"name": "TbCacheNCProyecto", "linked": false, "connect": null, "source": "", "linkError": null, "validationRule": "", "recordCount": 0,
+ "fields": [
+  {"name": "IDNoConformidad", "type": 4, "size": 4, "required": true, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "IDCache", "type": 4, "size": 4, "required": false, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "Version", "type": 3, "size": 2, "required": false, "allowZeroLength": false, "defaultValue": "1", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "FechaCache", "type": 8, "size": 8, "required": false, "allowZeroLength": false, "defaultValue": "date()", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "DatosNC", "type": 12, "size": 0, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "DatosACs", "type": 12, "size": 0, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "DatosARs", "type": 12, "size": 0, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "DatosReplanificaciones", "type": 12, "size": 0, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "DatosRiesgos", "type": 12, "size": 0, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "UsuarioCache", "type": 10, "size": 50, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "CacheValida", "type": 1, "size": 1, "required": false, "allowZeroLength": false, "defaultValue": "Yes", "validationRule": "", "attributes": 1, "isComplex": false}
+ ],
+ "indexes": []},
+{"name": "TbExpedientes", "linked": true, "connect": ";DATABASE=Expedientes_datos.accdb", "source": "TbExpedientes", "linkError": null, "validationRule": null, "recordCount": null,
+ "fields": [
+  {"name": "IDExpediente", "type": 4, "size": 4, "required": true, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false}
+ ],
+ "indexes": []},
+{"name": "TbLogCache", "linked": false, "connect": null, "source": "", "linkError": null, "validationRule": "", "recordCount": 5542,
+ "fields": [
+  {"name": "IDLog", "type": 4, "size": 4, "required": false, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 17, "isComplex": false},
+  {"name": "IDNoConformidad", "type": 4, "size": 4, "required": true, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "TipoOperacion", "type": 10, "size": 50, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "SeccionCache", "type": 10, "size": 50, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "Detalles", "type": 12, "size": 0, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "FechaOperacion", "type": 8, "size": 8, "required": false, "allowZeroLength": false, "defaultValue": "now()", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "Usuario", "type": 10, "size": 50, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+  {"name": "DuracionMs", "type": 4, "size": 4, "required": false, "allowZeroLength": false, "defaultValue": "0", "validationRule": "", "attributes": 1, "isComplex": false},
+  {"name": "Exito", "type": 1, "size": 1, "required": false, "allowZeroLength": false, "defaultValue": "No", "validationRule": "", "attributes": 1, "isComplex": false}
+ ],
+ "indexes": []}
+],
+"relations": [],
+"queries": [],
+"forms": []
+}
