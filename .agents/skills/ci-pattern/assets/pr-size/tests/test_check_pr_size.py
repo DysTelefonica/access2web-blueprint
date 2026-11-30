@@ -1197,5 +1197,119 @@ class TestEndOfLineOnlyChanges(unittest.TestCase):
         self.assertEqual(envelope["indicators"]["eol_only_lines"], 6)
 
 
+# ---------------------------------------------------------------------------
+# RED (#1745): el rango medido es el del ancestro común, y el gate dice por qué
+# ---------------------------------------------------------------------------
+
+
+class TestMergeBaseRange(unittest.TestCase):
+    """El gate mide desde el ancestro común de la base y la cabeza.
+
+    Una base que avanza DESPUÉS de abrir la rama no cambia la figura: lo que
+    cuenta es lo que la rama añadió sobre el ancestro común, no lo que la
+    base movió después. Sin ancestro común no hay rango: el gate falla
+    cerrado con su propio motivo, nombrando la base y la cabeza. Y cuando la
+    base ya contiene la cabeza, el rango medido está vacío: el gate lo dice,
+    porque un «0 changed line(s)» a secas se lee como un PR diminuto cuando
+    en realidad no se midió nada.
+    """
+
+    def setUp(self) -> None:
+        import tempfile
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.repo = _make_repo(self.tmp)
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        self.gh = install_fake_gh(self.bin, "import sys\nsys.exit(1)\n")
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _run_gate(self, *args: str) -> subprocess.CompletedProcess:
+        env = _clean_env()
+        env[GH_ENV] = str(self.gh)
+        env.pop("BASE_REF", None)
+        return run_guarded(
+            [sys.executable, str(GATE), *args], env=env, fixture_dir=self.tmp,
+            cwd=self.repo, capture_output=True, text=True,
+        )
+
+    def _authored_work(self, lines: int = 398) -> None:
+        _commit_file(self.repo, "app/big.py", "x = 1\n" * lines, "feat: authored work")
+
+    def _main_moves_ahead(self) -> None:
+        """main avanza DESPUÉS del punto de bifurcación de la rama."""
+        _git("checkout", "-q", "main", cwd=self.repo)
+        _commit_file(self.repo, "app/moved.py", "y = 2\n", "chore: main moves ahead")
+        _git("checkout", "-q", "feature/test", cwd=self.repo)
+
+    def test_main_quiet_measures_the_range_of_the_common_ancestor(self) -> None:
+        self._authored_work()
+        result = self._run_gate("--base-ref", "main")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("398 changed line(s)", result.stdout)
+        # Con la base quieta el rango no está vacío: no hay nada que avisar.
+        self.assertNotIn("nothing to measure", result.stdout)
+
+    def test_main_moved_measures_the_range_of_the_common_ancestor(self) -> None:
+        """La base avanza después de la rama: la figura NO cambia.
+
+        399 sería la figura contra la PUNTA de la base (la línea que main
+        añadió después), no contra su ancestro común con la rama.
+        """
+        self._authored_work()
+        self._main_moves_ahead()
+        result = self._run_gate("--base-ref", "main")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("398 changed line(s)", result.stdout)
+        self.assertNotIn("399 changed line(s)", result.stdout)
+
+    def test_without_a_common_ancestor_it_fails_closed_with_its_own_reason(self) -> None:
+        """Sin ancestro común no hay rango: el gate lo dice y nombra los dos refs."""
+        self._authored_work()
+        _git("checkout", "-q", "--orphan", "other", cwd=self.repo)
+        _commit_file(self.repo, "other.txt", "otro\n", "chore: historia sin parentesco")
+        _git("checkout", "-q", "feature/test", cwd=self.repo)
+        result = self._run_gate("--base-ref", "other")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("share no common ancestor", result.stderr)
+        self.assertIn("other", result.stderr)
+        self.assertIn("HEAD", result.stderr)
+        # El motivo es del gate: no cita el stderr crudo de git.
+        self.assertNotIn("fatal:", result.stderr)
+
+    def test_a_base_that_already_contains_the_head_says_the_range_is_empty(self) -> None:
+        """La base ya contiene la cabeza: el rango está vacío y el gate lo dice.
+
+        Es el caso que dio la fricción reportada: la figura contable sigue
+        siendo 0 y el presupuesto se respeta, pero el mensaje ya no puede
+        confundirse con un PR diminuto.
+        """
+        self._authored_work()
+        _git("checkout", "-q", "main", cwd=self.repo)
+        _git("merge", "-q", "--ff-only", "feature/test", cwd=self.repo)
+        _commit_file(self.repo, "app/later.py", "z = 3\n", "chore: main moves on")
+        _git("checkout", "-q", "feature/test", cwd=self.repo)
+        result = self._run_gate("--base-ref", "main")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("0 changed line(s)", result.stdout)
+        self.assertIn("the measured range is empty", result.stdout)
+        self.assertIn("nothing to measure", result.stdout)
+
+    def test_the_json_envelope_carries_the_empty_range_note(self) -> None:
+        import json
+        self._authored_work()
+        _git("checkout", "-q", "main", cwd=self.repo)
+        _git("merge", "-q", "--ff-only", "feature/test", cwd=self.repo)
+        _commit_file(self.repo, "app/later.py", "z = 3\n", "chore: main moves on")
+        _git("checkout", "-q", "feature/test", cwd=self.repo)
+        result = self._run_gate("--base-ref", "main", "--json")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        envelope = json.loads(result.stdout)
+        self.assertEqual(envelope["indicators"]["changed_lines"], 0)
+        self.assertIn("nothing to measure", envelope["note"])
+
+
 if __name__ == "__main__":
     unittest.main()

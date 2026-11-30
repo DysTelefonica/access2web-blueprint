@@ -288,6 +288,94 @@ class BundleTests(unittest.TestCase):
         self.assertTrue(result.bundled_to.exists())
 
 
+class BundleOnLargeRepositoryTests(unittest.TestCase):
+    """APAP_WEB, 2026-11-27: the full-history bundle did not end in 15 s, the
+    cleanup failed closed and left a half-written ``.bundle.lock`` behind."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+
+    def test_a_branch_already_in_main_bundles_only_its_tip(self):
+        """Every commit is in origin/main: the bundle keeps only the tip, not the history."""
+        sc = _import()
+        repo = make_repo(self.tmp)
+        make_branch(repo, "feat-merged")
+        _run(["git", "checkout", "-q", "main"], cwd=repo)
+        _run(["git", "merge", "-q", "--ff-only", "feat-merged"], cwd=repo)
+        _run(["git", "push", "-q", "origin", "main"], cwd=repo)
+        bd = self.tmp / "backups"
+        result = sc.cleanup(str(repo), "feat-merged", bundle_dir=str(bd))
+        self.assertTrue(result.ok, result.reason)
+        self.assertIsNotNone(result.bundled_to)
+        verify = _run(["git", "bundle", "verify", str(result.bundled_to)], cwd=repo)
+        self.assertIn("requires", verify.stdout + verify.stderr)
+
+    def test_the_bundle_carries_only_what_main_lacks(self):
+        """The bundle has origin/main as prerequisite: it does not copy the history."""
+        sc = _import()
+        repo = make_repo(self.tmp)
+        make_branch(repo, "feat-small")
+        _run(["git", "remote", "set-head", "origin", "main"], cwd=repo)
+        bd = self.tmp / "backups"
+        result = sc.cleanup(str(repo), "feat-small", bundle_dir=str(bd))
+        self.assertIsNotNone(result.bundled_to)
+        verify = _run(["git", "bundle", "verify", str(result.bundled_to)], cwd=repo)
+        self.assertEqual(verify.returncode, 0, verify.stderr)
+        self.assertIn("requires", verify.stdout + verify.stderr)
+
+    def test_a_branch_without_common_ancestor_bundles_its_full_history(self):
+        """No merge-base with origin/main: nothing is excluded, so the bundle restores alone."""
+        sc = _import()
+        repo = make_repo(self.tmp)
+        _run(["git", "checkout", "-q", "--orphan", "feat-orphan"], cwd=repo)
+        for n in (1, 2):
+            (repo / f"orphan{n}.txt").write_text(f"orphan {n}\n", encoding="utf-8")
+            _run(["git", "add", f"orphan{n}.txt"], cwd=repo)
+            _run(["git", "commit", "-q", "-m", f"orphan {n}"], cwd=repo)
+        _run(["git", "push", "-q", "-u", "origin", "feat-orphan"], cwd=repo)
+        _run(["git", "checkout", "-q", "main"], cwd=repo)
+        tip = _run(["git", "rev-parse", "feat-orphan"], cwd=repo).stdout.strip()
+        bd = self.tmp / "backups"
+        result = sc.cleanup(str(repo), "feat-orphan", bundle_dir=str(bd))
+        self.assertIsNotNone(result.bundled_to, result.reason)
+        verify = _run(["git", "bundle", "verify", str(result.bundled_to)], cwd=repo)
+        out = verify.stdout + verify.stderr
+        self.assertIn("records a complete history", out)
+        self.assertNotIn("requires", out)
+        heads = _run(["git", "bundle", "list-heads", str(result.bundled_to)], cwd=repo)
+        self.assertIn(tip, heads.stdout)
+
+    def test_a_failed_bundle_leaves_no_lock_behind(self):
+        """A bundle that cannot be written fails closed and leaves no .lock."""
+        sc = _import()
+        repo = make_repo(self.tmp)
+        make_branch(repo, "feat-locked")
+        bd = self.tmp / "backups"
+        bd.mkdir()
+        lock = bd / "feat-locked.bundle.lock"
+        lock.write_text("", encoding="utf-8")
+        result = sc.cleanup(str(repo), "feat-locked", bundle_dir=str(bd))
+        self.assertFalse(result.ok)
+        self.assertEqual(result.exit_code, sc.EXIT_FAIL_CLOSED)
+        self.assertFalse(lock.exists())
+        self.assertFalse((bd / "feat-locked.bundle").exists())
+        self.assertEqual(_run(["git", "rev-parse", "--verify", "feat-locked"], cwd=repo).returncode, 0)
+
+    def test_the_budget_of_the_bundle_is_configurable(self):
+        """SAFE_CLEANUP_BUNDLE_TIMEOUT sets the budget; a bad value keeps the default."""
+        sc = _import()
+        for raw, expected in (("600", 600), ("", sc.BUNDLE_TIMEOUT_DEFAULT),
+                              ("0", sc.BUNDLE_TIMEOUT_DEFAULT), ("x", sc.BUNDLE_TIMEOUT_DEFAULT)):
+            os.environ["SAFE_CLEANUP_BUNDLE_TIMEOUT"] = raw
+            try:
+                self.assertEqual(sc._bundle_timeout(), expected)
+            finally:
+                os.environ.pop("SAFE_CLEANUP_BUNDLE_TIMEOUT", None)
+        self.assertGreater(sc.BUNDLE_TIMEOUT_DEFAULT, sc.GIT_TIMEOUT)
+
+
 class CLITests(unittest.TestCase):
     """Cubre los 2 tests del CLI (tramo 2/3): exito y rechazo por
     stdout, y salida de BUNDLE en ambos caminos."""

@@ -148,6 +148,55 @@ def wired_files(wdir: Path, label: str, asset: str) -> list[Path]:
     return found
 
 
+# #1819: sangrias de la forma del catalogo (como check_governed_merge): ``on:`` a columna 0,
+# ``workflow_dispatch:`` a dos espacios, ``inputs:`` a cuatro.
+_DISPATCH_INDENT = 2
+_INPUTS_INDENT = 4
+_REQUIRED_TRUE = re.compile(r"required\s*:\s*[\"']?true[\"']?\s*(#.*)?$")
+
+
+def _dispatch_input_lines(text: str) -> list[tuple[int, str]]:
+    """Lineas (sangria, texto) bajo ``on: workflow_dispatch: inputs:``."""
+    out: list[tuple[int, str]] = []
+    in_on = in_dispatch = in_inputs = False
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip())
+        stripped = line.strip()
+        if indent == 0:
+            in_on = re.match(r"on\s*:", line) is not None
+            in_dispatch = in_inputs = False
+        elif in_on and indent == _DISPATCH_INDENT:
+            in_dispatch, in_inputs = stripped.startswith("workflow_dispatch"), False
+        elif in_on and in_dispatch and indent == _INPUTS_INDENT:
+            in_inputs = stripped.startswith("inputs:")
+        elif in_on and in_dispatch and in_inputs:
+            out.append((indent, stripped))
+    return out
+
+
+def required_dispatch_inputs(text: str) -> set[str]:
+    """#1819: claves de ``workflow_dispatch: inputs:`` marcadas ``required: true``.
+
+    Misma forma de indentacion que ``check_governed_merge.dispatch_input_keys``: cada
+    clave a la indentacion de la primera y su ``required: true`` a la de la clave + 2.
+    Solo ``re``/texto; lo que no entiende no cuenta como obligatorio.
+    """
+    found: set[str] = set()
+    lines = _dispatch_input_lines(text)
+    if not lines:
+        return found
+    key_indent = lines[0][0]
+    current: str | None = None
+    for indent, stripped in lines:
+        if indent == key_indent and stripped.endswith(":"):
+            current = stripped[:-1].strip("\"'")
+        elif current and indent == key_indent + 2 and _REQUIRED_TRUE.match(stripped):
+            found.add(current)
+    return found
+
+
 def wired_assets(wdir: Path, label: str) -> set[str]:
     """Assets invocados por jobs cuyo runs-on incluye la etiqueta."""
     return {asset for asset in ALL_ASSETS if wired_files(wdir, label, asset)}

@@ -167,9 +167,11 @@ class HrCitingGateTests(unittest.TestCase):
             CLI._hr_citing_gate(SKILL_ROOT, "assets/local-ci-parity/check_local_ci_parity.py"),
             "HR-4",
         )
+        # #1844: varias citas fuertes se listan todas, en orden. Antes salía solo HR-15
+        # (la primera en orden de fichero); HR-16 también cita el gate.
         self.assertEqual(
             CLI._hr_citing_gate(SKILL_ROOT, "assets/ratchet/check_ratchet.py"),
-            "HR-15",
+            "HR-15, HR-16",
         )
 
     def test_hr_de_una_subregla_indentada_se_resuelve(self):
@@ -181,23 +183,26 @@ class HrCitingGateTests(unittest.TestCase):
             CLI._hr_citing_gate(SKILL_ROOT, "assets/pr-size/check_pr_size.py"),
             "HR-54.11",
         )
+        # #1844: HR-93 cita la ruta completa de este gate; antes salía solo HR-54.15.
         self.assertEqual(
             CLI._hr_citing_gate(SKILL_ROOT, "assets/runner-controls/check_runner_binding.py"),
-            "HR-54.15",
+            "HR-54.15, HR-93",
         )
 
     def test_lo_que_resolvia_la_primera_linea_no_cambia(self):
+        # #1844: seis HR citan la ruta completa de este gate; antes salía solo HR-73.
         self.assertEqual(
             CLI._hr_citing_gate(SKILL_ROOT, "assets/workflow-policy/check_workflow_policy.py"),
-            "HR-73",
+            "HR-3, HR-26, HR-30, HR-39, HR-73, HR-79",
         )
         self.assertEqual(
             CLI._hr_citing_gate(SKILL_ROOT, "assets/e2e-evidence/check_e2e_evidence.py"),
             "HR-58",
         )
+        # #1844: nueve HR citan la ruta completa de este gate; antes salía solo HR-53.
         self.assertEqual(
             CLI._hr_citing_gate(SKILL_ROOT, "assets/pr-contract/check_pr_contract.py"),
-            "HR-53",
+            "HR-14, HR-34, HR-53, HR-54.1, HR-54.11, HR-64, HR-84, HR-88, HR-93",
         )
 
     def test_gate_sin_ninguna_cita_no_inventa_hr(self):
@@ -206,6 +211,98 @@ class HrCitingGateTests(unittest.TestCase):
         self.assertIsNone(
             CLI._hr_citing_gate(SKILL_ROOT, "assets/where-to-work/check_where_to_work.py")
         )
+
+
+class HrMultipleCitationsTests(unittest.TestCase):
+    """#1844: un gate citado por varias HR no elige la primera en orden de fichero.
+    Con varias citas fuertes (ruta completa) las lista todas; una cita débil (solo
+    la carpeta) no afirma nada del gate y solo cuenta si no hay ninguna fuerte."""
+
+    GATE = "assets/x/check_x.py"
+    STRONG = ("HR-1", "el gate `assets/x/check_x.py` la aplica.")
+    STRONG2 = ("HR-2", "el gate `assets/x/check_x.py` la aplica también.")
+    WEAK = ("HR-9", "aplica el conjunto de `assets/x/`, sin el fichero.")
+
+    def _skill(self, root, *blocks):
+        lines = ["# skill", "", "## Reglas", ""]
+        lines += [f"- **{hr} \u2014 Regla.** {texto}" for hr, texto in blocks]
+        (Path(root) / "SKILL.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return Path(root)
+
+    def test_gate_cited_by_two_hr_lists_both(self):
+        with tempfile.TemporaryDirectory() as root:
+            label = CLI._hr_citing_gate(self._skill(root, self.STRONG, self.STRONG2), self.GATE)
+            self.assertEqual(label, "HR-1, HR-2")
+
+    def test_result_does_not_depend_on_file_order(self):
+        with tempfile.TemporaryDirectory() as root:
+            forward = CLI._hr_citing_gate(self._skill(root, self.STRONG, self.STRONG2), self.GATE)
+        with tempfile.TemporaryDirectory() as root:
+            reverse = CLI._hr_citing_gate(self._skill(root, self.STRONG2, self.STRONG), self.GATE)
+        self.assertEqual(forward, reverse)
+
+    def test_weak_mention_does_not_claim_a_strong_citation(self):
+        # Pin: con una cita fuerte la débil no entra; la respuesta no cambia.
+        with tempfile.TemporaryDirectory() as root:
+            skill = self._skill(root, self.STRONG, self.WEAK)
+            self.assertEqual(CLI._hr_citing_gate(skill, self.GATE), "HR-1")
+
+    def test_weak_mention_alone_is_the_fallback(self):
+        with tempfile.TemporaryDirectory() as root:
+            skill = self._skill(root, self.WEAK)
+            self.assertEqual(CLI._hr_citing_gate(skill, self.GATE), "HR-9")
+
+
+def _equivalent(canonical=E2E, target="scripts/e2e_gate.py"):
+    """#1747: entrada `equivalent` del inventario: el gate del consumer sustituye al canon."""
+    return {"artifact": "e2e-evidence", "disposition": "equivalent",
+            "target": target, "canonical": canonical,
+            "reason": "el gate del consumer cubre la misma invariante",
+            "reference": ".github/workflows/ci.yml:1", "actor": "dys-agentes"}
+
+
+def _warn_with(repo, inventory):
+    buf = io.StringIO()
+    with contextlib.redirect_stderr(buf):
+        CLI._warn_unwired_gates(repo, inventory)
+    return buf.getvalue()
+
+
+class EquivalentCoverageTests(unittest.TestCase):
+    """#1747 (paso 2/2): un gate que el inventario declara `equivalent` con su
+    `canonical` cubierto queda cubierto por su `target`; no se informa como unwired.
+    Una entrada inválida o ajena no silencia el aviso (fallo cerrado)."""
+
+    def test_equivalent_covers_the_canonical_gate(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo = _consumer(root)
+            _write(repo / "scripts" / "e2e_gate.py", "print('ok')\n")
+            self.assertEqual(_warn_with(repo, [_equivalent()]), "")
+
+    def test_canonical_written_without_assets_prefix_also_covers(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo = _consumer(root)
+            _write(repo / "scripts" / "e2e_gate.py", "print('ok')\n")
+            entry = _equivalent(canonical="e2e-evidence/check_e2e_evidence.py")
+            self.assertEqual(_warn_with(repo, [entry]), "")
+
+    def test_equivalent_with_missing_target_keeps_the_warning(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo = _consumer(root)
+            aviso = _warn_with(repo, [_equivalent()])
+            self.assertIn("check_e2e_evidence.py", aviso)
+
+    def test_equivalent_for_another_canonical_does_not_cover_this_gate(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo = _consumer(root)
+            _write(repo / "scripts" / "e2e_gate.py", "print('ok')\n")
+            entry = _equivalent(canonical="assets/where-to-work/check_where_to_work.py")
+            self.assertIn("check_e2e_evidence.py", _warn_with(repo, [entry]))
+
+    def test_empty_inventory_keeps_the_warning(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo = _consumer(root)
+            self.assertIn("check_e2e_evidence.py", _warn_with(repo, []))
 
 
 if __name__ == "__main__":

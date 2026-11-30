@@ -59,9 +59,12 @@ def profile_entry(enabled=True):
 
 
 def night(conclusion="failure", event="schedule", status="completed", created_at="",
-          display_title=""):
-    return {"id": 777, "event": event, "status": status, "conclusion": conclusion,
-            "html_url": RUN_URL, "created_at": created_at, "display_title": display_title}
+          display_title="", actor=None):
+    run = {"id": 777, "event": event, "status": status, "conclusion": conclusion,
+           "html_url": RUN_URL, "created_at": created_at, "display_title": display_title}
+    if actor is not None:
+        run["triggering_actor"] = actor
+    return run
 
 
 def red_state(runs=None, issues=(11,), linked=(), profile=True, runs_by_branch=None, **pull_over):
@@ -149,6 +152,65 @@ class TestStopTheLineEndToEnd(unittest.TestCase):
                 night("failure", created_at="2026-11-14T01:00:00Z")]
         proc = self.gate(red_state(runs=runs), "--dispatch-marker", "suite=full")
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(self.merges(), [])
+
+    def test_night_actor_reaches_the_gate(self):
+        """#1728: --night-actor llega a la puerta; solo el dispatch de ese actor levanta el rojo."""
+        runs = [night("success", event="workflow_dispatch", created_at="2026-11-14T02:00:00Z",
+                      display_title="night-redispatch", actor="dys-orquestador[bot]"),
+                night("failure", created_at="2026-11-14T01:00:00Z")]
+        cases = (("actor correcto", "dys-orquestador[bot]", 0, 1),
+                 ("otro actor", "ardelperal", 1, 0))
+        for label, actor, exit_code, merged in cases:
+            with self.subTest(label=label):
+                tmp = tempfile.TemporaryDirectory()
+                self.addCleanup(tmp.cleanup)
+                self.root = Path(tmp.name)
+                proc = self.gate(red_state(runs=runs), "--dispatch-marker", "night-redispatch",
+                                 "--night-actor", actor)
+                self.assertEqual(proc.returncode, exit_code, proc.stdout + proc.stderr)
+                self.assertEqual(len(self.merges()), merged)
+
+    def test_no_night_schedule_reaches_the_gate(self):
+        """#1728: con --no-night-schedule un schedule en rojo no retiene por la nocturna."""
+        proc = self.gate(red_state(runs=[night("failure")], profile=False),
+                         "--no-night-schedule", "--dispatch-marker", "night-redispatch")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(len(self.merges()), 1)
+
+    def test_night_actor_without_a_dispatch_marker_is_rejected(self):
+        """#1728 (verificacion): sin marcador ningun dispatch cuenta; --night-actor se ignoraba en silencio."""
+        proc = self.gate(red_state(runs=[night("failure")], profile=False), "--night-actor", "dys-orquestador[bot]")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertEqual(self.merges(), [])
+
+    def test_no_night_schedule_announces_on_stderr_that_schedules_do_not_count(self):
+        """(C) #1805: desactivar la senal programada deja una linea en stderr; el veredicto no cambia."""
+        proc = self.gate(red_state(runs=[night("failure")], profile=False),
+                         "--no-night-schedule", "--dispatch-marker", "night-redispatch")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("no cuentan como noche", proc.stderr)
+
+    def test_no_night_schedule_without_a_dispatch_marker_is_rejected(self):
+        """#1728 (verificacion): sin marcador la senal nocturna no puede ponerse en rojo nunca: fallo cerrado."""
+        proc = self.gate(red_state(runs=[night("failure")], profile=False), "--no-night-schedule")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertEqual(self.merges(), [])
+
+    def test_an_empty_night_actor_is_rejected(self):
+        """#1728 (verificacion): --night-actor "" es una config rota, no ausencia de actor."""
+        proc = self.gate(red_state(runs=[night("failure")], profile=False),
+                         "--dispatch-marker", "night-redispatch", "--night-actor", "")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertEqual(self.merges(), [])
+
+    def test_an_unreadable_actor_holds_the_merge(self):
+        """#1728 (verificacion): un dispatch con marcador cuyo actor no se lee retiene; no se descarta en silencio."""
+        runs = [night("failure", event="workflow_dispatch", created_at="2026-11-14T02:00:00Z",
+                      display_title="night-redispatch")]
+        proc = self.gate(red_state(runs=runs, profile=False),
+                         "--dispatch-marker", "night-redispatch", "--night-actor", "dys-orquestador[bot]")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
         self.assertEqual(self.merges(), [])
 
     def test_thirty_one_push_runs_do_not_hide_a_red_night_without_profile(self):

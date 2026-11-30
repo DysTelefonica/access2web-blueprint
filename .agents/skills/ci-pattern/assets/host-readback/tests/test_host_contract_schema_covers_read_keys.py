@@ -38,6 +38,9 @@ CONSUMERS = (
     ASSETS / "runner-controls" / "check_governed_merge.py",
     ASSETS / "runner-controls" / "advisory_checks.py",
     ASSETS / "ci-red" / "report_ci_red.py",
+    # #1793: el modulo compartido que decide la forma de `stop_the_line` la leen
+    # los dos gates, asi que el esquema tambien la declara por el.
+    ASSETS / "stop_the_line_contract.py",
 )
 
 # Funciones cuyo parametro `data` SI es el host contract. El resto de las

@@ -1,0 +1,5 @@
+type: minor
+
+El gate HR-28 de aislamiento del entorno escanea ahora los ficheros JavaScript de la suite (`.mjs`, `.cjs`, `.js`). Lee `process.env` por nombre (acceso con punto, con corchetes y por desestructuración); un nombre no declarado en `env_vars` es hallazgo, y una copia o recorrido del entorno completo (`Object.keys`, spread, `process.env` sin miembro) no se atribuye a un nombre: como en Python, no es hallazgo y solo cuenta para el modo estricto. Un comentario que empieza la línea no cuenta como lectura; un comentario al final de una línea sí, y su mención puede dar un hallazgo de más. Una extensión listada en `excluded_extensions` no se escanea.
+
+Migración para consumers: si un `.js`, `.mjs` o `.cjs` bajo la raíz del gate lee variables que no están en `env_vars`, el gate pasa a rojo. Hay que declarar las variables en `env_vars` o, si el fichero no debe escanearse, excluir la extensión en `excluded_extensions` con motivo. Un consumer que ya excluye `.js` no cambia de resultado.

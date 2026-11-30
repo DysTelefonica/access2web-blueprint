@@ -1,0 +1,3 @@
+type: patch
+
+El hallazgo de HR-7 de `pr-contract` que detecta una palabra de cierre en la línea que describe la punta de la cadena (`... ──> cadete#1380 (Closes #1376)`) dice ahora cuál es el arreglo: quitar la palabra de cierre de esa línea y describir la punta sin ella. Deja de ofrecer quitar el `Refs #N`, que el eslabón necesita. El veredicto no cambia: sigue bloqueando, porque GitHub cierra la issue al fusionar esté donde esté la palabra. El texto nuevo solo se aplica a una línea de cadena (con el separador del diagrama o la marca `chain:partial`); en prosa el mensaje sigue siendo el de siempre (#1816).

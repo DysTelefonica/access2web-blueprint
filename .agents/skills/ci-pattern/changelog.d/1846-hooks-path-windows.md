@@ -1,0 +1,3 @@
+type: patch
+
+`install-agent-guards.sh` trata como absoluto un `core.hooksPath` de Windows (#1846). Una ruta con unidad (`C:/...` o `C:\...`) o UNC (`\\servidor\...`) ya no se antepone al toplevel del checkout: antes el instalador apuntaba dentro del checkout y el wrapper de APAP_WEB abortaba con exit 2. Una ruta relativa (`.githooks`) sigue resolviéndose contra el toplevel. Tests: `assets/agent-guards/tests/test_install_hooks_path.py` (C:/, c:\, UNC y el pin relativo), registrados en `testing/unit-suites.d/0345-agent-guards.list`. Solo cambia qué directorio se mide; el veredicto de la instalación no cambia.

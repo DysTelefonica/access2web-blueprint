@@ -77,6 +77,13 @@ from check_push_compliance import (
 from github_rest import MAX_PAGES, GitHubApiError, call, call_con_reintento, get_json
 from stop_the_line import MAIN_RED_LABEL, NIGHT_RED_LABEL, GitHubReader, Target
 from stop_the_line import evaluate as stop_the_line_evaluate
+from workflow_overlap import WORKFLOWS_DIR, shared_workflow_files
+
+# #1793: la forma de `stop_the_line` vive en un modulo compartido con el gate de
+# deriva del host, para que los dos gates no puedan divergir.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from stop_the_line_contract import StopTheLine, StopTheLineShapeError  # noqa: E402
+from stop_the_line_contract import stop_the_line_switch as parse_stop_the_line  # noqa: E402
 
 # Las nueve palabras de cierre de GitHub (close, closes, closed, fix, fixes,
 # fixed, resolve, resolves, resolved) seguidas de su referencia `#N`: sin la
@@ -85,7 +92,6 @@ CLOSING = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", re
 # La regla de la cadena en tres lineas (#1758): el eslabon lleva `Refs #N` en el
 # cuerpo y en los commits; la punta contra la rama por defecto lleva `Closes #N`.
 CHAIN_LABEL = "chain:partial"
-WORKFLOWS_DIR = ".github/workflows/"
 FORBIDDEN = 403
 RACE_CLOSED = 422  # PATCH devolvio 422 = carrera con el cierre auto por `Closes` (#835)
 WAITABLE = (": missing", ": pending")  # el CI aun no publico o no termino; un fallo no se espera
@@ -105,9 +111,8 @@ VERDICT_BASE_MOVED = ("the integrated tree includes base commits the PR did not 
 # #1397: el CI corre una vez, en la PR; exigir la base al dia es opcion del consumer.
 FRESHNESS_KEY = "merge_freshness"
 FRESHNESS_OFF, FRESHNESS_REQUIRED = "off", "required"
-# #1784: el consumer apaga cada señal de la parada de línea desde su contrato.
-STOP_THE_LINE_KEY = "stop_the_line"
-STOP_THE_LINE_MEMBERS = ("night_red_enabled", "main_red_enabled")
+# #1784: el consumer apaga cada señal de la parada de línea desde su contrato; la
+# clave y sus miembros viven en el modulo compartido (#1793), no aqui.
 # #1440: workflows que verifican el arbol integrado; solo se despachan si la PR iba atrasada.
 DISPATCH_KEY, VERIFY_KEY = "post_merge_dispatch", "post_merge_verify"
 # #1279: como se dice que la medicion no se pudo hacer. Va al resumen del job
@@ -120,13 +125,6 @@ COMPARE_PAGE = 100
 WORKFLOWS_HINT = ("the token lacks the 'workflows' permission, which GITHUB_TOKEN cannot "
                   "have: GitHub refuses a merge that creates new workflow-file content; "
                   "update the PR branch onto its base or merge it as the maintainer")
-
-
-class StopTheLine(NamedTuple):
-    """Qué señales de la parada de línea aplica el gate (#1784)."""
-
-    night_red_enabled: bool = True
-    main_red_enabled: bool = True
 
 
 def gh_merge(repo: str, number: object, sha: str) -> str:
@@ -907,31 +905,13 @@ def merge_freshness(contract: dict) -> str:
 def stop_the_line_switch(contract: dict) -> StopTheLine:
     """``stop_the_line`` del contrato: qué señales de la parada de línea se apagan (#1784).
 
-    La clave es opcional y sus miembros también: ausente la clave, o ausente un
-    miembro, deja la señal activa (el comportamiento de hoy). Cada miembro es un
-    booleano; una forma que no sea un objeto con esos miembros falla cerrado: una
-    declaración rota no se ignora en silencio (HR-3). La clave presente con valor
-    `null` es una forma rota, no una clave ausente: se distingue por presencia, no
-    por el valor.
+    La forma la valida el modulo compartido (#1793), el mismo que usa el gate de
+    deriva del host; aqui la forma rota se traduce al exit 2 del merge gobernado.
     """
-    if STOP_THE_LINE_KEY not in contract:
-        return StopTheLine()
-    value = contract[STOP_THE_LINE_KEY]
-    if not isinstance(value, dict):
-        fail(f"{STOP_THE_LINE_KEY} must be an object with the boolean members "
-             f"{list(STOP_THE_LINE_MEMBERS)}, got {value!r}")
-    unknown = sorted(set(value) - set(STOP_THE_LINE_MEMBERS))
-    if unknown:
-        fail(f"{STOP_THE_LINE_KEY} has unknown members {unknown}; "
-             f"expected {list(STOP_THE_LINE_MEMBERS)}")
-    flags = {}
-    for member in STOP_THE_LINE_MEMBERS:
-        flag = value.get(member, True)
-        if not isinstance(flag, bool):
-            fail(f"{STOP_THE_LINE_KEY}.{member} must be a boolean, got {flag!r}")
-        flags[member] = flag
-    return StopTheLine(night_red_enabled=flags["night_red_enabled"],
-                       main_red_enabled=flags["main_red_enabled"])
+    try:
+        return parse_stop_the_line(contract)
+    except StopTheLineShapeError as exc:
+        fail(str(exc))
 
 
 def announce_stop_the_line(args: argparse.Namespace, switch: StopTheLine) -> None:
@@ -984,8 +964,11 @@ def freshness_findings(args: argparse.Namespace, pull: dict,
         fail(f"compare {base}...{head} has no valid 'behind_by'")
     if behind == 0:
         return [], 0
-    mine = {name for name in paths_of(ahead) if name.startswith(WORKFLOWS_DIR)}
-    shared = sorted(mine & paths_of(compare(args.repo, head, base))) if mine else []
+    ahead_paths = paths_of(ahead)
+    # Sin workflows en la rama no hay solape posible: no se gasta el compare de la base.
+    touches_workflows = any(name.startswith(WORKFLOWS_DIR) for name in ahead_paths)
+    shared = (shared_workflow_files(ahead_paths, paths_of(compare(args.repo, head, base)))
+              if touches_workflows else [])
     action = f"update the PR branch onto '{base}', let CI go green and run the governed merge again"
     if shared:
         return [f"PR #{args.pr} and '{base}' both changed {', '.join(shared)}: merging would create "
@@ -1234,7 +1217,9 @@ def _stop_the_line_findings(args: argparse.Namespace, contract: dict) -> list[st
                     label=args.label, dispatch_marker=args.dispatch_marker or None,
                     main_red_label=getattr(args, "main_red_label", MAIN_RED_LABEL),
                     night_red_enabled=switch.night_red_enabled,
-                    main_red_enabled=switch.main_red_enabled)
+                    main_red_enabled=switch.main_red_enabled,
+                    night_actor=getattr(args, "night_actor", None) or None,
+                    schedule_counts=not getattr(args, "no_night_schedule", False))
     return stop_the_line_evaluate(target, GitHubReader(), lambda: _linked_refs_or_fail(args))
 
 
@@ -1370,6 +1355,29 @@ def gate_findings(args: argparse.Namespace, pull: dict, contract: dict,
     return freshness_findings(args, pull, stale_reason)
 
 
+def _validate_night_args(args: argparse.Namespace) -> None:
+    """#1728 (verificacion): la configuracion de la noche se rechaza si no puede ser verdad.
+
+    Sin `--dispatch-marker` ningun dispatch cuenta: `--night-actor` no tendria efecto y
+    `--no-night-schedule` dejaria la senal nocturna sin forma de ponerse en rojo. Un
+    actor vacio es una configuracion rota, no la ausencia de actor. Fail closed (HR-3).
+    """
+    night_actor = getattr(args, "night_actor", None)
+    if night_actor is not None and not night_actor.strip():
+        fail("--night-actor must be a non-empty login (omit it to count any dispatch with the marker)")
+    night_option = night_actor is not None or getattr(args, "no_night_schedule", False)
+    if night_option and not args.dispatch_marker:
+        fail("--night-actor and --no-night-schedule need --dispatch-marker: without it no dispatch "
+             "counts, so the nightly signal could never turn red")
+
+
+def announce_night_schedule(args: argparse.Namespace) -> None:
+    """#1805 C: con --no-night-schedule el gate lo dice en stderr; el veredicto no cambia."""
+    if getattr(args, "no_night_schedule", False):
+        print("stop-the-line: --no-night-schedule: las ejecuciones programadas (schedule) "
+              "no cuentan como noche", file=sys.stderr)
+
+
 def _validate_cli_args(args: argparse.Namespace) -> None:
     """Rechaza argumentos CLI mal formados antes de cualquier llamada a red (fail closed, HR-3).
 
@@ -1379,6 +1387,7 @@ def _validate_cli_args(args: argparse.Namespace) -> None:
     mantiene la API del generador de C901/PLR0912 dentro del umbral del
     ratchet shrink-only (#817).
     """
+    _validate_night_args(args)
     if args.repo.count("/") != 1:
         fail("--repo must be OWNER/REPO and --pr a positive number")
     if not args.pr.isdigit() or int(args.pr) < 1:
@@ -1710,6 +1719,7 @@ def run(args: argparse.Namespace) -> int:
     # #1784: una declaración malformada falla cerrado antes de la API; el aviso sale
     # siempre, aunque otra puerta bloquee antes (el operador ve qué señales se apagaron).
     announce_stop_the_line(args, stop_the_line_switch(contract))
+    announce_night_schedule(args)
     pull = gh_json(f"repos/{args.repo}/pulls/{args.pr}")
     if not is_pull_shape(pull):
         fail(f"PR #{args.pr} is not the API pull shape")
@@ -1767,6 +1777,12 @@ def main() -> int:
     parser.add_argument("--esperada", default=None,
                         help="sha de 40 hex de la cabeza verificada (#1792); si el PR no esta en esa "
                              "cabeza, el gate falla cerrado sin fusionar")
+    parser.add_argument("--night-actor", default=None,
+                        help="login que debe haber lanzado el workflow_dispatch para que cuente como "
+                             "noche (p. ej. dys-orquestador[bot]); sin él, basta el marcador")
+    parser.add_argument("--no-night-schedule", action="store_true",
+                        help="las ejecuciones schedule no cuentan como noche (consumers que lanzan "
+                             "la noche desde un timer y no tienen cron nocturno)")
     args = parser.parse_args()
     try:
         code = run(args)

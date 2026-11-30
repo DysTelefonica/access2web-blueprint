@@ -4,8 +4,8 @@ description: "Trigger: actualizar mi rama, abrir un pull request, encadenar PRs,
 license: Apache-2.0
 metadata:
   author: ardelperal
-  version: "1.8.0"
-  last_verified: 2026-11-22
+  version: "1.9.0"
+  last_verified: 2026-11-23
   scope: ['universal', 'ops']
   auto_invoke: ['actualizar rama', 'abrir un PR', 'encadenar PRs', 'pedir merge', 'etiquetar un PR']
   tiers: ['universal', 'ops']
@@ -33,9 +33,14 @@ Para ADOPTAR o AUDITAR el patrón (gates, contratos, HRs, fases) cargue
 Estructura de una cadena, por posición:
 
 ```
-PR-1 (chain:partial, Refs #N) ──> PR-2 (chain:partial, Refs #N) ──> PR-N (Closes #N)
+PR-1 (chain:partial, Refs #N) ──> PR-2 (chain:partial, Refs #N) ──> PR-N (la punta)
         📍 actual
 ```
+
+El diagrama nombra la punta sin palabra de cierre: la palabra de cierre vive en
+el cuerpo de la punta, no en el de los eslabones, porque GitHub cierra la issue
+al fusionar este donde esté la palabra. Un eslabón puede copiar el diagrama
+entero sin que HR-7 lo bloquee.
 
 ## Las nueve reglas
 
@@ -60,12 +65,23 @@ Antes de `gh pr create`, ejecute `ci-pattern pr preflight --draft --pr-body <cue
    `AGENTS.md` local del repositorio cuenta como orden registrada.
    `status:approved` no es puerta: la puede poner cualquiera, agentes
    incluidos (decisión del dueño del 2026-10-23, 17:24, en los comentarios
-   de #1093). Antes de actuar, el agente comprueba que la cuenta de `gh` en
-   uso tiene permiso de escritura en el repositorio (`actions:write`), que
-   es lo único que exige despachar el workflow gobernado: el merge lo ejecuta
-   el `GITHUB_TOKEN` del job, con sus gates (CI en verde, SHA exacto, sin
-   `--admin`). Lo comprueba con
-   `gh api repos/{owner}/{repo} --jq '.permissions.push'`.
+   de #1093). Antes de actuar, el agente comprueba que la identidad de `gh`
+   en uso puede despachar el workflow gobernado (`actions:write`), que es lo
+   único que exige despacharlo: el merge lo ejecuta el `GITHUB_TOKEN` del
+   job, con sus gates (CI en verde, SHA exacto, sin `--admin`). El precheck
+   depende del tipo de identidad —`gh api user --jq .login` responde si la
+   identidad es una persona y falla (no es un usuario) si es un token de
+   instalación—:
+   - **Persona:** `gh api repos/{owner}/{repo} --jq '.permissions.push'`
+     (su rol de colaborador en el repositorio).
+   - **GitHub App (token de instalación):** NO leas `.permissions` del
+     repositorio: ese campo describe el ROL de un colaborador y con un token
+     de instalación sale entero en `false`, así que no dice nada del token. El
+     permiso de despacho está en los `permissions` de la respuesta a la
+     creación del token de instalación
+     (`POST /app/installations/{id}/access_tokens`), donde `actions` debe
+     salir `write`. Si no se tiene a mano esa respuesta, sirve como prueba
+     un despacho con éxito del workflow gobernado del repositorio por esa App.
 
    Tras la acción, el agente relee el estado del merge con un solo intento;
    si el resultado es incierto, se detiene sin reintentar. El merge exige CI
@@ -82,6 +98,8 @@ Antes de `gh pr create`, ejecute `ci-pattern pr preflight --draft --pr-body <cue
    los commits, con `chain:partial`. Punta contra `main`: `Closes #N` y sin
    `chain:partial`. Ejemplo: `fix(x): y (Refs #N)` es un eslabón y `fix(x): y
    (Closes #N)` es la punta.
+   La punta se nombra en el diagrama sin palabra de cierre (la palabra de
+   cierre vive en el cuerpo de la punta).
 
    Una palabra de cierre en el cuerpo **o en un commit** cierra la issue al
    fusionar: en un eslabón la cierra antes de tiempo. El merge gobernado

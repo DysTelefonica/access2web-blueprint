@@ -33,9 +33,12 @@ def profile_doc(content):
 
 
 def night(conclusion="failure", event="schedule", status="completed", created_at="",
-          display_title=""):
-    return {"id": 777, "event": event, "status": status, "conclusion": conclusion,
-            "html_url": RUN_URL, "created_at": created_at, "display_title": display_title}
+          display_title="", actor=None):
+    run = {"id": 777, "event": event, "status": status, "conclusion": conclusion,
+           "html_url": RUN_URL, "created_at": created_at, "display_title": display_title}
+    if actor is not None:
+        run["triggering_actor"] = actor
+    return run
 
 
 class FakeReader:
@@ -43,13 +46,20 @@ class FakeReader:
 
     def __init__(self, default="main", profile=None, profile_error=None, runs=(),
                  runs_error=None, issues=(), issues_error=None, default_error=None,
-                 main_red=(), main_red_error=None):
+                 main_red=(), main_red_error=None, pages=None, pages_total=True):
         self.default, self.default_error = default, default_error
         self.profile, self.profile_error = profile, profile_error
         self.runs, self.runs_error = list(runs), runs_error
         self.issues, self.issues_error = list(issues), issues_error
         self.main_red, self.main_red_error = list(main_red), main_red_error
+        # #4481: `pages` simula el listado paginado de la API (pagina -> ejecuciones).
+        self.pages = pages or {}
+        # Sin `total_count` la API no informa de cuanto queda: el recorrido no
+        # puede cortarse por el total.
+        self.pages_total = pages_total
+        self.pages_seen = []
         self.branches = []
+        self.events = []
 
     def default_branch(self, repo):
         if self.default_error is not None:
@@ -64,10 +74,20 @@ class FakeReader:
             raise NOT_FOUND
         return self.profile
 
-    def workflow_runs(self, repo, workflow, branch, event):
+    def workflow_runs(self, repo, workflow, branch, event, page=1):
         self.branches.append(branch)
+        self.pages_seen.append(page)
+        self.events.append(event)
         if self.runs_error is not None:
             raise self.runs_error
+        if self.pages:
+            runs = [run for run in self.pages.get(page, []) if run.get("event") == event]
+            data = {"workflow_runs": runs}
+            if self.pages_total:
+                data["total_count"] = sum(
+                    len([run for run in page_runs if run.get("event") == event])
+                    for page_runs in self.pages.values())
+            return data
         return {"workflow_runs": [run for run in self.runs if run.get("event") == event]}
 
     def open_issues(self, repo, label):
@@ -87,6 +107,75 @@ def issue(number):
 def evaluate(reader, linked=(), target=None):
     target = target or stl.Target(repo=REPO, pr=42, nightly_workflow=WORKFLOW)
     return stl.evaluate(target, reader, lambda: list(linked))
+
+
+class LatestCompletedNightTests(unittest.TestCase):
+    """#4481: la noche que cuenta es la mas reciente por `created_at`, y se busca en
+    las paginas que hagan falta: la API no garantiza el orden y su filtro de
+    estado puede esconder una ejecucion completada."""
+
+    TIMER = "ci night-redispatch timer"
+
+    def _target(self):
+        return stl.Target(repo=REPO, pr=42, nightly_workflow=WORKFLOW,
+                          dispatch_marker="night-redispatch")
+
+    def test_two_nights_of_the_same_day_take_the_most_recent(self):
+        """La del mismo dia que llega despues manda, este la que venga de primera."""
+        reader = FakeReader(runs=[
+            night("failure", "workflow_dispatch", created_at="2026-11-19T04:00:04Z",
+                  display_title=self.TIMER),
+            night("success", "workflow_dispatch", created_at="2026-11-19T04:07:46Z",
+                  display_title=self.TIMER)], issues=[issue(11)])
+        self.assertEqual(evaluate(reader, target=self._target()), [])
+
+    def test_the_relaunched_night_on_the_second_page_wins(self):
+        """La relanzada esta en la pagina 2: hay que recorrer las paginas."""
+        reader = FakeReader(pages={
+            1: [night("failure", "workflow_dispatch", created_at="2026-11-19T04:00:04Z",
+                      display_title=self.TIMER)],
+            2: [night("success", "workflow_dispatch", created_at="2026-11-19T04:07:46Z",
+                      display_title=self.TIMER)]}, issues=[issue(11)])
+        self.assertEqual(evaluate(reader, target=self._target()), [])
+
+    def test_a_single_night_still_decides(self):
+        """Una sola noche sigue decidiendo: si fallo, la linea se para."""
+        reader = FakeReader(runs=[
+            night("failure", "workflow_dispatch", created_at="2026-11-19T04:00:04Z",
+                  display_title=self.TIMER)], issues=[issue(11)])
+        self.assertEqual(len(evaluate(reader, target=self._target())), 1)
+
+    def test_an_in_progress_newer_night_does_not_lift_the_line(self):
+        """Una ejecucion a medias no cuenta: el estado se filtra aqui, no en la API."""
+        reader = FakeReader(runs=[
+            night("success", "workflow_dispatch", status="in_progress",
+                  created_at="2026-11-19T05:00:00Z", display_title=self.TIMER),
+            night("failure", "workflow_dispatch", created_at="2026-11-19T04:00:04Z",
+                  display_title=self.TIMER)], issues=[issue(11)])
+        self.assertEqual(len(evaluate(reader, target=self._target())), 1)
+
+    def test_the_relaunched_night_on_page_two_reads_two_pages(self):
+        """La pagina 2 se pide: el recorrido no se queda en la primera."""
+        reader = FakeReader(pages={
+            1: [night("failure", "workflow_dispatch", created_at="2026-11-19T04:00:04Z",
+                      display_title=self.TIMER)],
+            2: [night("success", "workflow_dispatch", created_at="2026-11-19T04:07:46Z",
+                      display_title=self.TIMER)]}, issues=[issue(11)])
+        evaluate(reader, target=self._target())
+        self.assertIn(2, reader.pages_seen)
+        self.assertLessEqual(max(reader.pages_seen), stl.MAX_RUNS_PAGES)
+
+    def test_a_full_page_without_total_count_keeps_walking(self):
+        """Sin `total_count` (la API no lo informa), una pagina llena no corta el recorrido."""
+        full = [night("failure", "workflow_dispatch",
+                      created_at=f"2026-11-19T00:00:{index:02d}Z", display_title=self.TIMER)
+                for index in range(stl.RUNS_PER_PAGE)]
+        reader = FakeReader(pages={
+            1: full,
+            2: [night("success", "workflow_dispatch", created_at="2026-11-19T04:07:46Z",
+                      display_title=self.TIMER)]}, pages_total=False, issues=[issue(11)])
+        self.assertEqual(evaluate(reader, target=self._target()), [])
+        self.assertIn(2, reader.pages_seen)
 
 
 class TestTheRule(unittest.TestCase):
@@ -299,6 +388,100 @@ class TestMainRedSignal(unittest.TestCase):
     def test_green_night_does_not_lift_an_open_main_red_issue(self):
         reader = FakeReader(runs=[night("success")], main_red=[issue(21)])
         self.assertEqual(len(evaluate(reader, linked=[])), 1)
+
+
+MARKER = "night-redispatch"
+BOT = "dys-orquestador[bot]"
+
+
+def actor_target(actor=BOT, schedule_counts=True):
+    """Target con marcador y, opcionalmente, actor exigido para el dispatch (#1728)."""
+    return stl.Target(repo=REPO, pr=42, nightly_workflow=WORKFLOW, dispatch_marker=MARKER,
+                      night_actor=actor, schedule_counts=schedule_counts)
+
+
+def red_then_dispatch(display_title=MARKER, actor=BOT):
+    """Una noche programada en rojo seguida de un dispatch en verde."""
+    return FakeReader(issues=[issue(11)], runs=[
+        night("success", "workflow_dispatch", created_at="2026-11-14T02:00:00Z",
+              display_title=display_title, actor=actor),
+        night("failure", created_at="2026-11-14T01:00:00Z")])
+
+
+class TestWhoCountsAsTheNight(unittest.TestCase):
+    """#1728: el consumer decide qué ejecuciones cuentan como la noche."""
+
+    def test_by_default_a_red_schedule_still_counts_as_the_night(self):
+        reader = FakeReader(runs=[night("failure")], issues=[issue(11)])
+        findings = evaluate(reader)
+        self.assertEqual(len(findings), 1)
+        self.assertIn(RUN_URL, findings[0])
+
+    def test_with_schedules_disabled_a_red_schedule_no_longer_counts(self):
+        reader = FakeReader(runs=[night("failure")], issues=[issue(11)])
+        self.assertEqual(evaluate(reader, target=actor_target(schedule_counts=False)), [])
+        self.assertNotIn("schedule", reader.events)
+
+    def test_a_dispatch_with_the_marker_and_the_exact_actor_counts_as_the_night(self):
+        self.assertEqual(evaluate(red_then_dispatch(), target=actor_target()), [])
+
+    def test_a_dispatch_with_the_marker_but_another_actor_does_not_count(self):
+        reader = red_then_dispatch(actor="ardelperal")
+        findings = evaluate(reader, target=actor_target())
+        self.assertEqual(len(findings), 1)
+        self.assertIn(RUN_URL, findings[0])
+        self.assertIn(BOT, findings[0])
+
+    def test_a_dispatch_with_the_actor_but_without_the_marker_does_not_count(self):
+        reader = red_then_dispatch(display_title="suite=light")
+        self.assertEqual(len(evaluate(reader, target=actor_target())), 1)
+
+    def test_the_actor_comparison_is_exact_on_the_full_login(self):
+        without_suffix = red_then_dispatch(actor="dys-orquestador")
+        self.assertEqual(len(evaluate(without_suffix, target=actor_target())), 1)
+        exact = red_then_dispatch(actor=BOT)
+        self.assertEqual(evaluate(exact, target=actor_target()), [])
+        expected_prefix = red_then_dispatch(actor=BOT)
+        self.assertEqual(len(evaluate(expected_prefix, target=actor_target("dys-orquestador"))), 1)
+
+    def test_the_actor_is_read_from_the_login_of_the_triggering_actor_object(self):
+        """#1728: la API real devuelve `triggering_actor` como objeto; el login va en su `login`."""
+        reader = red_then_dispatch(actor={"login": BOT, "id": 1, "type": "Bot"})
+        self.assertEqual(evaluate(reader, target=actor_target()), [])
+        other = red_then_dispatch(actor={"login": "ardelperal", "id": 2, "type": "User"})
+        self.assertEqual(len(evaluate(other, target=actor_target())), 1)
+
+    def test_the_actor_comparison_ignores_the_case_of_the_login(self):
+        """#1728: los logins de GitHub no distinguen mayusculas; el sufijo `[bot]` si cuenta."""
+        reader = red_then_dispatch(actor="Dys-Orquestador[Bot]")
+        self.assertEqual(evaluate(reader, target=actor_target()), [])
+
+
+class TestNightActorFollowups(unittest.TestCase):
+    """#1805: (A) espacios en el actor, (B) actor ilegible en verde, (C) aviso de schedule."""
+
+    def test_an_actor_with_spaces_around_it_still_matches_the_exact_login(self):
+        """(A) un login no tiene espacios: un valor con espacios alrededor se normaliza, no retiene."""
+        reader = red_then_dispatch(actor=BOT)
+        self.assertEqual(evaluate(reader, target=actor_target(actor=f"  {BOT} ")), [])
+
+    def test_an_unreadable_actor_on_a_green_run_is_not_held(self):
+        """(B) un dispatch verde sin actor legible no retiene; la noche se decide por lo demas."""
+        reader = FakeReader(issues=[issue(11)], runs=[
+            night("success", "workflow_dispatch", created_at="2026-11-14T02:00:00Z",
+                  display_title=MARKER),
+            night("failure", created_at="2026-11-14T01:00:00Z")])
+        findings = evaluate(reader, target=actor_target())
+        self.assertEqual(len(findings), 1)
+        self.assertIn(RUN_URL, findings[0])
+
+    def test_an_unreadable_actor_on_a_red_run_still_holds(self):
+        """(B) un dispatch rojo sin actor legible sigue reteniendo: el fallo cerrado no se relaja."""
+        reader = FakeReader(issues=[issue(11)], runs=[
+            night("failure", "workflow_dispatch", created_at="2026-11-14T02:00:00Z",
+                  display_title=MARKER)])
+        with self.assertRaises(FailClosedError):
+            evaluate(reader, target=actor_target())
 
 
 if __name__ == "__main__":

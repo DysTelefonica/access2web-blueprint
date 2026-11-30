@@ -47,6 +47,8 @@ MAIN_RED_LABEL = "prerelease:main-red"
 PROFILE_PATH = ".github/prerelease.json"
 NIGHT_EVENTS = ("schedule", "workflow_dispatch")
 RUNS_PER_PAGE = 100
+# #4481: paginas que se recorren como mucho al buscar la nocturna mas reciente.
+MAX_RUNS_PAGES = 20
 ISSUES_PER_PAGE = 100
 HTTP_NOT_FOUND = 404
 MIN_SCHEMA_VERSION = 1
@@ -65,6 +67,8 @@ class Target:
     main_red_label: str = MAIN_RED_LABEL
     night_red_enabled: bool = True
     main_red_enabled: bool = True
+    night_actor: str | None = None
+    schedule_counts: bool = True
 
 
 class GitHubReader:
@@ -76,12 +80,18 @@ class GitHubReader:
     def contents(self, repo, path, ref):
         return get_json(f"repos/{repo}/contents/{path}?ref={quote(ref, safe='')}")
 
-    def workflow_runs(self, repo, workflow, branch, event):
+    def workflow_runs(self, repo, workflow, branch, event, page=1):
+        """Ejecuciones del workflow nocturno, en la pagina `page`.
+
+        Sin filtro de estado en la consulta: el de la API puede esconder una
+        ejecucion completada (la relanzada del 19-11-04:07Z de APAP_WEB no
+        aparecia con `status=completed` aunque su estado fuera «completed»,
+        #4481). El estado se filtra aqui, leyendo cada ejecucion.
+        """
         return get_json(
             f"repos/{repo}/actions/workflows/{quote(workflow, safe='')}/runs"
             f"?branch={quote(branch, safe='')}&event={quote(event, safe='')}"
-            f"&status=completed&per_page={RUNS_PER_PAGE}"
-        )
+            f"&per_page={RUNS_PER_PAGE}&page={page}")
 
     def open_issues(self, repo, label):
         return get_json(
@@ -99,8 +109,14 @@ def unblock_hint(target, branch) -> str:
     """Comando de relanzamiento y la condición para que cuente (coherente con el marcador, #1702)."""
     command = f"`{redispatch_command(target, branch)}`"
     if target.dispatch_marker is None:
+        if not target.schedule_counts:
+            return (f"{command} (ningún dispatch cuenta: sin --dispatch-marker y con la "
+                    f"ejecución programada desactivada no hay noche)")
         return (f"{command} (un dispatch sin --dispatch-marker no cuenta: solo cuenta la "
                 f"ejecución programada)")
+    if target.night_actor is not None:
+        return (f"{command} (cuenta solo si su run-name contiene «{target.dispatch_marker}» "
+                f"y su actor es «{target.night_actor}»)")
     return (f"{command} (cuenta solo si su run-name contiene «{target.dispatch_marker}»)")
 
 
@@ -149,45 +165,127 @@ def profile_enabled(reader, target, branch) -> bool:
     return _decode_profile(document, target, branch)
 
 
+def _actor_login(run) -> str | None:
+    """Login del `triggering_actor` del run (objeto `{login}` o texto); None si no se puede leer."""
+    actor = run.get("triggering_actor")
+    login = actor.get("login") if isinstance(actor, dict) else actor
+    return login if isinstance(login, str) and login else None
+
+
+def _same_actor(expected: str, run) -> bool:
+    """True si el `triggering_actor` del run es exactamente `expected` (login completo, sin mayúsculas)."""
+    login = _actor_login(run)
+    # (#1805 A) un login no tiene espacios: un valor con espacios alrededor se normaliza.
+    return login is not None and login.casefold() == expected.strip().casefold()
+
+
+def _unreadable_actor_hold(target, branch, event, run) -> None:
+    """#1728 (verificacion): con --night-actor, un dispatch con marcador cuyo actor no se lee retiene.
+
+    Descartarlo en silencio dejaria pasar una noche roja; contarlo sin saber el actor
+    seria inventar quien la lanzo. Fail closed: se retiene con el desbloqueo.
+    """
+    # (#1805 B) un run verde sin actor legible no puede esconder una noche roja: no retiene.
+    if (event == "workflow_dispatch" and target.night_actor is not None
+            and target.dispatch_marker in str(run.get("display_title") or "")
+            and _actor_login(run) is None and run.get("conclusion") != "success"):
+        _hold_with_unblock(target, branch, f"el actor de la ejecución {run.get('html_url') or 'sin URL'} "
+                           "no se puede leer (triggering_actor): no se sabe si cuenta como la noche")
+
+
 def _counts(target, event, run) -> bool:
-    """Un `schedule` cuenta siempre; un `workflow_dispatch` solo con el marcador en su título (#1702)."""
+    """Si la ejecución cuenta como la noche (#1702, #1728).
+
+    Un `schedule` cuenta según `schedule_counts`; un `workflow_dispatch` solo con el marcador
+    en su título y, si hay `night_actor`, lanzado por ese actor exacto.
+    """
     if event == "schedule":
-        return True
-    return target.dispatch_marker in str(run.get("display_title") or "")
+        return target.schedule_counts
+    if target.dispatch_marker not in str(run.get("display_title") or ""):
+        return False
+    return target.night_actor is None or _same_actor(target.night_actor, run)
 
 
-def _newest_completed(reader, target, branch, event):
-    """Fila (fecha, -posición, ejecución) de la más reciente completada que cuenta; None si no hay."""
-    if event == "workflow_dispatch" and target.dispatch_marker is None:
-        return None
+def _runs_page(reader, target, branch, event, page):
+    """(ejecuciones, total) de una pagina del listado nocturno.
+
+    El total es None si la API no lo informa; el estado de cada ejecucion se
+    filtra aqui, no en la consulta (#4481).
+    """
     try:
-        data = reader.workflow_runs(target.repo, target.nightly_workflow, branch, event)
+        data = reader.workflow_runs(target.repo, target.nightly_workflow, branch, event, page)
     except GitHubApiError as exc:
         if exc.status == HTTP_NOT_FOUND:
             _hold(f"el workflow nocturno «{target.nightly_workflow}» no existe en {target.repo} "
-                  f"(404): indique el suyo con --nightly-workflow")
+                  "(404): indique el suyo con --nightly-workflow")
         _hold_with_unblock(target, branch, f"ejecuciones de {target.nightly_workflow}: {exc}")
     runs = data.get("workflow_runs") if isinstance(data, dict) else None
     if not isinstance(runs, list):
         _hold_with_unblock(target, branch, "la respuesta de ejecuciones no es una lista")
-    for position, run in enumerate(runs):
-        if (isinstance(run, dict) and run.get("event") == event
-                and run.get("status") == "completed" and _counts(target, event, run)):
-            return str(run.get("created_at") or ""), -position, run
-    return None
+    count = data.get("total_count") if isinstance(data, dict) else None
+    return runs, (count if isinstance(count, int) and not isinstance(count, bool) else None)
+
+
+def _counting_run(target, branch, event, run):
+    """(created_at, ejecucion) si la ejecucion esta completada y cuenta; None si no."""
+    if not (isinstance(run, dict) and run.get("event") == event
+            and run.get("status") == "completed"):
+        return None
+    _unreadable_actor_hold(target, branch, event, run)  # #1805 B: el hold va antes del conteo
+    if not _counts(target, event, run):
+        return None
+    return str(run.get("created_at") or ""), run
+
+
+def _last_page(runs, seen, total):
+    """True si no hace falta pedir otra pagina del listado."""
+    if not runs:
+        return True
+    if total is not None:
+        return seen >= total
+    return len(runs) < RUNS_PER_PAGE
+
+
+def _newest_completed(reader, target, branch, event):
+    """(created_at, ejecucion) de la mas reciente completada que cuenta; None si no hay.
+
+    Se recorren las paginas que hagan falta y se compara por `created_at`: la API
+    no garantiza el orden del listado, y una ejecucion mas reciente puede quedar
+    en una pagina posterior (#4481).
+    """
+    if event == "workflow_dispatch" and target.dispatch_marker is None:
+        return None
+    best = None
+    seen = 0
+    total = None
+    for page in range(1, MAX_RUNS_PAGES + 1):
+        runs, count = _runs_page(reader, target, branch, event, page)
+        if count is not None:
+            total = count
+        for run in runs:
+            candidate = _counting_run(target, branch, event, run)
+            if candidate is not None and (best is None or candidate[0] > best[0]):
+                best = candidate
+        seen += len(runs)
+        if _last_page(runs, seen, total):
+            break
+    return best
 
 
 def latest_completed_night(reader, target, branch):
     """(conclusión, URL) de la ejecución completada más reciente de cualquier evento nocturno.
 
-    Se pregunta por evento: una página sin filtro podría esconder la nocturna tras muchas
-    ejecuciones de push. None si no hay ejecución completada o no hay nocturna.
+    Se pregunta por evento y se recorren las páginas: una página sin filtro podría
+    esconder la nocturna tras muchas ejecuciones de push, y entre las que cuentan
+    gana la más reciente por `created_at` (#4481).
     """
+    # #1728: sin schedule_counts no se pregunta por `schedule` (la API ni se consulta).
+    events = [event for event in NIGHT_EVENTS if event != "schedule" or target.schedule_counts]
     rows = [row for row in (_newest_completed(reader, target, branch, event)
-                            for event in NIGHT_EVENTS) if row is not None]
+                            for event in events) if row is not None]
     if not rows:
         return None
-    run = max(rows, key=lambda row: row[:2])[2]
+    run = max(rows, key=lambda row: row[0])[1]
     return str(run.get("conclusion") or "sin conclusión"), run.get("html_url") or "sin URL"
 
 

@@ -483,6 +483,16 @@ CLOSING_MENTION_RX = re.compile(
     r"|(?P<repo>[\w.-]+/[\w.-]+)#|#)(?P<num>\d+)\b", re.IGNORECASE)
 
 
+# HR-7 (#1816): la línea que describe la punta de la cadena
+# (`... ──> cadete#1380 (Closes #1376)`) lleva la referencia del PR punta justo
+# antes de la palabra de cierre, y ese número no es el de la issue cerrada.
+TIP_BEFORE_CLOSING_RX = re.compile(r"#(?P<pr>\d+)[\s(]*$")
+# La línea tiene que ser una línea de cadena (el separador del diagrama o la
+# marca `chain:partial`), no prosa cualquiera: «see #13 closes #12» no nombra
+# ninguna punta y su texto no cambia.
+CHAIN_LINE_RX = re.compile(r"──>|chain:partial")
+
+
 def check_closing_mentions(pr, data, findings, advisories):
     """HR-7 (#1613): avisa de cada issue que el cuerpo cierra; bloquea `Refs #N` + cierre de #N."""
     body = pr.get("body") or ""
@@ -499,6 +509,17 @@ def check_closing_mentions(pr, data, findings, advisories):
             seen.add(target)
             own = not owner_repo or owner_repo.lower() == current
             if own and num in refs:
+                tip = TIP_BEFORE_CLOSING_RX.search(line[:match.start()])
+                if tip and tip.group("pr") != num and CHAIN_LINE_RX.search(line):
+                    findings.append(
+                        f"HR-7: el cuerpo dice `Refs #{num}` y la línea «{line}» cerraría "
+                        f"#{num} al fusionar este PR: es contradictorio. La línea describe "
+                        f"la punta de la cadena (el PR #{tip.group('pr')}), así que la "
+                        "palabra de cierre está de más: quítela de esa línea y describa la "
+                        "punta sin ella (por ejemplo `PR-N (la punta)`; la punta cierra la "
+                        "issue en su propio cuerpo). "
+                        f"Quitar el `Refs #{num}` no es opción: el eslabón lo necesita.")
+                    continue
                 findings.append(
                     f"HR-7: el cuerpo dice `Refs #{num}` y la línea «{line}» cierra #{num} "
                     "al fusionar el PR: es contradictorio. Quite la palabra de cierre o el "

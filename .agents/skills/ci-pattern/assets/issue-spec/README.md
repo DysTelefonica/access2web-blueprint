@@ -15,6 +15,23 @@ Sin payload, sin token y sin red. Exit codes: `0` sin hallazgos · `1` hallazgos
 `2` entrada inválida. `--repository` activa la regla de repositorio; sin él,
 los enlaces `owner/repo#N` no se juzgan.
 
+**Lo que el modo local NO comprueba** (y avisa de ello): que un `Refs #N` sea
+una issue y no una pull request. Esa regla necesita la API, así que el modo
+local avisa en `stderr` de que las referencias **no** se han comprobado contra
+la API, en vez de declarar «correctas» algo que no sabe (#1771).
+
+```bash
+# Con comprobacion contra la API (misma regla que el modo remoto): un `Refs #N`
+# que resuelve a una pull request es hallazgo.
+GITHUB_TOKEN=… python3 .../check_issue_spec.py \
+  local --body-file <ruta|-> --repository owner/repo --check-references
+```
+
+Sin `--check-references` el veredicto no cambia (solo se añade el aviso). Con
+la flag y sin red o sin credenciales, el aviso dice que no se pudo comprobar y
+el exit **no** cambia: el modo local no bloquea porque no hay red (el modo
+`pr-event` sigue fallando cerrado, regla 6).
+
 ## Modo CI (`pr-event`)
 
 ```bash
