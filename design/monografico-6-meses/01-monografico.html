@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"> <meta name="viewport" content="width=device-width, initial-scale=1"> <title>Monográfico de decisión — Tres escenarios para diciembre de 2026 a mayo de 2027 · access2web-blueprint</title>
+<style>
+:root {
+  --color-brand: #0066CC; --color-brand-dark: #003D7A;
+  --color-text-primary: #1A1A1A; --color-text-secondary: #5C5C5C;
+  --color-background: #FFFFFF; --color-surface: #F5F7FA;
+  --color-surface-strong: #E8EEF5; --color-border: #D4DBE3;
+  --color-success: #2E7D32; --color-warning: #ED6C02;
+  --color-danger: #C62828; --color-info: #0277BD;
+  --color-violet: #6A1B9A; --color-grey: #757575;
+  --radius-card: 12px; --radius-chip: 24px; --radius-input: 8px;
+  --shadow-card: 0 1px 3px rgba(0,0,0,.06), 0 4px 12px rgba(0,0,0,.04);
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 24px; --space-6: 32px; --space-7: 48px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--color-text-primary); background: var(--color-surface);
+  line-height: 1.55; -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1180px; margin: 0 auto; padding: var(--space-7) var(--space-5); }
+.hero {
+  background: linear-gradient(135deg, var(--color-brand) 0%, var(--color-brand-dark) 100%);
+  color: #fff; border-radius: var(--radius-card);
+  padding: var(--space-6); margin-bottom: var(--space-5);
+  box-shadow: var(--shadow-card);
+}
+.hero .eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: 12px; opacity: .85; font-weight: 600; }
+.hero h1 { font-size: clamp(22px, 3vw, 30px); line-height: 1.2; margin: var(--space-3) 0; font-weight: 700; }
+.hero h2 { font-size: 15px; margin: 0 0 var(--space-3); font-weight: 600; opacity: .95; }
+.hero p.lead { font-size: 16px; opacity: .95; max-width: 920px; margin: 0 0 var(--space-4); }
+.hero .thesis { border-left: 3px solid rgba(255,255,255,.5); padding-left: var(--space-4); font-size: 14px; line-height: 1.6; margin: 0 0 var(--space-4); }
+.hero .thesis p { margin: 0 0 4px; }
+.hero .aviso { border: 1px solid rgba(255,255,255,.45); border-radius: 8px; padding: var(--space-3) var(--space-4); font-size: 14px; margin: 0 0 var(--space-4); }
+.hero .aviso strong { color: #fff; }
+.hero .meta { display: flex; flex-wrap: wrap; gap: var(--space-5); font-size: 13px; opacity: .92; border-top: 1px solid rgba(255,255,255,.25); padding-top: var(--space-4); }
+.hero .meta strong { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; opacity: .8; font-weight: 600; }
+section.card {
+  background: var(--color-background); border: 1px solid var(--color-border);
+  border-radius: var(--radius-card); padding: var(--space-6);
+  margin-bottom: var(--space-5); box-shadow: var(--shadow-card);
+}
+section.card h2 { font-size: 18px; margin: 0 0 var(--space-4); color: var(--color-brand-dark); font-weight: 700; }
+section.card h3 { font-size: 15px; margin: var(--space-4) 0 var(--space-3); color: var(--color-text-primary); font-weight: 700; }
+section.card h4 { font-size: 12.5px; margin: var(--space-4) 0 var(--space-2); color: var(--color-brand-dark); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+section.card p { margin: 0 0 var(--space-4); }
+section.card p:last-child { margin-bottom: 0; }
+section.card ul { padding-left: var(--space-5); margin: 0 0 var(--space-4); }
+section.card ol { padding-left: var(--space-5); margin: 0 0 var(--space-4); }
+section.card li { margin-bottom: var(--space-2); }
+.rag-pill { display: inline-block; padding: 3px 10px; border-radius: var(--radius-chip); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.rag-green { background: #E8F5E9; color: var(--color-success); }
+.rag-amber { background: #FFF3E0; color: var(--color-warning); }
+.rag-red { background: #FFEBEE; color: var(--color-danger); }
+.rag-violet { background: #F3E5F5; color: var(--color-violet); }
+.rag-grey { background: var(--color-surface-strong); color: var(--color-text-secondary); }
+.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.data-table th, .data-table td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.data-table th { background: var(--color-surface); color: var(--color-brand-dark); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.data-table tbody tr:hover { background: var(--color-surface); }
+.data-table code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--color-surface-strong); padding: 1px 6px; border-radius: 4px; }
+.data-table tfoot td { background: var(--color-surface-strong); font-weight: 700; color: var(--color-brand-dark); }
+.gantt { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: var(--space-3); table-layout: fixed; }
+.gantt th, .gantt td { border: 1px solid var(--color-border); padding: 2px 0; text-align: center; min-width: 16px; height: 22px; }
+.gantt th.pr-label, .gantt td.pr-label { text-align: left; padding: 2px 8px; min-width: 210px; font-weight: 600; font-size: 12px; background: var(--color-surface); color: var(--color-brand-dark); }
+.gantt thead th { background: var(--color-surface-strong); color: var(--color-text-secondary); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; }
+.gantt td.bar-empty { background: #FAFAFA; }
+.gantt td.bar-grey { background: var(--color-grey); color: #fff; font-weight: 600; }
+.gantt td.bar-success { background: var(--color-success); color: #fff; font-weight: 600; }
+.gantt td.bar-active { background: var(--color-brand); color: #fff; font-weight: 600; }
+.gantt td.bar-amber { background: var(--color-warning); color: #fff; font-weight: 600; }
+.gantt td.bar-red { background: var(--color-danger); color: #fff; font-weight: 600; }
+.gantt td.bar-violet { background: var(--color-violet); color: #fff; font-weight: 600; }
+.gantt td .bar-text { font-size: 10px; letter-spacing: .02em; }
+.callout { border-left: 4px solid var(--color-info); background: #E3F2FD; padding: var(--space-3) var(--space-4); border-radius: 6px; font-size: 14px; margin: var(--space-3) 0; }
+.callout.warn { border-color: var(--color-warning); background: #FFF8E1; }
+.callout.danger { border-color: var(--color-danger); background: #FFEBEE; }
+.callout.violet { border-color: var(--color-violet); background: #F3E5F5; }
+.callout strong { color: var(--color-brand-dark); }
+.mini { font-size: 12.5px; color: var(--color-text-secondary); }
+.footer-note { font-size: 12px; color: var(--color-text-secondary); margin-top: var(--space-5); text-align: center; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-5); }
+.scenario-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3); border-bottom: 2px solid var(--color-border); padding-bottom: var(--space-2); margin-bottom: var(--space-4); }
+.scenario-head .tag { font-size: 13px; font-weight: 700; color: #fff; background: var(--color-brand); border-radius: var(--radius-chip); padding: 3px 12px; }
+.scenario-head h3 { margin: 0; font-size: 16px; }
+.verdict td { background: var(--color-surface-strong); font-weight: 700; }
+.criteria td:first-child { font-weight: 600; color: var(--color-brand-dark); }
+.status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); }
+.status-cell { border: 1px solid var(--color-border); border-radius: var(--radius-input); padding: var(--space-3); background: var(--color-surface); }
+.status-cell .tagline { display: block; margin-bottom: var(--space-1); }
+.status-cell strong { display: block; color: var(--color-brand-dark); font-size: 14px; }
+.status-cell span.note { display: block; font-size: 12.5px; color: var(--color-text-secondary); margin-top: var(--space-1); }
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-2); margin: var(--space-3) 0; }
+.flow .step { flex: 1 1 160px; border: 1px solid var(--color-border); border-left: 4px solid var(--color-brand); border-radius: var(--radius-input); padding: var(--space-3); background: var(--color-surface); }
+.flow .step b { display: block; color: var(--color-brand-dark); font-size: 13.5px; }
+.flow .step small { display: block; font-size: 12px; color: var(--color-text-secondary); margin-top: var(--space-1); }
+.flow .step.irrev { border-left-color: var(--color-danger); }
+.flow .step.arrowless { border-left-color: var(--color-success); }
+ol.steps { counter-reset: step; list-style: none; padding-left: 0; }
+ol.steps > li { position: relative; padding-left: 34px; margin-bottom: var(--space-2); }
+ol.steps > li::before { counter-increment: step; content: counter(step); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border-radius: 50%; background: var(--color-brand); color: #fff; font-size: 12px; font-weight: 700; text-align: center; line-height: 24px; }
+:focus-visible { outline: 3px solid var(--color-warning); outline-offset: 2px; }
+@media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+@media print {
+  body { background: #fff; }
+  .page { max-width: none; padding: 0; }
+  section.card, .hero { break-inside: avoid; box-shadow: none; }
+  section.card { border: 1px solid #999; }
+  .gantt { font-size: 9px; }
+  h2, h3, h4 { break-after: avoid; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<!-- Ficha base del proyecto. Se inyecta en la cabecera de todos los informes publicados.
+     Explica, en lenguaje sencillo y con diagramas: cómo están hoy los datos y cómo se
+     relacionan, en qué consiste el saneamiento, quién hace qué y cuándo, y cómo va a quedar.
+     Fuente única: si cambia el proyecto, se cambia aquí y se reconstruye la vista previa. -->
+
+<main class="page">
+  <header class="hero">
+    <p class="eyebrow">Access2Web · Monográfico de decisión</p> <h1>Tres caminos para diciembre de 2026 a mayo de 2027</h1> <h2>Escenarios de plan sobre el orden canónico del saneamiento y del ensayo en Citrix</h2> <p class="lead">Decisión para dirección: el orden ya está fijado por la épica de coexistencia y por el cronograma canónico; lo que se somete a elección es el reparto del esfuerzo del propietario dentro de ese orden, con lo que cada escenario entrega y lo que no se puede deshacer.</p>
+    <div class="thesis">
+      <p><strong>Tesis.</strong> El calendario lo fija el orden, no la estrategia.</p> <p><strong>Primero se sanea</strong> (decisión 11): toda mejora de la estructura de datos se hace en Access, con sus fronts adaptados, antes de que ese backend pase a PostgreSQL.</p> <p><strong>Después se prepara el acceso</strong>, después <strong>se ensaya en Citrix con todos los backends</strong> (decisión 19) y solo después hay un <strong>traslado único, irreversible</strong>.</p> <p>En los seis meses de este periodo <strong>no hay traslado</strong>: el único paso sin vuelta atrás y el paso a la web quedan después de mayo de 2027.</p>
+    </div>
+    <div class="aviso"><strong>Aviso sobre las fechas.</strong> Las ventanas mensuales son el orden de trabajo acordado, no un compromiso de entrega. Al cierre de cada mes se revisa qué se ha cerrado, qué se ha desplazado y se recalcula lo que viene: el tiempo disponible no se conoce con exactitud.</div>
+    <div class="meta">
+      <div><strong>Corte de datos</strong>25 de noviembre de 2026 · <code>main</code> en <code>a6cecd2a</code></div> <div><strong>Destinatario</strong>Dirección del programa y propietario del producto</div> <div><strong>Horizonte</strong>Ventanas de diciembre de 2026 a mayo de 2027 · propuesta sin calendario comprometido</div> <div><strong>Naturaleza</strong>Anexo de decisión del plan de seis meses: compara tres escenarios dentro del orden canónico. El plan vivo es <code>design/cronograma-6-meses/01-cronograma-corporativo.html</code> y el proyecto completo es <code>design/plan-proyecto/01-plan-del-proyecto.html</code></div>
+    </div>
+  </header>
+  <section class="card" aria-labelledby="sec-problema">
+    <h2 id="sec-problema">1. El problema que hay que decidir</h2> <p>La épica de coexistencia fija las fases y sus estados, pero no el calendario. El cronograma canónico para dirección, incorporado a la épica en noviembre de 2026, sí lo fija: seis ventanas mensuales, de diciembre de 2026 a mayo de 2027, sobre una regla de orden que no admite atajos. Este monográfico no sustituye ese cronograma: lo usa como base y compara tres escenarios de reparto dentro de él.</p> <div class="callout"><strong>La regla del orden.</strong> Primero se sanea, después se mueve. Superado el saneamiento de las once aplicaciones, se ensaya en Citrix el paso de <strong>todos</strong> los backends a la vez; no hay un ensayo previo solo con la Lanzadera. El traslado de los datos es de una sola vez y es el único paso sin vuelta atrás.</div>
+    <div class="flow" aria-label="Fases de la migración, en orden">
+      <div class="step"><b>1. Sanear</b><small>Corregir los datos en Access, aplicación a aplicación, en el orden de la decisión 24.</small></div> <div class="step"><b>2. Preparar el acceso</b><small>Cada aplicación cambia de Access a PostgreSQL solo por configuración.</small></div> <div class="step"><b>3. Ensayar en Citrix</b><small>Todos los backends sobre PostgreSQL, en preproducción.</small></div> <div class="step irrev"><b>4. Trasladar</b><small>Todos los datos de una vez. Único paso sin vuelta atrás.</small></div> <div class="step"><b>5. Pasar a la web</b><small>Aplicación a aplicación, con vuelta atrás por botón.</small></div>
+    </div>
+    <p>Preparar el acceso no mueve ningún dato: deja la aplicación en condiciones de cambiar de motor con un cambio de configuración. La decisión 11 sigue vigente en todo momento, porque <strong>ningún backend pasa a PostgreSQL antes de estar saneado</strong>.</p>
+    <table class="data-table">
+      <thead><tr><th scope="col">Fase</th><th scope="col">Nombre</th><th scope="col">Estado en la épica</th><th scope="col">Ventana que le corresponde</th></tr></thead>
+      <tbody>
+        <tr><td>0</td><td>Inventario</td><td><span class="rag-pill rag-green">Revisada</span> Validada por el propietario el 15 de noviembre de 2026 (decisión 28).</td><td>Cerrada antes de diciembre de 2026.</td></tr> <tr><td>1</td><td>Saneamiento en Access</td><td><span class="rag-pill rag-amber">En curso</span></td><td>Diciembre de 2026 a marzo de 2027.</td></tr> <tr><td>2</td><td>Unificar el acceso a datos</td><td><span class="rag-pill rag-grey">Pendiente</span></td><td>Febrero de 2027, sobre las aplicaciones ya saneadas.</td></tr> <tr><td>3</td><td>Ensayo en Citrix con todos los backends</td><td><span class="rag-pill rag-violet">Decisión tomada</span> La fase 3 sustituye al ensayo solo con la Lanzadera (decisión 19).</td><td>Abril de 2027.</td></tr> <tr><td>4</td><td>Traslado único de todos los datos</td><td><span class="rag-pill rag-grey">Pendiente</span> Único paso sin vuelta atrás.</td><td>Después de mayo de 2027.</td></tr> <tr><td>5</td><td>Expedientes a web</td><td><span class="rag-pill rag-grey">Pendiente</span></td><td>Después de mayo de 2027.</td></tr>
+      </tbody>
+    </table>
+    <h3>Dónde estamos hoy</h3>
+    <div class="status-grid">
+      <div class="status-cell"><span class="rag-pill rag-green tagline">Hecho</span><strong>Inventario</strong><span class="note">Las once aplicaciones analizadas; evidencia validada por el propietario el 15 de noviembre de 2026.</span></div> <div class="status-cell"><span class="rag-pill rag-amber tagline">En curso</span><strong>Saneamiento</strong><span class="note">182 issues con la etiqueta <code>saneamiento:coexistencia</code> en catorce repositorios; plan de aplicación propuesto en noviembre de 2026.</span></div> <div class="status-cell"><span class="rag-pill rag-grey tagline">Pendiente</span><strong>Acceso a datos</strong><span class="note">Preparar las aplicaciones para cambiar de Access a PostgreSQL solo por configuración.</span></div> <div class="status-cell"><span class="rag-pill rag-grey tagline">Pendiente</span><strong>Ensayo y traslado</strong><span class="note">Solo después del saneamiento completo.</span></div>
+    </div>
+    <p class="mini">Cifras de partida: 535 tablas de backends y 50 de fronts clasificadas; 18 backends en la copia de referencia; 164 propuestas catalogadas (105 del grupo (a), 50 del grupo (b) y 9 del grupo (c)).</p>
+  </section>
+  <section class="card" aria-labelledby="sec-procedimiento">
+    <h2 id="sec-procedimiento">2. Cómo se aplica el saneamiento</h2> <p>El plan de aplicación, aprobado en la épica en noviembre de 2026, fija el procedimiento. Es la fuente del reparto mensual que usan los tres escenarios de este documento.</p>
+    <h3>La etiqueta y las cifras</h3> <p>Las <strong>182 issues del saneamiento</strong> llevan la etiqueta <code>saneamiento:coexistencia</code> en <strong>catorce repositorios</strong>: las 169 que enlaza el catálogo de accionables, las once de los fronts de la épica de <code>IDCorreo</code>, la del backend común y <code>Lanzadera#26</code>. Del catálogo, el grupo (a) tiene <strong>105 filas</strong>, de las que tres ya están resueltas o fusionadas en otra (<code>CON-C5</code>, <code>NOC-N3</code> y <code>LAN-A5</code>): quedan <strong>102 por ejecutar</strong>. Los cambios en el legacy los aplica el propietario (decisión 28), fuera de horario y con las tareas automáticas paradas.</p>
+    <h3>Las tres colas de correo</h3> <p>Hay tres tablas <code>TbCorreosEnviados</code> distintas y solo una entra en el saneamiento. Es el punto donde el cambio shared más sensible del periodo se decide.</p>
+    <table class="data-table">
+      <thead><tr><th scope="col">Cola</th><th scope="col">Quién da de alta</th><th scope="col">Quién envía</th><th scope="col">En el saneamiento</th></tr></thead>
+      <tbody>
+        <tr><td><code>Correos_datos</code> (común)</td><td>Los once fronts de la épica de <code>IDCorreo</code></td><td><code>bats/EnviarCorreoNoEnviado.vbs</code> de Automatización, cada cinco minutos</td><td>Sí: decisión 22</td></tr> <tr><td><code>Tareas_datos1</code></td><td>Siete scripts de Automatización, con <code>Max(IDCorreo) + 1</code></td><td><code>bats/EnviarCorreoTareas.vbs</code></td><td>No: Tareas queda fuera del alcance</td></tr> <tr><td><code>Solicitudes_HPS_datos</code></td><td>El front de Solicitudes HPS</td><td><code>bats/vbs/EnviarCorreoHPS/EnviarCorreosHPS.vbs</code></td><td>Pendiente: decisión 26</td></tr>
+      </tbody>
+    </table>
+    <h3>Bloque A. <code>IDCorreo</code> en la cola común</h3> <p>Va primero porque toca a las once aplicaciones. En la copia de referencia hay <strong>19 valores repetidos</strong>, cada uno en una pareja de correos distintos: son colisiones de escrituras simultáneas, no filas duplicadas, y no se puede borrar ninguna. El cambio renumera el segundo correo de cada pareja, declara <code>IDCorreo</code> autonumérico y clave primaria, y hace que ninguna aplicación calcule el identificador. El orden es el de la decisión 22: <strong>primero el backend común, después los fronts</strong>.</p>
+    <ol class="steps">
+      <li>Comprobación previa: ninguna tabla guarda los 19 valores repetidos. Se miran sobre todo las de AGEDYS Técnico, AGEDYS ECO y Gestión de Riesgos, que guardan <code>IDCorreo</code>.</li> <li>El backend común, con el procedimiento de diez pasos: renumerar, <code>IDCorreo</code> autonumérico y clave primaria.</li> <li>Los fronts, cuanto antes: mientras uno siga calculando <code>Max + 1</code>, una colisión falla al guardar y ese correo no entra en la cola. Primero los que guardan <code>IDCorreo</code> en otra tabla: <code>AGEDYS#5</code>, <code>AGEDYS_ECO#12</code> y <code>GESTION_RIESGOS#338</code>. Después, en este orden: <code>Lanzadera#27</code>, <code>Expedientes#279</code>, <code>condor#29</code>, <code>seguridad#10</code>, <code>HPS#52</code>, <code>HPS_SOLICITUDES#2</code>, <code>No_conformidades#186</code> y <code>REGISTROS#2</code>.</li>
+    </ol>
+    <div class="callout warn"><strong>Ensayo previo obligatorio.</strong> Antes de tocar producción, el cambio de <code>IDCorreo</code> se ensaya en una copia, con el perfil <code>production-test</code> de Automatización y un front sin cambiar. Se comprueba que un front que todavía asigna <code>Max + 1</code> da de alta un correo con la columna ya autonumérica, que <code>EnviarCorreoNoEnviado.vbs</code> envía y marca bien con la clave primaria nueva, si los fronts necesitan refrescar los vínculos y el procedimiento del cambio, porque Access no convierte a autonumérico un campo con datos: se crea la tabla nueva, se anexan las filas conservando su identificador y se intercambian los nombres.</div>
+    <h3>El procedimiento de diez pasos de cada cambio</h3>
+    <ol class="steps">
+      <li>Pausar las tareas de Automatización y comprobar que ninguna sigue en ejecución.</li> <li>Comprobar que no hay nadie dentro del backend: no existe su <code>.laccdb</code>.</li> <li>Si el cambio toca la cola, esperar a que no queden correos pendientes o anotar cuáles quedan.</li> <li>Copia de seguridad del backend, con su SHA-256.</li> <li>Repetir la comprobación de datos de la propuesta contra producción tal como está ese día.</li> <li>Aplicar el cambio en el backend.</li> <li>Comprobarlo: abrir el front y hacer la operación afectada; si toca la cola, dar de alta un correo de prueba.</li> <li>Reactivar las tareas y comprobar que un ciclo de correo termina bien.</li> <li>Publicar el front adaptado, subiendo <code>VersionAplicacion</code> en el <code>.ini</code> del servidor.</li> <li>Marcha atrás: restaurar la copia de seguridad solo antes de reabrir a los usuarios. Después, restaurar borra lo grabado desde entonces, y se corrige hacia delante.</li>
+    </ol>
+    <h3>Bloque B. Por aplicación</h3> <p>En el orden de la decisión 24: Lanzadera, Expedientes, Condor, Seguridad, HPS y Solicitudes HPS, Gestión de Riesgos y No Conformidades, Registros, Brass y APGEDYS. Dentro de cada aplicación se aplican primero las propuestas del grupo (a) que la comprobación contra producción dé por aplicables, después el front adaptado, publicado y observado, después las del grupo (b) que apruebe el propietario y, al final, la cuarentena de las tablas sin uso. Van en la misma tanda las aplicaciones que escriben en tablas de la otra: HPS con Solicitudes HPS, Gestión de Riesgos con No Conformidades y AGEDYS ECO con Registros.</p> <div class="callout danger"><strong>Propuestas que no se aplican hasta resolverlas.</strong> <code>EXP-E2</code>, <code>GRI-R2</code>, <code>AGT-A1</code>, <code>BFA-S5</code> y <code>BR-B3</code>, por no tener clave candidata o por duplicados. <code>LAN-A5</code> queda sustituida por <code>Lanzadera#25</code>. Mientras no se resuelvan, el cupo mensual real puede ser menor que el previsto.</div>
+    <h3>La evidencia de no uso, después de la decisión 29</h3> <p>La decisión 29 fija que <strong>no hay consumidores de los datos fuera de los fronts Access y de los scripts de <code>DysTelefonica/Automatizacion</code></strong>: ningún Excel, ningún informe externo, ninguna herramienta externa. El riesgo de «consumidores externos» desaparece y la evidencia de no uso se reduce a <strong>cruzar los fronts, sus backends y los scripts de Automatización</strong>; una tabla o un vínculo de un front se evalúa solo con el código de ese front. Quedan dos riesgos expresos: los scripts programados de Automatización, que abren backends, y las tablas de uso anual. La tabla en cuarentena y su borrado definitivo mantienen su protocolo: copia de seguridad, renombrado a <code>zzBAJA_</code> y borrado tras un cierre mensual completo sin incidencias, antes de migrar ese backend.</p>
+    <h3>El reparto mensual del saneamiento</h3> <p>El mes de cada aplicación lo fija el cronograma canónico; el número de acciones por aplicación sale del catálogo. El plan de aplicación fija el orden del bloque A y el orden del bloque B, pero <strong>no dice cuántas acciones caben en un mes</strong>: ese cupo queda <strong>a confirmar</strong> al cierre de cada mes.</p>
+    <table class="data-table">
+      <thead><tr><th scope="col">Aplicación o backend</th><th scope="col">Acciones del grupo (a)</th><th scope="col">Ventana</th></tr></thead>
+      <tbody>
+        <tr><td>Cola común, backend (fijar clave primaria de <code>IDCorreo</code> y hacerlo autonumérico)</td><td>1</td><td>Diciembre de 2026 · bloque A</td></tr> <tr><td>Lanzadera</td><td>8</td><td>Enero de 2027</td></tr> <tr><td>Expedientes</td><td>9</td><td>Enero de 2027</td></tr> <tr><td>Condor</td><td>4</td><td>Enero de 2027</td></tr> <tr><td>Seguridad</td><td>9</td><td>Enero de 2027</td></tr> <tr><td>HPS</td><td>6</td><td>Febrero de 2027</td></tr> <tr><td>Solicitudes HPS</td><td>7</td><td>Febrero de 2027</td></tr> <tr><td>Gestión de Riesgos</td><td>8</td><td>Febrero de 2027</td></tr> <tr><td>No Conformidades</td><td>7</td><td>Febrero de 2027</td></tr> <tr><td>Registros</td><td>6</td><td>Febrero de 2027</td></tr> <tr><td>Brass</td><td>6</td><td>Marzo de 2027</td></tr> <tr><td>AGEDYS Técnico</td><td>9</td><td>Marzo de 2027</td></tr> <tr><td>AGEDYS ECO</td><td>12</td><td>Marzo de 2027</td></tr> <tr><td>Backends fuera de alcance</td><td>5</td><td>Marzo de 2027</td></tr> <tr><td>Cola común, resto de propuestas</td><td>3</td><td>Marzo de 2027</td></tr> <tr><td>Contratos</td><td>1</td><td>Marzo de 2027</td></tr> <tr><td>Cuarentena de las 164 tablas sin uso (<code>CLS-H1</code>)</td><td>1</td><td>Marzo de 2027</td></tr>
+      </tbody>
+      <tfoot>
+        <tr><td>Total de acciones del grupo (a) por ejecutar</td><td>102</td><td>Diciembre de 2026 a marzo de 2027</td></tr>
+      </tfoot>
+    </table>
+    <p class="mini">Aparte de esas 102 acciones, el bloque A incorpora los once issues de los fronts, que no son filas del catálogo de accionables. Reparto por mes: diciembre de 2026, 1 acción del grupo (a) y el bloque A de fronts; enero de 2027, 30 acciones; febrero de 2027, 34 acciones; marzo de 2027, 37 acciones; abril y mayo de 2027, 0 acciones de saneamiento. La suma es 102.</p>
+  </section>
+  <section class="card" aria-labelledby="sec-criterios">
+    <h2 id="sec-criterios">3. Criterios de comparación</h2>
+    <table class="data-table criteria">
+      <thead><tr><th scope="col">Criterio</th><th scope="col">Por qué importa</th></tr></thead>
+      <tbody>
+        <tr><td>Resultado verificable en mayo</td><td>Lo comprobable al cierre de mayo decide si el periodo ha servido.</td></tr> <tr><td>Orden respetado</td><td>La decisión 11 exige sanear antes de mover. Ningún escenario puede saltárselo.</td></tr> <tr><td>Carga del propietario sobre el legacy</td><td>El saneamiento lo aplica el propietario: recurso más escaso y único punto de fallo.</td></tr> <tr><td>Reversibilidad</td><td>La decisión 19 declara el traslado único como el único paso sin vuelta atrás.</td></tr> <tr><td>Dependencias externas</td><td>Citrix, las copias de seguridad y las decisiones de dirección pueden desplazar el calendario.</td></tr> <tr><td>Coste de equivocarse</td><td>Elegir mal no cuesta igual según lo que se haya ejecutado a esa fecha.</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <section class="card" aria-labelledby="sec-escenarios">
+    <h2 id="sec-escenarios">4. Los tres escenarios</h2> <p>Los tres se describen con la misma estructura. Ninguno ejecuta el traslado: ese paso es único, irreversible y queda después de mayo de 2027. En los tres, la web de Lanzadera y de Expedientes es <strong>trabajo en paralelo</strong> y no es un resultado verificable de ningún mes.</p> <div class="callout violet"><strong>En paralelo durante los seis meses.</strong> La web de Lanzadera y de Expedientes se sigue construyendo y probando, sin hitos de uso real: no los tiene hasta que los datos estén saneados y trasladados. Ningún escenario de este documento usa un hito de entrega de la web como resultado de un mes.</div>
+    <div class="scenario-head"><span class="tag">Escenario A</span><h3>Sendero mínimo: piloto de dos aplicaciones</h3></div>
+    <h4>Qué asume</h4>
+    <ul>
+      <li>El bloque A de <code>IDCorreo</code> se hace entero en diciembre, porque toca a las once aplicaciones y no admite un cambio parcial: o la cola común deja de calcular el identificador en todas, o no se aplica.</li> <li>El saneamiento del bloque B se limita a Lanzadera y Expedientes; las otras nueve aplicaciones pasan a una segunda ventana.</li> <li>Ninguna aplicación pasa a PostgreSQL antes de estar saneada: el piloto se hace sobre las dos que sí lo están (decisión 11).</li> <li>El ensayo con todos los backends (decisión 19) no se produce en el periodo, porque nueve aplicaciones siguen sin sanear.</li> <li>Dirección mantiene el corte único (decisión 18) y el piloto se limita a demostrar la vía técnica.</li>
+    </ul>
+    <h4>Qué entrega y en qué ventana</h4>
+    <ul>
+      <li><strong>H1 · diciembre de 2026.</strong> Vía de entrega en verde, primera versión publicada y bloque A completo: ensayo en una copia, backend común y los once fronts en el orden del plan.</li> <li><strong>H2 · enero de 2027.</strong> Saneamiento de Lanzadera y Expedientes, y validación de la plataforma Citrix en local, sin mover ningún dato.</li> <li><strong>H3 · febrero de 2027.</strong> Acceso a datos preparado en las dos aplicaciones del piloto: cambio de Access a PostgreSQL solo por configuración, probado de ida y vuelta.</li> <li><strong>H4 · abril de 2027.</strong> Ensayo en Citrix en preproducción con los dos backends del piloto, no con todos.</li> <li><strong>H5 · mayo de 2027.</strong> Plan de la segunda ventana con el resto del saneamiento. No hay hito en marzo de 2027: ese es el coste del aplazamiento.</li>
+    </ul>
+    <h4>Calendario mes a mes</h4>
+    <table class="gantt" aria-label="Calendario del escenario A, de diciembre de 2026 a mayo de 2027">
+      <colgroup><col style="width:320px"><col span="6"></colgroup>
+      <thead>
+        <tr><th class="pr-label" scope="col">Línea de trabajo</th><th scope="col">Dic</th><th scope="col">Ene</th><th scope="col">Feb</th><th scope="col">Mar</th><th scope="col">Abr</th><th scope="col">May</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="pr-label">A1 · Vía de entrega en verde y primera versión</td><td class="bar-active"><span class="bar-text">Cierre</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">A2 · Bloque A: ensayo de <code>IDCorreo</code> en una copia</td><td class="bar-active"><span class="bar-text">Ensayo</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">A3 · Bloque A: backend común, <code>IDCorreo</code> autonumérico</td><td class="bar-active"><span class="bar-text">Backend · 1 acción</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">A4 · Bloque A: los once fronts, en el orden del plan</td><td class="bar-active"><span class="bar-text">Once fronts</span></td><td class="bar-amber"><span class="bar-text">Cierre, cupo a confirmar</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">A5 · Saneamiento: Lanzadera y Expedientes</td><td class="bar-empty"></td><td class="bar-active"><span class="bar-text">17 acciones</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">A6 · Citrix validado en local, sin mover datos</td><td class="bar-empty"></td><td class="bar-violet"><span class="bar-text">Multisesión</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">A7 · Acceso a datos preparado (solo el piloto)</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-active"><span class="bar-text">Ida y vuelta</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">A8 · Ensayo en Citrix con los dos backends del piloto</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-violet"><span class="bar-text">Preproducción</span></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">A9 · Plan de la segunda ventana</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-active"><span class="bar-text">Plan</span></td></tr> <tr><td class="pr-label">A10 · El resto del saneamiento: nueve aplicaciones</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-grey"><span class="bar-text">Aplazado: 2.ª ventana</span></td></tr> <tr><td class="pr-label">A11 · Web de Lanzadera y Expedientes (en paralelo)</td><td class="bar-violet"><span class="bar-text">En paralelo</span></td><td class="bar-violet"><span class="bar-text">En paralelo</span></td><td class="bar-violet"><span class="bar-text">En paralelo</span></td><td class="bar-violet"><span class="bar-text">En paralelo</span></td><td class="bar-violet"><span class="bar-text">En paralelo</span></td><td class="bar-violet"><span class="bar-text">En paralelo</span></td></tr>
+      </tbody>
+    </table>
+    <h4>Reparto del saneamiento</h4>
+    <ul>
+      <li>Diciembre de 2026: 1 acción del grupo (a), la del backend común, más el bloque A de fronts. El cupo de fronts en el mes queda a confirmar.</li> <li>Enero de 2027: 17 acciones (Lanzadera 8, Expedientes 9).</li> <li>Febrero a mayo de 2027: 0 acciones de saneamiento.</li> <li>Resto: 84 de las 102 acciones quedan para la segunda ventana.</li>
+    </ul>
+    <h4>Perfil de esfuerzo</h4>
+    <ul>
+      <li>Acciones del propietario: 18 de las 102 del grupo (a) (medido), más los doce issues del bloque A.</li> <li>Equipo: un frente; el resto de las once aplicaciones, sin tocar (estimación).</li> <li>Decisiones de dirección: una, la del camino, en mayo. Sin copias de seguridad exigidas en el periodo.</li>
+    </ul>
+    <h4>Riesgos</h4>
+    <ul>
+      <li>Nueve aplicaciones conservan la deuda del legacy: coste no medido y sin fecha en este periodo.</li> <li>Sin ensayo con todos los backends no hay evidencia para la decisión 19, y dirección sigue sin base para elegir entre coexistencia y corte único.</li> <li>El bloque A no se puede acortar: si no caben los once fronts en diciembre, la ventana de enero se consume.</li>
+    </ul>
+    <h4>Reversibilidad</h4> <p>Alta. En mayo no se ha ejecutado ningún paso irreversible: el legacy sigue siendo la fuente de verdad y el ensayo del piloto ocurre en preproducción.</p>
+    <h4>Coste de equivocarse</h4> <p>Bajo en el periodo: todo lo ejecutado es reversible. Alto después: el aplazamiento arrastra el aprendizaje sobre Citrix con las nueve aplicaciones.</p>
+    <div class="scenario-head"><span class="tag">Escenario B</span><h3>Orden canónico: saneamiento completo y ensayo en Citrix</h3></div>
+    <h4>Qué asume</h4>
+    <ul>
+      <li>El bloque A de <code>IDCorreo</code> va primero, en diciembre, con el ensayo previo en una copia y los once fronts en el orden del plan.</li> <li>El bloque B recorre las once aplicaciones en el orden de la decisión 24, con el reparto por mes del cronograma canónico, hasta terminar el saneamiento en marzo de 2027.</li> <li>El acceso a datos se prepara en febrero sobre las aplicaciones ya saneadas, y se demuestra de ida y vuelta fuera de producción. Ningún backend pasa a PostgreSQL antes de estar saneado.</li> <li>El ensayo en Citrix con todos los backends ocurre en abril de 2027, en preproducción y sin ningún fichero Access de datos, como exige la decisión 19.</li> <li>En mayo se aprueba el plan del traslado, se repite el ensayo con una copia reciente de producción y dirección decide con evidencia. El traslado no se ejecuta en el periodo.</li>
+    </ul>
+    <h4>Qué entrega y en qué ventana</h4>
+    <ul>
+      <li><strong>H1 · diciembre de 2026.</strong> Vía de entrega en verde, primera versión publicada y arranque del saneamiento por el bloque A de <code>IDCorreo</code>: backend común y después los once fronts, con el ensayo previo en una copia.</li> <li><strong>H2 · enero de 2027.</strong> Saneamiento de Lanzadera, Expedientes, Condor y Seguridad, en ese orden, y validación de la plataforma Citrix en local, sin mover ningún dato.</li> <li><strong>H3 · febrero de 2027.</strong> Saneamiento de HPS con Solicitudes HPS, Gestión de Riesgos con No Conformidades, y Registros; acceso a datos preparado, con el cambio de Access a PostgreSQL probado de ida y vuelta.</li> <li><strong>H4 · marzo de 2027.</strong> Saneamiento de Brass y AGEDYS ECO (APGEDYS) y retirada a cuarentena de las tablas sin uso: termina el saneamiento de las once aplicaciones.</li> <li><strong>H5 · abril de 2027.</strong> Ensayo en Citrix con todos los backends sobre PostgreSQL en preproducción, sin ningún fichero Access de datos, e informe de las hipótesis H-1, H-3 y H-4.</li> <li><strong>H6 · mayo de 2027.</strong> Plan de traslado aprobado, repetición del ensayo con una copia reciente de producción y decisión de dirección entre coexistencia y corte único.</li>
+    </ul>
+    <h4>Calendario mes a mes</h4>
+    <table class="gantt" aria-label="Calendario del escenario B, de diciembre de 2026 a mayo de 2027">
+      <colgroup><col style="width:320px"><col span="6"></colgroup>
+      <thead>
+        <tr><th class="pr-label" scope="col">Línea de trabajo</th><th scope="col">Dic</th><th scope="col">Ene</th><th scope="col">Feb</th><th scope="col">Mar</th><th scope="col">Abr</th><th scope="col">May</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="pr-label">B1 · Vía de entrega en verde y primera versión</td><td class="bar-active"><span class="bar-text">Cierre</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">B2 · Bloque A: ensayo de <code>IDCorreo</code> en una copia</td><td class="bar-active"><span class="bar-text">Ensayo</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">B3 · Bloque A: backend común, <code>IDCorreo</code> autonumérico</td><td class="bar-active"><span class="bar-text">Backend · 1 acción</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">B4 · Bloque A: los once fronts, en el orden del plan</td><td class="bar-active"><span class="bar-text">Once fronts</span></td><td class="bar-amber"><span class="bar-text">Cierre, cupo a confirmar</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">B5 · Saneamiento: Lanzadera, Expedientes, Condor y Seguridad</td><td class="bar-empty"></td><td class="bar-active"><span class="bar-text">30 acciones</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">B6 · Saneamiento: HPS, Solicitudes HPS, Gestión de Riesgos, No Conformidades y Registros</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-active"><span class="bar-text">34 acciones</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">B7 · Saneamiento: Brass, AGEDYS Técnico y AGEDYS ECO</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-active"><span class="bar-text">27 acciones</span></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">B8 · Cuarentena: tablas sin uso, backends fuera de alcance y Contratos</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-active"><span class="bar-text">10 acciones</span></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">B9 · Acceso a datos preparado, solo por configuración</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-active"><span class="bar-text">Ida y vuelta</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">B10 · Citrix validado en local, sin mover datos</td><td class="bar-empty"></td><td class="bar-violet"><span class="bar-text">Multisesión</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">B11 · Ensayo en Citrix con todos los backends</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-violet"><span class="bar-text">Preproducción</span></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">B12 · Plan de traslado y repetición del ensayo con copia de producción</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-active"><span class="bar-text">Plan y copia</span></td></tr> <tr><td class="pr-label">B13 · Decisión de dirección: coexistencia o corte único</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-violet"><span class="bar-text">Decisión</span></td></tr> <tr><td class="pr-label">B14 · Web de Lanzadera y Expedientes (en paralelo)</td><td class="bar-violet"><span class="bar-text">En paralelo</span></td><td class="bar-violet"><span class="bar-text">En paralelo</span></td><td class="bar-violet"><span class="bar-text">En paralelo</span></td><td class="bar-violet"><span class="bar-text">En paralelo</span></td><td class="bar-violet"><span class="bar-text">En paralelo</span></td><td class="bar-violet"><span class="bar-text">En paralelo</span></td></tr>
+      </tbody>
+    </table>
+    <h4>Reparto del saneamiento</h4>
+    <ul>
+      <li>Diciembre de 2026: 1 acción del grupo (a), la del backend común, más el bloque A de fronts. El cupo de fronts en el mes queda a confirmar.</li> <li>Enero de 2027: 30 acciones (Lanzadera 8, Expedientes 9, Condor 4, Seguridad 9).</li> <li>Febrero de 2027: 34 acciones (HPS 6, Solicitudes HPS 7, Gestión de Riesgos 8, No Conformidades 7, Registros 6).</li> <li>Marzo de 2027: 37 acciones (Brass 6, AGEDYS Técnico 9, AGEDYS ECO 12, backends fuera de alcance 5, cola común 3, Contratos 1 y la cuarentena de las 164 tablas sin uso).</li> <li>Abril y mayo de 2027: 0 acciones de saneamiento. Total: 102.</li>
+    </ul>
+    <h4>Perfil de esfuerzo</h4>
+    <ul>
+      <li>Acciones del propietario: 102 del grupo (a) (medido), repartidas en 1, 30, 34 y 37, más los doce issues del bloque A.</li> <li>Equipo: frentes continuos de datos y de plataforma, con marzo y abril cargados (estimación).</li> <li>Decisiones de dirección: tres (orden, capacidad del propietario y camino de mayo).</li>
+    </ul>
+    <h4>Riesgos</h4>
+    <ul>
+      <li>Todo el calendario de datos depende de una sola persona: si el propietario no sostiene el ritmo, el hito de marzo se mueve y con él el ensayo.</li> <li>El bloque A puede desbordar diciembre: los once fronts no caben en un mes si cada front exige su ventana de publicación (decisión pendiente sobre las ramas RC1).</li> <li>La evidencia de no uso se apoya en el cruce de fronts, backends y scripts de Automatización (decisión 29): si aparece un consumidor fuera de Access, la cuarentena se retrasa.</li>
+    </ul>
+    <h4>Reversibilidad</h4> <p>Media-alta. En mayo se aprueba un plan, no se ejecuta: el ensayo ocurre en preproducción y el paso sin vuelta atrás queda fuera del periodo, con el informe delante.</p>
+    <h4>Coste de equivocarse</h4> <p>Medio. Si el ensayo falla, el daño es un mes y la fase 2, con el legacy intacto. La puerta de mayo exige informe con las tres hipótesis confirmadas o refutadas.</p>
+    <div class="scenario-head"><span class="tag">Escenario C</span><h3>Acelerar el mismo orden</h3></div>
+    <h4>Qué asume</h4>
+    <ul>
+      <li>El mismo orden canónico, sin ninguna variante: bloque A en diciembre y bloque B en el orden de la decisión 24. Lo que cambia es el cupo por mes, no la secuencia.</li> <li>El propietario sostiene 43 acciones del grupo (a) en enero de 2027, frente a las 30 del escenario B. Reparto propuesto, no medición.</li> <li>La entrega verde de diciembre basta para sostener el ritmo de febrero, sin segundo ciclo de estabilización.</li> <li>El ensayo en Citrix se hace en abril de 2027 y no tiene margen de repetición dentro del periodo.</li> <li>Dirección decide en mayo con la evidencia del ensayo, y el traslado se ejecuta después, como en B.</li>
+    </ul>
+    <h4>Qué entrega y en qué ventana</h4>
+    <ul>
+      <li><strong>H1 · diciembre de 2026.</strong> Vía de entrega en verde, primera versión publicada y bloque A cerrado: ensayo en una copia, backend común y los once fronts.</li> <li><strong>H2 · enero de 2027.</strong> Saneamiento de Lanzadera, Expedientes, Condor, Seguridad, HPS y Solicitudes HPS, y validación de Citrix en local.</li> <li><strong>H3 · febrero de 2027.</strong> Saneamiento de Gestión de Riesgos, No Conformidades, Registros y Brass, con el acceso a datos preparado de ida y vuelta.</li> <li><strong>H4 · marzo de 2027.</strong> Saneamiento de AGEDYS Técnico y AGEDYS ECO (APGEDYS) y cuarentena de las tablas sin uso: el saneamiento de las once aplicaciones termina antes.</li> <li><strong>H5 · abril de 2027.</strong> Ensayo en Citrix con todos los backends, sin ningún fichero Access de datos, y sin margen para repetirlo.</li> <li><strong>H6 · mayo de 2027.</strong> Plan de traslado aprobado y repetición del ensayo con copia reciente de producción, con la decisión de dirección.</li>
+    </ul>
+    <h4>Calendario mes a mes</h4>
+    <table class="gantt" aria-label="Calendario del escenario C, de diciembre de 2026 a mayo de 2027">
+      <colgroup><col style="width:320px"><col span="6"></colgroup>
+      <thead>
+        <tr><th class="pr-label" scope="col">Línea de trabajo</th><th scope="col">Dic</th><th scope="col">Ene</th><th scope="col">Feb</th><th scope="col">Mar</th><th scope="col">Abr</th><th scope="col">May</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="pr-label">C1 · Vía de entrega en verde y primera versión</td><td class="bar-active"><span class="bar-text">Cierre</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">C2 · Bloque A: ensayo, backend común y once fronts</td><td class="bar-active"><span class="bar-text">Todo el bloque · 1 acción</span></td><td class="bar-amber"><span class="bar-text">Cierre, cupo a confirmar</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">C3 · Saneamiento: Lanzadera, Expedientes, Condor, Seguridad, HPS y Solicitudes HPS</td><td class="bar-empty"></td><td class="bar-amber"><span class="bar-text">43 acciones · pico</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">C4 · Saneamiento: Gestión de Riesgos, No Conformidades, Registros y Brass</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-active"><span class="bar-text">27 acciones</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">C5 · Saneamiento: AGEDYS Técnico y AGEDYS ECO</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-active"><span class="bar-text">21 acciones</span></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">C6 · Cuarentena: tablas sin uso, backends fuera de alcance y Contratos</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-active"><span class="bar-text">10 acciones</span></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">C7 · Citrix validado en local, sin mover datos</td><td class="bar-empty"></td><td class="bar-violet"><span class="bar-text">Multisesión</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">C8 · Acceso a datos preparado, solo por configuración</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-active"><span class="bar-text">Ida y vuelta</span></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">C9 · Ensayo en Citrix con todos los backends</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-violet"><span class="bar-text">Preproducción</span></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">C10 · Plan de traslado y repetición del ensayo con copia de producción</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-active"><span class="bar-text">Plan y copia</span></td></tr> <tr><td class="pr-label">C11 · Decisión de dirección: coexistencia o corte único</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-violet"><span class="bar-text">Decisión</span></td></tr> <tr><td class="pr-label">C12 · Web de Lanzadera y Expedientes (en paralelo)</td><td class="bar-violet"><span class="bar-text">En paralelo</span></td><td class="bar-violet"><span class="bar-text">En paralelo</span></td><td class="bar-violet"><span class="bar-text">En paralelo</span></td><td class="bar-violet"><span class="bar-text">En paralelo</span></td><td class="bar-violet"><span class="bar-text">En paralelo</span></td><td class="bar-violet"><span class="bar-text">En paralelo</span></td></tr>
+      </tbody>
+    </table>
+    <h4>Reparto del saneamiento</h4>
+    <ul>
+      <li>Diciembre de 2026: 1 acción del grupo (a), la del backend común, más el bloque A de fronts.</li> <li>Enero de 2027: 43 acciones (Lanzadera 8, Expedientes 9, Condor 4, Seguridad 9, HPS 6, Solicitudes HPS 7).</li> <li>Febrero de 2027: 27 acciones (Gestión de Riesgos 8, No Conformidades 7, Registros 6, Brass 6).</li> <li>Marzo de 2027: 31 acciones (AGEDYS Técnico 9, AGEDYS ECO 12, backends fuera de alcance 5, cola común 3, Contratos 1 y la cuarentena de las 164 tablas sin uso).</li> <li>Abril y mayo de 2027: 0 acciones de saneamiento. Total: 102. Reparto propuesto; el total es el medido.</li>
+    </ul>
+    <h4>Perfil de esfuerzo</h4>
+    <ul>
+      <li>Acciones del propietario: 102 del grupo (a), con un reparto propuesto de 1, 43, 27 y 31: 43 acciones en un solo mes.</li> <li>Equipo: el mismo volumen que B, sin mes de holgura; el acceso a datos y el cierre del saneamiento se solapan (estimación).</li> <li>Decisiones de dirección: tres, con el pico de carga y el ensayo sin margen en su punto más sensible.</li>
+    </ul>
+    <h4>Riesgos</h4>
+    <ul>
+      <li>Concentración de carga del propietario en enero: si la capacidad no aparece, no hay recuperación dentro del periodo.</li> <li>El ensayo de abril no tiene margen de repetición: si se refuta una hipótesis, el plan de traslado de mayo deja de ser viable sin otro mes.</li> <li>El bloque A no puede comprimirse más: si los once fronts no caben en diciembre, la diferencia con B se pierde sin ganar nada.</li>
+    </ul>
+    <h4>Reversibilidad</h4> <p>Media-alta. Como en B, en mayo se aprueba un plan y no se ejecuta: el traslado único queda después de mayo de 2027 y con él el único paso sin vuelta atrás.</p>
+    <h4>Coste de equivocarse</h4> <p>Medio-alto. Un fallo en el ensayo de abril no tiene mes de recuperación dentro del periodo, y el pico de enero deja al propietario sin holgura para corregirlo.</p>
+    <div class="callout danger"><strong>Lo que no admite la épica.</strong> Ninguna variante que mueva datos a PostgreSQL o que ensaye en Citrix antes de terminar el saneamiento de la aplicación correspondiente es admisible (decisión 11). Tampoco lo es un escenario que anticipe el corte de una aplicación a la web: el paso a la web va después del traslado único (decisiones 18, 19 y 24). Esos cambios en el orden no se proponen como escenario, porque contradicen la épica vigente.</div>
+  </section>
+  <section class="card" aria-labelledby="sec-comparacion">
+    <h2 id="sec-comparacion">5. Comparación de los tres escenarios</h2>
+    <table class="data-table">
+      <thead>
+        <tr><th scope="col">Criterio</th><th scope="col">A · Sendero mínimo</th><th scope="col">B · Orden canónico</th><th scope="col">C · Acelerar el mismo orden</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Resultado verificable en mayo</td><td>Plan de la segunda ventana y ensayo limitado a dos backends. Sin evidencia de la decisión 19.</td><td>102 acciones del grupo (a) ejecutadas, acceso por configuración demostrado, ensayo con todos los backends e informe, plan de traslado aprobado.</td><td>Lo mismo que B, con el saneamiento cerrado antes y sin margen de repetición del ensayo.</td></tr> <tr><td>Orden respetado</td><td>Sí: el bloque A va primero y ninguna aplicación pasa a PostgreSQL sin sanear. Nueve aplicaciones quedan fuera del periodo.</td><td>Sí, en los cinco pasos del cronograma canónico.</td><td>Sí: mismo orden, cupo mayor por mes.</td></tr> <tr><td>Carga del propietario sobre el legacy</td><td>18 de las 102 acciones en el periodo (1 en diciembre, 17 en enero); 84 a la segunda ventana.</td><td>102 acciones, repartidas en 1, 30, 34 y 37 (medido).</td><td>102 acciones, repartidas en 1, 43, 27 y 31 (propuesto): pico en enero.</td></tr> <tr><td>Riesgo técnico</td><td>Bajo en el periodo; alto después, sin ensayo con todos los backends que respalde la hipótesis H-3.</td><td>Concentrado en marzo (37 acciones) y en el ensayo de abril.</td><td>Concentrado en enero (43 acciones) y en el ensayo de abril.</td></tr> <tr><td>Reversibilidad</td><td>Alta: nada irreversible se ejecuta.</td><td>Media-alta: el plan se aprueba en mayo, no se ejecuta.</td><td>Media-alta: el plan se aprueba en mayo, no se ejecuta.</td></tr> <tr><td>Dependencias externas</td><td>Citrix solo como entorno del piloto. Sin copias exigidas.</td><td>Citrix en abril, copia de seguridad en mayo y decisión sobre la estrategia.</td><td>Las mismas, en su punto más sensible, sin margen.</td></tr> <tr><td>Coste de equivocarse</td><td>Bajo en el periodo; el coste es el aplazamiento sin cuantificar.</td><td>Medio: un fallo de ensayo cuesta un mes, con el legacy intacto.</td><td>Medio-alto: un fallo de ensayo no tiene mes de recuperación en el periodo.</td></tr> <tr class="verdict"><td>Veredicto</td><td>No recomendado como plan base: sirve como repliegue con fecha.</td><td>Recomendado: el único que entrega la evidencia de la decisión 19 y respeta el orden de la decisión 24.</td><td>No recomendado ahora: reservado para un segundo periodo, con B cerrado.</td></tr>
+      </tbody>
+    </table>
+    <p class="mini">Los repartes del escenario C son propuestas: en el corte no hay medición de horas del propietario ni de capacidad del equipo. El total de 102 acciones del grupo (a) es la cifra medida.</p>
+  </section>
+  <section class="card" aria-labelledby="sec-recomendacion">
+    <h2 id="sec-recomendacion">6. Recomendación</h2> <p>Se recomienda el <strong>escenario B</strong> como orden de trabajo base, con su repliegue escrito: el escenario A a partir de un punto de control mensual.</p>
+    <ul>
+      <li><strong>Es el orden canónico.</strong> B recorre los cinco pasos del cronograma para dirección: sanear, preparar el acceso, ensayar en Citrix con todos los backends, aprobar el plan de traslado y decidir el camino. Ninguna aplicación pasa a PostgreSQL ni se ensaya en Citrix antes de estar saneada (decisión 11).</li> <li><strong>Carga del propietario.</strong> B es el único cuya carga corresponde al inventario medido: 102 acciones por ejecutar en el orden de la decisión 24, con el bloque A de <code>IDCorreo</code> primero y el pico de 37 en marzo ya identificado. A reduce esa carga porque no hace el trabajo; C la reparte sin medición y sin holgura.</li> <li><strong>Decisión 19.</strong> B es el único que produce lo que la decisión 19 exige: el ensayo en Citrix de todos los backends saneados, con informe de las hipótesis H-1, H-3 y H-4. Sin ese ensayo, el traslado único se decide a ciegas. B deja el paso irreversible fuera de la ventana.</li> <li><strong>La web no depende de esto.</strong> El trabajo de la web de Lanzadera y de Expedientes sigue en paralelo los seis meses y no tiene hitos de uso real hasta que los datos estén saneados y trasladados: ninguna decisión de calendario de datos la bloquea ni la justifica.</li>
+    </ul>
+    <p><strong>Qué cambiaría si el propietario no puede sostener esa carga.</strong> Mantendría B con un punto de control al cierre de febrero de 2027: si para entonces no se han publicado al menos 34 de las 102 acciones (umbral propuesto, a confirmar), el alcance restante pasa a una segunda ventana de junio a septiembre y el periodo se convierte en A desde marzo, con la decisión 19 intacta para fecha posterior. Reduciría la carga por acción, no el calendario: SQL empaquetado, trabajo por lotes y grupo (b) fuera de la ruta crítica.</p> <p><strong>Qué pasa si elegimos A.</strong> En mayo habrá dos aplicaciones en preproducción y un plan de segunda ventana, pero no habrá ensayo con todos los backends, ni informe de las hipótesis, ni plan de traslado: la decisión 19 no se podrá activar y dirección seguirá sin base para elegir entre coexistencia y corte único. El coste real es el del aprendizaje sobre Citrix, no el del aplazamiento de las nueve aplicaciones. A sirve como repliegue fechado, no como plan de periodo.</p> <p><strong>Qué pasa si elegimos C.</strong> En mayo habrá el mismo resultado que B, pero con 43 acciones en un solo mes y sin margen de repetición del ensayo. Si el ensayo de abril falla, no hay mes dentro del periodo que lo repita. C solo es razonable en un segundo periodo, con B cerrado, y no puede adoptarse recortando el orden.</p>
+  </section>
+  <section class="card" aria-labelledby="sec-decidir">
+    <h2 id="sec-decidir">7. Qué hay que decidir y cuándo</h2> <p>Las decisiones son las del plan de aplicación y del cronograma canónico. Cada una lleva su ventana mensual: son ventanas de trabajo, no fechas de vencimiento.</p>
+    <table class="data-table">
+      <thead><tr><th scope="col">Decisión</th><th scope="col">Ventana</th><th scope="col">Quién decide</th><th scope="col">Qué se bloquea</th></tr></thead>
+      <tbody>
+        <tr><td>Aprobar el orden: saneamiento completo antes de cualquier paso a PostgreSQL o a Citrix.</td><td>Diciembre de 2026</td><td>Dirección, con el propietario</td><td>El calendario entero: sin orden aprobado no se comprometen las ventanas.</td></tr> <tr><td>Perfil de Automatización del servidor real, <code>production</code> o <code>production-test</code>: no está documentado.</td><td>Diciembre de 2026</td><td>Propietario, con plataforma</td><td>El ensayo de <code>IDCorreo</code> en una copia y todo cambio que toque la cola.</td></tr> <tr><td>Ramas RC1 con UAT pendiente en cinco aplicaciones: Expedientes, Gestión de Riesgos, Condor, No Conformidades y Brass.</td><td>Diciembre de 2026 a enero de 2027</td><td>Propietario</td><td>La duración del bloque A: el cambio de <code>IDCorreo</code> sale sobre su RC1 o en una versión posterior.</td></tr> <tr><td>Tiempo del propietario para los cambios en Access, fuera de horario y con las tareas automáticas paradas.</td><td>Diciembre de 2026 a marzo de 2027</td><td>Propietario</td><td>Ninguna fecha se sostiene sin él: es el único que puede aplicar los cambios en el legacy.</td></tr> <tr><td>Cola local de Solicitudes HPS (decisión 26): su emisor propio en producción no lo soporta la cola común.</td><td>Enero de 2027 a febrero de 2027</td><td>Propietario</td><td>La fase 1 de Solicitudes HPS y, con ella, el cierre de febrero.</td></tr> <tr><td>Tablas de AGEDO que usan Gestión de Riesgos y AGEDYS Técnico, y el botón <code>ComandoAGEDO</code> de la Lanzadera.</td><td>Enero de 2027 a marzo de 2027</td><td>Propietario</td><td>Los cierres de la fase 0 que siguen abiertos y la cuarentena de esas tablas.</td></tr> <tr><td>Qué propuestas del grupo (b) se aprueban: cincuenta propuestas, de las que cinco están a la espera de resolverse.</td><td>En cada cierre de mes, hasta marzo de 2027</td><td>Propietario</td><td>La carga por mes. Sin aprobación, solo se aplica el grupo (a).</td></tr> <tr><td>Qué es éxito en mayo: la coexistencia sigue en exploración y dirección mantiene el corte único.</td><td>Abril de 2027 a mayo de 2027</td><td>Dirección</td><td>El camino del traslado: el ensayo de abril es la evidencia para decidir.</td></tr>
+      </tbody>
+    </table>
+    <p class="mini">Ritmo de revisión: al cierre de cada mes se repasa qué se ha cerrado, qué se ha desplazado y se recalcula la ventana siguiente. La revisión es mensual.</p>
+  </section>
+  <section class="card" aria-labelledby="sec-riesgos">
+    <h2 id="sec-riesgos">8. Riesgos comunes a los tres escenarios</h2>
+    <table class="data-table">
+      <thead><tr><th scope="col">Riesgo</th><th scope="col">Impacto</th><th scope="col">Mitigación</th></tr></thead>
+      <tbody>
+        <tr><td>El saneamiento depende de una sola persona.</td><td><span class="rag-pill rag-red">Alto</span> Ninguna acción del grupo (a) se aplica sin el propietario.</td><td>El equipo prepara cada cambio y su comprobación; la aplicación queda en pasos mecánicos, agrupados por aplicación.</td></tr> <tr><td>La cola de correo la usan las once aplicaciones.</td><td><span class="rag-pill rag-red">Alto</span> Una colisión de <code>IDCorreo</code> hace que un correo no entre en la cola.</td><td>Ensayo del cambio en una copia antes de producción y aplicación con los envíos automáticos pausados.</td></tr> <tr><td>Citrix sin validar.</td><td><span class="rag-pill rag-amber">Medio</span> El ensayo de abril se cae y con él el hito de mayo.</td><td>Validación de la plataforma en local en enero, sin datos, para no descubrir problemas en abril.</td></tr> <tr><td>Un mes no se cierra.</td><td><span class="rag-pill rag-amber">Medio</span> El hito se desplaza al mes siguiente.</td><td>El hito se desplaza y se explica por qué; el orden no cambia.</td></tr> <tr><td>Las ramas RC1 de cinco aplicaciones siguen con UAT pendiente.</td><td><span class="rag-pill rag-amber">Medio</span> El bloque A se alarga y arrastra enero.</td><td>Decisión del propietario en la ventana de diciembre, con la consecuencia de no decidir escrita.</td></tr> <tr><td>Cinco propuestas sin clave candidata o con duplicados.</td><td><span class="rag-pill rag-grey">Bajo</span> El cupo real del mes es menor que el previsto.</td><td>Resolverlas antes de la ventana de la aplicación correspondiente; si no, la acción se aplaza con su motivo.</td></tr> <tr><td>La evidencia de no uso de la cuarentena se apoya en el cruce de fronts, backends y scripts de Automatización (decisión 29).</td><td><span class="rag-pill rag-grey">Bajo</span> Un consumidor no detectado impediría el borrado definitivo.</td><td>El riesgo de consumidores externos, como Excel o informes, no existe; quedan los scripts de Automatización y las tablas de uso anual.</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <section class="card" aria-labelledby="sec-supuestos">
+    <h2 id="sec-supuestos">9. Supuestos y referencias</h2>
+    <div class="split">
+      <div>
+        <h4>Supuestos</h4>
+        <ul>
+          <li>Las 102 acciones del grupo (a) por ejecutar las aplica el propietario; el equipo aporta evidencia, SQL y verificación.</li> <li>Se mantienen la decisión 11 (saneamiento antes de migrar), la 19 (traslado único e irreversible), la 22 (<code>IDCorreo</code> autonumérico), la 24 (orden de paso a la web) y la 29 (sin consumidores fuera de Access y de Automatización).</li> <li>El cupo de acciones por mes no está medido: los números por mes del reparto son el orden por aplicación deduccionado del cronograma canónico, y su encaje real se confirma al cierre de cada mes.</li> <li>La primera versión publicada y la vía de entrega verde son condición de todo el calendario.</li> <li>El repositorio no tiene todavía etiqueta de versión, luego no hay camino a producción hasta publicarla: la comprobación de procedencia de imagen no se puede satisfacer.</li> <li>El reparto de C (1, 43, 27 y 31) y el umbral del punto de control son propuestas; el total de 102 es el medido.</li>
+        </ul>
+      </div>
+      <div>
+        <h4>Referencias</h4>
+        <ul>
+          <li><strong>Cronograma canónico para dirección</strong> (<code>docs/07-migracion/presentacion/cronograma-hitos.html</code>): orden de los cinco pasos, hitos de diciembre de 2026 a mayo de 2027, banda en paralelo, decisiones y riesgos.</li> <li><strong>Plan de aplicación del saneamiento</strong> (<code>docs/07-migracion/fase-1/plan-aplicacion.md</code>): etiqueta <code>saneamiento:coexistencia</code>, tres colas de correo, bloque A y bloque B, procedimiento de diez pasos y decisiones pendientes.</li> <li><strong>Épica de coexistencia</strong> (<code>docs/07-migracion/epica-coexistencia-postgresql.md</code>): decisiones 11, 18, 19, 22, 24, 28 y 29; fases; protocolo de huérfanas; hipótesis H-1 a H-4.</li> <li><strong>Catálogo de accionables</strong> (<code>docs/07-migracion/fase-0/catalogo-accionables.md</code>): 105 filas del grupo (a), de las que tres están resueltas o fusionadas; reparto por aplicación de las 102 restantes.</li> <li><strong>Registro del corte</strong> (<code>odd/tasks/cronograma-6-meses-lanzadera-expedientes.md</code>): evidencia en <code>main</code> <code>fb55ffc2</code> y recuento del catálogo.</li> <li><strong>Sistema de diseño</strong> (<code>design/system.md</code>): tokens y reglas de accesibilidad aplicados aquí.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout warn"><strong>Advertencia.</strong> Las ventanas mensuales son una propuesta, no un compromiso: nada queda comprometido en el repositorio hasta que dirección y el propietario aprueben un escenario y se registre la decisión. A partir de ahí, cada cierre de mes recalcula lo que viene.</div> <p class="mini">Verificación: HTML autónomo, con CSS embebido, sin scripts ni recursos externos; validado con un parser de Python, con recuento de celdas por fila de calendario y comprobación de caracteres no latinos. Las cifras proceden de las fuentes citadas; las que no constan se marcan como «estimación», «propuesta» o «a confirmar».</p>
+  </section>
+  <p class="footer-note">Monográfico de decisión · Access2Web · corte de datos del 24 de noviembre de 2026 · ventanas mensuales, sin calendario comprometido</p>
+</main>
+</body>
+</html>
