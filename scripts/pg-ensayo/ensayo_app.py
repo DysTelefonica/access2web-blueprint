@@ -1,8 +1,9 @@
-"""Build one application's rehearsal folder and its own prefixed copy of the schemas (#1854).
+"""Build one application's rehearsal folder and its own database of legacy schemas (#1854).
 
-Every application certifies against <prefix><owner>_legacy, so two applications that write to the
-same backend never mix their evidence. The steps run the existing tools: make_shims.py (link
-closure and shims), erd_to_ddl.py and load_legacy.py. Usage: scripts/pg-ensayo/README.md.
+Every application certifies against its own database, a2w_<app>, with the usual <owner>_legacy
+schemas, so two applications that write to the same backend never mix their evidence. The steps
+run the existing tools: make_shims.py (link closure and shims), erd_to_ddl.py and load_legacy.py.
+Usage: scripts/pg-ensayo/README.md.
 Exit 1 on a failed step, a mismatch or a password in the output; 2 on usage or I/O errors.
 """
 
@@ -18,7 +19,7 @@ from pathlib import Path, PureWindowsPath
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
-from erd_to_ddl import MAX_IDENTIFIER_BYTES, default_schema, quote  # noqa: E402
+from erd_to_ddl import default_schema, quote  # noqa: E402
 from make_shims import mask, refusal  # noqa: E402
 
 DSN_ENV, PASSWORD_ENV = "PGENSAYO_DSN", "DYSFLOW_BACKEND_PASSWORD"
@@ -38,19 +39,35 @@ class UsageError(Exception):
     """Exit 2: refused folder, wrong arguments, incomplete reference copy or unreachable target."""
 
 
-def prefix_for(app: str, prefijo: str | None = None) -> str:
-    prefix = app.lower() + "_" if prefijo is None else prefijo
-    if not re.fullmatch(r"[a-z0-9_]+", prefix):
-        hint = "" if prefijo is not None else "; pass --prefijo"
-        raise UsageError(f"the schema prefix must be ASCII [a-z0-9_]: {prefix!r}{hint}")
-    return prefix
+def database_for(app: str, base_datos: str | None = None) -> str:
+    database = "a2w_" + app.lower() if base_datos is None else base_datos
+    if not re.fullmatch(r"[a-z0-9_]{1,63}", database):
+        hint = "" if base_datos is not None else "; pass --base-datos"
+        raise UsageError(f"the database must be ASCII [a-z0-9_]{{1,63}}: {database!r}{hint}")
+    return database
 
 
-def schema_for(prefix: str, backend: str) -> str:
-    schema = prefix + default_schema(backend)
-    if len(schema.encode("utf-8")) > MAX_IDENTIFIER_BYTES:
-        raise UsageError(f"schema name over {MAX_IDENTIFIER_BYTES} bytes: {schema}")
-    return schema
+def dsn_for(dsn: str, database: str) -> str:
+    """The libpq connection string with only dbname changed.
+
+    No psycopg import: the unit tests run in CI without it.
+    """
+    keys = dict(item.split("=", 1) for item in shlex.split(dsn))
+    keys["dbname"] = database
+    return " ".join(f"{key}={quote_value(value)}" for key, value in keys.items())
+
+
+def quote_value(value: str) -> str:
+    """A libpq keyword value, quoted when it holds spaces, quotes or backslashes."""
+    if value and not any(c in value for c in " '\\"):
+        return value
+    return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def ensure_database(pg, database: str) -> None:
+    query = "SELECT 1 FROM pg_database WHERE datname = %s"
+    if pg.execute(query, (database,)).fetchone() is None:
+        pg.execute(f"CREATE DATABASE {quote(database)}")
 
 
 def within(path: Path, root: Path) -> bool:
@@ -97,7 +114,7 @@ def close_links(folder: Path, reference: Path, plan, rounds: int = MAX_ROUNDS) -
 def refuse_shared_database(pg) -> None:
     """--recargar drops schemas: refused while any other client is connected to the database.
 
-    pg_stat_activity does not say which schemas a session uses, so any other client counts.
+    The database belongs to one application, so a session in another database never counts.
     """
     sessions = [f"pid {pid} ({app}, {addr})" for pid, app, addr in pg.execute(OTHER_SESSIONS)]
     if sessions:
@@ -131,13 +148,16 @@ def summarize(steps: list, secrets: tuple) -> tuple[list[str], list[str]]:
     return [mask(line, *secrets) for line in lines], [mask(p, *secrets) for p in problems]
 
 
-def tool(script: str, *args: str) -> subprocess.CompletedProcess:
+def tool(script: str, *args: str, dsn: str | None = None) -> subprocess.CompletedProcess:
+    """Run a sibling script; dsn replaces PGENSAYO_DSN for it."""
+    env = dict(os.environ) | ({DSN_ENV: dsn} if dsn else {})
     return subprocess.run(
         [sys.executable, str(HERE / script), *args],
         capture_output=True,
         encoding="utf-8",
         timeout=STEP_TIMEOUT,
         check=False,
+        env=env,
     )
 
 
@@ -146,14 +166,14 @@ def plan(folder: Path) -> tuple[int, str, str]:
     return result.returncode, result.stdout, result.stderr
 
 
-def rehearse(pg, args, folder: Path, prefix: str, names: list[str], secrets: tuple) -> list:
+def rehearse(pg, args, folder: Path, dsn: str, names: list[str], secrets: tuple) -> list:
     """Steps 1-4 on a real folder; returns the captured steps."""
     if args.recargar:
         refuse_shared_database(pg)
     folder.mkdir(parents=True, exist_ok=True)
     copy_backends(args.referencia, folder, names)
     close_links(folder, args.referencia, plan)
-    schemas = {b: schema_for(prefix, b) for b in backends_in(folder)}
+    schemas = {b: default_schema(b) for b in backends_in(folder)}
     erds = {b: args.erd_dir / b / "erd.json" for b in schemas}
     absent = [str(path) for path in erds.values() if not path.is_file()]
     if absent:
@@ -177,11 +197,11 @@ def rehearse(pg, args, folder: Path, prefix: str, names: list[str], secrets: tup
     for backend, schema in schemas.items():
         accdb = str(folder / f"{backend}.accdb")
         load = ["--erd", str(erds[backend]), "--backend", backend, "--schema", schema]
-        result = tool("load_legacy.py", accdb, *load)
+        result = tool("load_legacy.py", accdb, *load, dsn=dsn)
         steps.append((f"load {backend}", result.returncode, result.stdout, result.stderr))
     if any(code for _, code, _, _ in steps):
         return steps
-    result = tool("make_shims.py", str(folder), "--apply", "--schema-prefix", prefix)
+    result = tool("make_shims.py", str(folder), "--apply", dsn=dsn)
     steps.append(("make_shims --apply", result.returncode, result.stdout, result.stderr))
     return steps
 
@@ -189,7 +209,7 @@ def rehearse(pg, args, folder: Path, prefix: str, names: list[str], secrets: tup
 def run(args: argparse.Namespace) -> int:
     if not re.fullmatch(r"[A-Za-z0-9_-]+", args.app):
         raise UsageError(f"the application must be a plain folder name: {args.app!r}")
-    prefix = prefix_for(args.app, args.prefijo)
+    database = database_for(args.app, args.base_datos)
     folder = args.carpeta_base / f"{args.app}-pg"
     reason = refusal(str(folder))
     if not reason and str(args.referencia).startswith(("\\\\", "//")):
@@ -218,23 +238,26 @@ def run(args: argparse.Namespace) -> int:
             backends = backends_in(Path(scratch))
         print(f"folder: {folder}")
         for backend in backends:
-            print(f"plan: {backend} -> {schema_for(prefix, backend)}")
+            print(f"plan: {backend} -> {database}.{default_schema(backend)}")
         return 0
 
     import psycopg
 
+    app_dsn = dsn_for(dsn, database)
     try:
-        pg = psycopg.connect(dsn, autocommit=True, connect_timeout=10)
+        with psycopg.connect(dsn, autocommit=True, connect_timeout=10) as server:
+            ensure_database(server, database)
+        pg = psycopg.connect(app_dsn, autocommit=True, connect_timeout=10)
     except psycopg.Error as error:
         raise UsageError(f"cannot connect through {DSN_ENV}: {type(error).__name__}") from None
     with pg:
-        steps = rehearse(pg, args, folder, prefix, names, secrets)
+        steps = rehearse(pg, args, folder, app_dsn, names, secrets)
     lines, problems = summarize(steps, secrets)
     for line in lines:
         print(line)
     for problem in problems:
         print(problem, file=sys.stderr)
-    print(f"{args.app}: {'problems' if problems else 'ok'}, prefix {prefix}", file=sys.stderr)
+    print(f"{args.app}: {'problems' if problems else 'ok'}, database {database}", file=sys.stderr)
     return 1 if problems else 0
 
 
@@ -242,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("app")
     parser.add_argument("--backends", nargs="+", required=True)
-    parser.add_argument("--prefijo")
+    parser.add_argument("--base-datos")
     parser.add_argument("--referencia", type=Path, default=Path(r"C:\00repos\access2web-datos"))
     parser.add_argument("--erd-dir", type=Path)
     parser.add_argument("--carpeta-base", type=Path, default=Path(r"C:\00repos\datos"))

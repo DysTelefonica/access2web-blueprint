@@ -131,14 +131,15 @@ Reglas:
 - Con `--apply`, un backend con algún problema no se modifica (`skipped:`); el resto sí.
 - `--apply` borra las relaciones entre las tablas que sustituye, borra cada tabla y crea el vínculo con la cadena sin DSN `ODBC;DRIVER={...};SERVER=...;PORT=...;DATABASE=...;UID=...;PWD=...;` y `dbAttachSavePWD`, para que la copia funcione sin preguntar la contraseña. Por eso el cascarón guarda la contraseña de PostgreSQL y solo sirve para el ensayo: no se copia a ningún sitio compartido.
 - La conversión se hace sobre una copia de trabajo junto al backend (`<backend>.convert-tmp.accdb`), que lo sustituye solo si se han creado todos los vínculos. Si falla un vínculo, el backend queda como estaba y el error nombra la tabla (`error: Backend.accdb: Tabla -> esquema.tabla: ...`).
-- DAO no admite un `SourceTableName` de más de 64 caracteres (error 3001, «Argumento no válido»), y `gestion_riesgos_legacy.TbValoresPosiblesPlazoCalidadCosteVulnerabilidad` tiene 71. Ese vínculo lleva solo el nombre de la tabla y su esquema entra en el `search_path` de la cadena de conexión (`ConnSettings={SET search_path TO "..."}`; psqlODBC lo guarda como `A6`). Access reutiliza una misma conexión ODBC para todos los vínculos al mismo servidor, así que todos los vínculos de la carpeta llevan la misma cadena con el mismo `search_path`. Si una tabla de nombre largo existe en más de un esquema de ese `search_path`, el plan lo da como `problem:` y `--apply` no modifica ningún backend. Access puede guardar el nombre cualificado recortado a 64 caracteres; el script lo resuelve con la única tabla del esquema que empieza por lo que queda.
+- DAO no admite un `SourceTableName` de más de 64 caracteres (error 3001, «Argumento no válido»), y `gestion_riesgos_legacy.TbValoresPosiblesPlazoCalidadCosteVulnerabilidad` tiene 71. Ese vínculo lleva solo el nombre de la tabla y su esquema entra en el `search_path` de la cadena de conexión (`ConnSettings={SET search_path TO "..."}`; psqlODBC lo guarda como `A6`). Access reutiliza una misma conexión ODBC para todos los vínculos al mismo servidor, así que todos los vínculos de la carpeta llevan la misma cadena con el mismo `search_path`, y psqlODBC busca un vínculo con solo el nombre de la tabla únicamente en el primer esquema del `search_path`: si hace falta más de un esquema, el plan lo da como `problem:` y `--apply` no modifica ningún backend. Access puede guardar el nombre cualificado recortado a 64 caracteres; el script lo resuelve con la única tabla del esquema que empieza por lo que queda.
+- El `search_path` lleva solo el esquema que tiene tablas de nombre largo, y si la cadena resultante pasa de 200 caracteres el plan lo da como `problem:` y `--apply` no modifica ningún backend: psqlODBC 18 le añade 53 caracteres y DAO rechaza el vínculo con «Error reservado (-7778)» a partir de 207 (H20 de `docs/07-migracion/hallazgos-saneamiento.md`).
 - Después reabre cada cascarón en solo lectura y compara, tabla a tabla, `SELECT COUNT(*)` por DAO con `count(*)` en PostgreSQL (`verify: Backend: Tabla: shim N, pg M`). Una diferencia sale como `mismatch:` y con código 1.
 - La contraseña no se imprime nunca: toda salida enmascara `PWD=` y los valores de las dos variables.
 - Cada backend convertido y verificado sin diferencias se compacta con `DBEngine.CompactDatabase` en un fichero nuevo de la misma carpeta (`<backend>.compact-tmp.accdb`), que sustituye al original solo si la compactación termina bien (`compact: Backend.accdb: N -> M bytes`, tamaño antes de convertir y después de compactar). Sin compactar, las páginas de las tablas borradas seguirían guardando sus datos, también los personales. La compactación conserva la contraseña y el orden de intercalación del `.accdb`.
 
 ## Ensayo por aplicación
 
-Cada aplicación se certifica contra su propia copia de los esquemas del ensayo, `<prefijo><propietario>_legacy`, así que dos aplicaciones que escriben en el mismo backend (HPS y Solicitudes HPS en los de `hpst` y `solicitudes_hps`; AGEDYS ECO y AGEDYS Técnico en el de `agedys`) no mezclan sus evidencias ni tienen que turnarse (decisión del propietario, 2026-12-01; H19 de `docs/07-migracion/hallazgos-saneamiento.md`). `ensayo_app.py` encadena las herramientas anteriores; no las sustituye.
+Cada aplicación se certifica contra su propia base de datos del ensayo, `a2w_<app>`, con los esquemas `<propietario>_legacy` de siempre, así que dos aplicaciones que escriben en el mismo backend (HPS y Solicitudes HPS en los de `hpst` y `solicitudes_hps`; AGEDYS ECO y AGEDYS Técnico en el de `agedys`) no mezclan sus evidencias ni tienen que turnarse (decisión del propietario, 2026-12-01; H19 y H20 de `docs/07-migracion/hallazgos-saneamiento.md`). Con los nombres sin prefijo, la cadena de conexión cabe y el `search_path` necesita como mucho un esquema. `ensayo_app.py` encadena las herramientas anteriores; no las sustituye.
 
 ```powershell
 python scripts/pg-ensayo/ensayo_app.py NoConformidades --backends NoConformidades_Datos Expedientes_datos --erd-dir <carpeta de los erd.json> --dry-run
@@ -149,25 +150,25 @@ python scripts/pg-ensayo/ensayo_app.py NoConformidades --backends NoConformidade
 | --- | --- | --- |
 | `<APP>` | obligatoria | Nombre de la aplicación; la carpeta es `<carpeta-base>\<APP>-pg`. |
 | `--backends` | obligatoria | Backends de partida, los que abre el front. |
-| `--prefijo` | `<APP>` en minúsculas y `_` | Prefijo de los esquemas; solo `[a-z0-9_]`. |
+| `--base-datos` | `a2w_` y `<APP>` en minúsculas | Base de datos de la aplicación; solo `[a-z0-9_]`, hasta 63. Se crea si no existe. |
 | `--referencia` | `C:\00repos\access2web-datos` | Copia de referencia de la que se copian los backends. |
 | `--erd-dir` | obligatoria salvo con `--dry-run` | Carpeta con un `<Backend>\erd.json` por backend, de `scripts/dysflow-erd/extract-erd.ps1`. |
 | `--carpeta-base` | `C:\00repos\datos` | Carpeta donde se crea la de la aplicación. |
-| `--recargar` | — | Vuelve a copiar los backends desde la copia de referencia en la carpeta existente, recarga los esquemas con prefijo y rehace los cascarones. |
+| `--recargar` | — | Vuelve a copiar los backends desde la copia de referencia en la carpeta existente, recarga los esquemas de su base de datos y rehace los cascarones. |
 | `--dry-run` | — | Muestra la carpeta, los backends tras el cierre de vínculos y los esquemas; cierra los vínculos en un directorio temporal y no toca la carpeta ni PostgreSQL. |
 
 Pasos:
 
 1. Copia los backends de partida desde la copia de referencia a una carpeta nueva. Si la carpeta existe, se rechaza salvo con `--recargar`.
 2. Ejecuta el plan de `make_shims.py` y copia cada backend que nombra como `falta en la carpeta:`, hasta que no falte ninguno o tras 10 vueltas.
-3. Por cada backend de la carpeta, genera el DDL con `erd_to_ddl.py --schema <prefijo><esquema>`, borra y crea solo ese esquema y carga los datos con `load_legacy.py --schema <prefijo><esquema>`.
-4. Convierte la carpeta con `make_shims.py --apply --schema-prefix <prefijo>`.
+3. Crea la base de datos si no existe. Por cada backend de la carpeta, genera el DDL con `erd_to_ddl.py --schema <esquema>`, borra y crea solo ese esquema en la base de la aplicación y carga los datos con `load_legacy.py`, con `PGENSAYO_DSN` apuntando a esa base.
+4. Convierte la carpeta con `make_shims.py --apply`, con la misma cadena: los vínculos llevan `DATABASE=a2w_<app>`.
 5. Escribe el resumen: `rows:` con el total de filas de Access y de PostgreSQL de cada backend, las líneas `verify:`, las diferencias y `solo lectura: <backend>: <tablas>`.
 
 Reglas:
 
-- Rechaza con código 2 las carpetas UNC, las que quedan dentro de la copia de referencia, una carpeta con un `.laccdb` y un backend con su `.laccdb` en la copia de referencia. Termina también con código 2 si la copia de referencia no tiene un backend que pide el cierre, si falta un `erd.json` o si los esquemas con prefijo ya existen sin `--recargar`; en esos casos no borra ningún esquema.
-- Con `--recargar` se niega a borrar esquemas mientras haya otra sesión de cliente conectada a la base del ensayo. `pg_stat_activity` no dice qué esquemas usa cada sesión, así que cuenta cualquier otra sesión, también la de otra aplicación que trabaje en sus propios esquemas: hay que cerrar los fronts abiertos antes de recargar.
+- Rechaza con código 2 las carpetas UNC, las que quedan dentro de la copia de referencia, una carpeta con un `.laccdb` y un backend con su `.laccdb` en la copia de referencia. Termina también con código 2 si la copia de referencia no tiene un backend que pide el cierre, si falta un `erd.json` o si los esquemas ya existen en la base de la aplicación sin `--recargar`; en esos casos no borra ningún esquema.
+- Con `--recargar` se niega a borrar esquemas mientras haya otra sesión de cliente conectada a la base de la aplicación (`pg_stat_activity.datname`); las sesiones de otras aplicaciones, en sus bases, no cuentan. Access mantiene abierta su conexión ODBC un rato después de cerrar la base, así que hay que cerrar los fronts de la aplicación antes de recargar.
 - Las contraseñas solo se leen de `PGENSAYO_DSN` y `DYSFLOW_BACKEND_PASSWORD`. El resumen enmascara `PWD=` y, si la contraseña de PostgreSQL o la del `.accdb` aparece en la salida de algún paso, lo da como problema (`secret: <paso>`) sin escribirla.
 - Termina con código 1 si falla un paso, hay alguna diferencia de recuento o aparece una contraseña en la salida.
 
