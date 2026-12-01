@@ -418,6 +418,76 @@ def summary_table(hitos: list[dict[str, Any]], visible: set[str]) -> list[str]:
     ]
 
 
+def compact_css(css: str) -> str:
+    """One rule per line, with its declarations in the same line.
+
+    The report inlines four stylesheets: a rule written in several lines makes
+    the published file long and the diff unreadable. The declarations stay the
+    same, only their line breaks change.
+    """
+    out: list[str] = []
+    buffer: list[str] = []
+    depth = 0
+    for raw in css.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        buffer.append(line)
+        depth += line.count("{") - line.count("}")
+        if depth <= 0:
+            out.append(_one_rule_per_line(" ".join(buffer)))
+            buffer = []
+            depth = 0
+    if buffer:
+        out.append(" ".join(buffer))
+    return "\n".join(out)
+
+
+def _one_rule_per_line(block: str) -> str:
+    """Put the declarations of a rule in one line, recursing into nested blocks."""
+    head, sep, rest = block.partition("{")
+    if not sep:
+        return block
+    depth = 0
+    for index, char in enumerate(rest):
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            if depth == 0:
+                inner = rest[:index]
+                tail = rest[index + 1 :]
+                declarations = "; ".join(_split_declarations(inner))
+                suffix = "; ".join(_split_declarations(tail))
+                end = "" if declarations.endswith("}") else ";"
+                rule = (
+                    f"{head.strip()} {{ {declarations}{end} }}"
+                    if declarations
+                    else f"{head.strip()} {{}}"
+                )
+                return f"{rule} {suffix}".strip()
+            depth -= 1
+    return block
+
+
+def _split_declarations(text: str) -> list[str]:
+    """Split a block on the semicolons that are not inside braces."""
+    parts: list[str] = []
+    depth = 0
+    current: list[str] = []
+    for char in text:
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+        if char == ";" and depth == 0:
+            parts.append("".join(current))
+            current = []
+            continue
+        current.append(char)
+    parts.append("".join(current))
+    return [part.strip() for part in parts if part.strip()]
+
+
 def ficha_card() -> str:
     """The shared project card, when the repository carries it.
 
@@ -432,7 +502,9 @@ def ficha_card() -> str:
 
 
 def render_weekly(report: dict[str, Any]) -> str:
-    css = "\n".join(path.read_text(encoding="utf-8") for path in STYLE_SOURCES if path.is_file())
+    css = compact_css(
+        "\n".join(path.read_text(encoding="utf-8") for path in STYLE_SOURCES if path.is_file())
+    )
     lines = [
         "<!doctype html>",
         '<html lang="es">',

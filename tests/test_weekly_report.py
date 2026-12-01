@@ -347,6 +347,34 @@ def test_criterion_4_the_report_is_one_html_file_without_external_resources(
     assert '<html lang="es">' in page
 
 
+def test_the_inlined_stylesheets_keep_every_declaration_in_fewer_lines(
+    tmp_path: Path,
+) -> None:
+    """The report inlines four stylesheets: the rules go in one line each."""
+    data: dict[str, object] = {"issues": [], "decision:gerencia": []}
+    result = _run(tmp_path, data, "2026-11-25")
+    assert result.returncode == 0, result.stderr
+    page = _page(tmp_path, "2026-11-25")
+    style = re.search(r"<style>(.*?)</style>", page, re.S)
+    assert style, "the report has no styles"
+    block = style.group(1)
+    sources = [
+        ROOT / "docs" / "uat" / "assets" / "style-base.css",
+        ROOT / "docs" / "07-migracion" / "seguimiento" / "avance.css",
+        ROOT / "docs" / "07-migracion" / "seguimiento" / "semanal.css",
+        ROOT / "docs" / "07-migracion" / "seguimiento" / "ficha-proyecto.css",
+    ]
+    assert block.count("{") == sum(
+        path.read_text(encoding="utf-8").count("{") for path in sources
+    ), "a rule was lost"
+    assert block.count("}") == sum(
+        path.read_text(encoding="utf-8").count("}") for path in sources
+    ), "a rule was lost"
+    assert len(block.splitlines()) < sum(
+        len(path.read_text(encoding="utf-8").splitlines()) for path in sources
+    )
+
+
 def test_the_report_starts_with_the_shared_project_card(tmp_path: Path) -> None:
     """The management view carries the shared project card in front."""
     data: dict[str, object] = {"issues": [], "decision:gerencia": []}
