@@ -27,6 +27,7 @@ PostgreSQL en Docker en este equipo, con las tablas de cada backend en `<backend
 | T9 | Scripts de medición del entorno Citrix (C1 rutas de red, C3 Access Runtime de 64 bits, C4 varios usuarios a la vez, C5 ficheros externos) | S6, S8 | worker | — |
 | T10 | Generador de issues por aplicación desde las mediciones, con las formas tolerantes a los dos backends (`SqlFechaIso` de AGEDYS_ECO#47, `ALIKE`) | S1, S7 | worker | — |
 | T8 | Matriz por aplicación, con evidencias, de lo que cumple de la fase 0 y de lo que falta para montar su legacy sobre PostgreSQL | S6 | explorer + inline | — |
+| T11 | Vista de dirección del saneamiento por aplicación en el informe semanal: las 15 aplicaciones de la flota y Automatización, cuatro bloques (fase 0, PostgreSQL, Citrix, certificación) y «lista para la cola de correo», con la evidencia enlazada; datos en un JSON versionado hasta que T8 los genere (diseño `design/saneamiento-por-aplicacion/01-tabla-direccion.html`) | S6 | worker | — |
 
 ## Log
 
@@ -47,3 +48,4 @@ PostgreSQL en Docker en este equipo, con las tablas de cada backend en `<backend
 - **L9** (2026-11-30, propietario) «las fechas preparadas como está haciendo AGEDYS_ECO protegiendo las fechas». Se adopta `SqlFechaIso` (`#yyyy-mm-dd#`) de AGEDYS_ECO#47; queda en el comentario de No_conformidades#218.
 - **L10** (2026-11-30, propietario) «cosas que vayan saliendo en las pruebas reales contra el backend al pasar la batería con el backend real , se van incorporando a la matriz de cumplimiento y si tenemos que dar otra vuelta a las aplicaciones por que se ha aprendido algo se hace» (S7).
 - **L6** (2026-11-30, propietario) «hazte una matriz por aplicación de las cosas que cumple para cumplir la fase 0 y que se pueda montar los actuales legacy con un backend de postgress.» · «y todo con evidencias»
+- **L13** (2026-12-01, propietario) «Las 15 de la flota, ya que aunque no se vayan a migrar las 15 tienen que tener todas el backend común en citrix» · «vamos con la versión minima para este miercoles». Elegidos cuatro bloques más «lista para la cola de correo» y Automatización en una fila aparte. Handoff del diseño `design/saneamiento-por-aplicacion/01-tabla-direccion.html` (artboard elegido) a T11: se implementa como sección del informe semanal (`scripts/weekly_report.py`), con los estilos de `docs/uat/assets/style-base.css` y los datos en `docs/07-migracion/seguimiento/saneamiento-por-aplicacion.json`, rellenados a mano con evidencia; solo cuenta lo que tiene evidencia y lo no medido sale «sin medir».
