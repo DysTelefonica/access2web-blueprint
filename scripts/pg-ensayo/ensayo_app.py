@@ -48,10 +48,20 @@ def database_for(app: str, base_datos: str | None = None) -> str:
 
 
 def dsn_for(dsn: str, database: str) -> str:
-    """The libpq connection string with only dbname changed."""
-    from psycopg.conninfo import make_conninfo
+    """The libpq connection string with only dbname changed.
 
-    return make_conninfo(dsn, dbname=database)
+    No psycopg import: the unit tests run in CI without it.
+    """
+    keys = dict(item.split("=", 1) for item in shlex.split(dsn))
+    keys["dbname"] = database
+    return " ".join(f"{key}={quote_value(value)}" for key, value in keys.items())
+
+
+def quote_value(value: str) -> str:
+    """A libpq keyword value, quoted when it holds spaces, quotes or backslashes."""
+    if value and not any(c in value for c in " '\\"):
+        return value
+    return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
 def ensure_database(pg, database: str) -> None:
