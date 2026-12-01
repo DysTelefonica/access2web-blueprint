@@ -21,9 +21,10 @@ optional ``esfuerzo`` (days and why) or «sin estimar». Every phase-1 group mus
 belong to exactly one milestone; everything is validated before anything is
 written.
 
-When ``saneamiento-por-aplicacion.json`` sits next to ``fases.json``, it is
-validated (dates only through hito ids of ``fases.json``) and the snapshot adds the
-figures of each application under ``saneamiento``.
+When ``saneamiento-por-aplicacion.json`` sits next to ``fases.json``, the page adds
+the card «Saneamiento por aplicación» (four blocks and the mail queue per
+application, each with its evidence) and the snapshot adds its figures under
+``saneamiento``. Its dates come only from hito ids of ``fases.json``.
 
 Exit codes:
     0  report written
@@ -74,6 +75,7 @@ RISK_PILL = {"alto": "rag-red", "medio": "rag-amber", "bajo": "rag-green", "sin 
 SANEAMIENTO_NAME = "saneamiento-por-aplicacion.json"
 NO_APLICA = "no aplica"
 SIN_MEDIR = "sin medir"
+NO_DATE = "sin fecha: decisión pendiente"
 CERTIFICACION_PILL = {
     "certificada": "rag-green",
     "certificada salvo correo": "rag-green",
@@ -85,6 +87,13 @@ COLA_PILL = {"sí": "rag-green", "no": "rag-red", "no escribe": "", NO_APLICA: "
 COUNT_KEYS = ("hecho", "total", "pendientes", "parciales", "sin_medir")
 BLOCKS = ("fase0", "postgresql", "citrix")
 APP_KEYS = {"nombre", "servidor", "hito", "hito_previo", *BLOCKS, "certificacion", "cola_correo"}
+BLOCK_MEANINGS = (
+    ("Fase 0", "La aplicación está inventariada y cada cambio necesario tiene su issue cerrada."),
+    ("PostgreSQL (12)", "El código funciona igual con la base actual y con PostgreSQL."),
+    ("Citrix (6)", "Se ejecuta en el servidor Citrix sin rutas de red y con varios usuarios."),
+    ("Certificación", "Sus pruebas pasan contra la copia de PostgreSQL de ensayo."),
+    ("Cola de correo", "La versión en producción ya no calcula el número del correo."),
+)
 
 Issue = mp.Issue
 Snapshot = dict[str, Any]
@@ -527,6 +536,131 @@ def current_section(hito: dict[str, Any] | None, since: str) -> list[str]:
     )
 
 
+def hito_when(hito: dict[str, Any], short: bool) -> str:
+    """The window of a hito, or its replanned week, marked as such."""
+    if hito.get("replanificaciones"):
+        return f"{week_text(planned_weeks(hito)[-1])}, replanificado"
+    start, end = (datetime.date.fromisoformat(hito[key]) for key in ("start", "end"))
+
+    def month(day: datetime.date) -> str:
+        name = MONTHS[day.month - 1]
+        return f"{name[:3]}." if short else name
+
+    if (start.year, start.month) == (end.year, end.month):
+        return f"{month(start)} {start.year}"
+    year = "" if start.year == end.year else f" {start.year}"
+    return f"{start.day} {month(start)}{year}–{end.day} {month(end)} {end.year}"
+
+
+def evidence_links(evidence: dict[str, str] | None) -> str:
+    return " · ".join(
+        f'<a href="{esc(url)}">{esc(label)}</a>' for label, url in (evidence or {}).items()
+    )
+
+
+def status_cell(figure: str, css: str, text: str, sub: str, evidence: Any) -> str:
+    """A figure, a pill that always says its status in words, the links and a detail line."""
+    parts = [f"<b>{esc(figure)}</b>" if figure else "", pill(text, css) if css else esc(text)]
+    parts += [f" {evidence_links(evidence)}"] if evidence else []
+    parts += [f'<span class="motivo">{esc(sub)}</span>'] if sub else []
+    return "<td>" + "".join(parts) + "</td>"
+
+
+def count_cell(block: Any) -> str:
+    if block == NO_APLICA:
+        return status_cell("", "", NO_APLICA, "", None)
+    detail, evidence = block.get("detalle", ""), block.get("evidencia")
+    if "estado" in block:
+        return status_cell("", "rag-grey", SIN_MEDIR, detail, evidence)
+    done, total, pending, partial, unmeasured = (block.get(key, 0) for key in COUNT_KEYS)
+    if unmeasured == total:
+        return status_cell(f"—/{total}", "rag-grey", SIN_MEDIR, detail, evidence)
+    figure = f"{done}/{total}"
+    if done == total:
+        css, text = "rag-green", "✔"
+    elif done or partial:
+        css, text = "rag-amber", "parcial"
+    else:
+        css, text = "rag-red", "pendiente"
+    breakdown = [
+        f"{pending} pendiente{'s' * (pending != 1)}" * bool(pending),
+        f"{partial} parcial{'es' * (partial != 1)}" * bool(partial),
+        f"{unmeasured} {SIN_MEDIR}" * bool(unmeasured),
+    ]
+    return status_cell(figure, css, text, detail or " · ".join(filter(None, breakdown)), evidence)
+
+
+def state_cell(value: dict[str, Any], pills: dict[str, str]) -> str:
+    state = value["estado"]
+    text = f"✔ {state}" if state.startswith("certificada") else state
+    return status_cell("", pills[state], text, value.get("detalle", ""), value.get("evidencia"))
+
+
+def date_cell(app: dict[str, Any], hitos: dict[str, dict[str, Any]]) -> str:
+    if app["hito"] is None:
+        return f"<td>{esc(NO_DATE)}</td>"
+    before = hitos.get(app.get("hito_previo") or "")
+    sub = f"{before['name']}: {hito_when(before, True)}" if before else ""
+    return status_cell("", "", hito_when(hitos[app["hito"]], True), sub, None)
+
+
+def app_row(app: dict[str, Any], hitos: dict[str, dict[str, Any]]) -> str:
+    cells = [
+        date_cell(app, hitos),
+        *(count_cell(app[block]) for block in BLOCKS),
+        state_cell(app["certificacion"], CERTIFICACION_PILL),
+        state_cell(app["cola_correo"], COLA_PILL),
+        f'<td class="frena">{esc(app["frena"])}</td>',
+    ]
+    return f'<tr><th scope="row">{esc(app["nombre"])}</th>{"".join(cells)}</tr>'
+
+
+def saneamiento_section(data: dict[str, Any] | None, hitos: dict[str, dict[str, Any]]) -> list[str]:
+    if data is None:
+        return []
+    apps, queue, common = data["aplicaciones"], data["cola_correo"], data["hitos_comunes"]
+    undated = sum(app["hito"] is None and not app.get("servidor") for app in apps)
+    many = undated != 1
+    milestones = " · ".join(
+        f"{hitos[common[key]]['name']}: {hito_when(hitos[common[key]], False)} (hito {common[key]})"
+        for key in ("citrix", "certificacion")
+    )
+    head = "".join(f"<th>{esc(name)}</th>" for name in (
+        "Aplicación", "Saneamiento: fecha estimada", "Fase 0", "PostgreSQL", "Citrix",
+        "Certificación", "Cola de correo", "Qué la frena"))  # fmt: skip
+    bodies = [[app_row(app, hitos) for app in apps if bool(app.get("servidor")) is side]
+              for side in (False, True)]  # fmt: skip
+    strip = (
+        f"Corte {long_date(datetime.date.fromisoformat(data['corte']))} · Cola de correo: "
+        f"{queue['listos']} de {queue['escritores']} listas "
+        f"({evidence_links(queue['evidencia'])}) · cambio común previsto: "
+        f"{esc(hito_when(hitos[queue['hito']], False))} (hito {esc(queue['hito'])})"
+    )
+    return card(
+        "Saneamiento por aplicación",
+        [
+            f'<p class="saneamiento-strip">{strip}</p>',
+            '<ul class="saneamiento-blocks">',
+            *(f"<li><b>{esc(name)}</b> {esc(text)}</li>" for name, text in BLOCK_MEANINGS),
+            "</ul>",
+            f'<p class="saneamiento-strip">{esc(milestones)}</p>',
+            f'<p class="saneamiento-strip">{undated} aplicaci{"ones" if many else "ón"} fuera '
+            f"del alcance de los seis meses también tiene{'n' * many} que funcionar en Citrix "
+            "con el backend común: falta fijar su ventana</p>" * bool(undated),
+            f'<p class="saneamiento-strip">Leyenda: {pill("✔", "rag-green")} hecho '
+            f"{pill('parcial', 'rag-amber')} {pill('pendiente', 'rag-red')} "
+            f"{pill(SIN_MEDIR, 'rag-grey')} · «hecho/total» cuenta solo lo que tiene evidencia; "
+            "«sin medir» nunca cuenta como hecho.</p>",
+            '<table class="data-table saneamiento">',
+            f"<thead><tr>{head}</tr></thead>",
+            f"<tbody>{''.join(bodies[0])}</tbody>",
+            f'<tbody class="servidor">{"".join(bodies[1])}</tbody>' if bodies[1] else "",
+            "</table>",
+            f'<p class="motivo">{esc(data["nota"])}</p>',
+        ],
+    )
+
+
 def effort_text(effort: dict[str, Any] | None) -> str:
     if effort is None:
         return esc(NO_EFFORT)
@@ -660,6 +794,7 @@ def render_weekly(report: dict[str, Any]) -> str:
         "una tarea cerrada cuenta como hecha.</p>",
         "</header>",
         *current_section(report["current"], report["since"]),
+        *saneamiento_section(report["saneamiento"], report["hito_defs"]),
         *card("Todos los hitos", summary_table(report["hitos"], report["visible"])),
         *card("Hecho esta semana", item_list(report["done"], "Nada cerrado esta semana.")),
         *card("Nuevas esta semana", item_list(report["new"], "Ninguna tarea nueva esta semana.")),
@@ -732,7 +867,7 @@ def generate(args: Any) -> list[dict[str, Any]]:
     if saneamiento is not None:
         snapshot["saneamiento"] = saneamiento_rows(saneamiento)
     report = build_report(hitos, flags, snapshot, previous_snapshot(weekly_dir, args.date))
-    page = render_weekly(report)
+    page = render_weekly({**report, "saneamiento": saneamiento, "hito_defs": hito_defs})
     mp.write_report(phases, args.date, args.out_dir)
     weekly_dir.mkdir(exist_ok=True)
     (weekly_dir / f"{args.date}.json").write_text(

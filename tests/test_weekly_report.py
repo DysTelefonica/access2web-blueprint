@@ -111,6 +111,12 @@ def _with_saneamiento(tmp_path: Path, change: object = None) -> Path:
     return phases
 
 
+def _rows(page: str) -> dict[str, str]:
+    section = _section_text(page, "Saneamiento por aplicación")
+    rows = re.findall(r'<tr><th scope="row">(.*?)</th>(.*?)</tr>', section)
+    return dict(rows)
+
+
 def _set(path: tuple[object, ...], value: object) -> object:
     def change(data: dict[str, object]) -> None:
         target: object = data
@@ -499,6 +505,70 @@ def test_an_invalid_effort_fails_naming_the_hito_and_writes_nothing(
     assert problem in result.stderr
     assert result.stdout == ""
     assert list((tmp_path / "out").iterdir()) == []
+
+
+def test_the_saneamiento_card_follows_the_current_hito_with_pills_that_carry_text(
+    tmp_path: Path,
+) -> None:
+    result = _run(tmp_path, {"issues": []}, "2026-11-25", _with_saneamiento(tmp_path))
+    assert result.returncode == 0, result.stderr
+    page = _page(tmp_path, "2026-11-25")
+    assert page.index("<h2>Hito actual</h2>") < page.index("<h2>Saneamiento por aplicación</h2>")
+    assert page.index("<h2>Saneamiento por aplicación</h2>") < page.index("<h2>Todos los hitos")
+    section = _section_text(page, "Saneamiento por aplicación")
+    assert "Corte 2 de diciembre de 2026 · Cola de correo: 1 de 2 listas" in section
+    rows = _rows(page)
+    assert list(rows) == ["AGEDYS ECO", "No Conformidades", "SICA", "Automatización (servidor)"]
+    eco = rows["AGEDYS ECO"]
+    assert (
+        '<td><b>2/3</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/'
+        'DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/agedys-eco.md">'
+        'ficha</a><span class="motivo">ficha · issues 19/19 · cerradas 16/22</span></td>'
+    ) in eco
+    assert (
+        '<td><b>7/12</b><span class="rag-pill rag-amber">parcial</span> <a href='
+        '"https://github.com/DysTelefonica/AGEDYS_ECO/issues/22#issuecomment-7308875905">informe</a>'
+        '<span class="motivo">3 pendientes · 1 parcial · 1 sin medir</span></td>'
+    ) in eco
+    # Citrix is not measured: it says so, never a 0 that reads as measured and failed.
+    assert '<td><b>—/6</b><span class="rag-pill rag-grey">sin medir</span></td>' in eco
+    assert "0/6" not in section
+    assert '<span class="rag-pill rag-amber">carpeta lista</span>' in eco
+    assert '<span class="rag-pill rag-green">sí</span> <a href=' in eco
+    assert (
+        '<span class="rag-pill rag-green">✔ certificada salvo correo</span>'
+        in rows["No Conformidades"]
+    )
+    assert '<b>0/12</b><span class="rag-pill rag-red">pendiente</span>' in rows["SICA"]
+    assert "<td>no escribe</td>" in rows["SICA"]
+    assert section.count('<tbody class="servidor">') == 1
+    servidor = section.split('<tbody class="servidor">', 1)[1]
+    assert "Automatización (servidor)" in servidor and "SICA" not in servidor
+    assert '<td><span class="rag-pill rag-grey">sin medir</span> <a href=' in servidor
+
+
+def test_the_saneamiento_dates_come_only_from_the_hitos_of_fases_json(tmp_path: Path) -> None:
+    result = _run(tmp_path, {"issues": []}, "2026-11-25", _with_saneamiento(tmp_path))
+    assert result.returncode == 0, result.stderr
+    page = _page(tmp_path, "2026-11-25")
+    section = _section_text(page, "Saneamiento por aplicación")
+    rows = _rows(page)
+    assert (
+        '<td>mar. 2027<span class="motivo">AGEDYS y AGEDYS ECO testeables: '
+        "30 nov.–11 dic. 2026</span></td>"
+    ) in rows["AGEDYS ECO"]
+    assert "<td>feb. 2027</td>" in rows["No Conformidades"]
+    for name in ("SICA", "Automatización (servidor)"):
+        assert "<td>sin fecha: decisión pendiente</td>" in rows[name]
+    assert (
+        "cambio común previsto: semana del 11 de enero de 2027, replanificado (hito 2026-12)"
+    ) in section
+    assert "Ensayo en Citrix con todos los datos: abril 2027 (hito 2027-04)" in section
+    assert "Listos para el traslado: mayo 2027 (hito 2027-05)" in section
+    assert (
+        "1 aplicación fuera del alcance de los seis meses también tiene que funcionar en "
+        "Citrix con el backend común: falta fijar su ventana"
+    ) in section
 
 
 @pytest.mark.parametrize(
