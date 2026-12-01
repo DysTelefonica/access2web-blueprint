@@ -99,6 +99,29 @@ Reglas:
 - Las columnas autonuméricas conservan sus identificadores; después, cada secuencia se ajusta al máximo cargado, o a 1 sin consumir si la tabla está vacía.
 - Se escribe una línea por tabla (`Tabla: access N, pg M`) y el total. Si una tabla falla o algún recuento no coincide, se escriben `error: Tabla: …` o `mismatch: Tabla: access N vs pg M` en la salida de error, se deshace la transacción entera y el código de salida es 1. Los errores de uso, de lectura o de conexión, y las tablas de destino ausentes, salen con código 2.
 
+## Backends-cascarón
+
+`make_shims.py` convierte una carpeta de copias de los backends en backends-cascarón: cada `.accdb` sigue en la ruta que abre el `getdb()` del front, pero no guarda datos. Cada tabla, local o vinculada, pasa a ser un vínculo ODBC con el mismo nombre a la tabla del esquema de su backend propietario (`<propietario>_legacy`, con el nombre que da `erd_to_ddl.py`). El front no cambia.
+
+```bash
+python scripts/pg-ensayo/make_shims.py C:\00repos\datos\NoConformidades-pg            # plan, sin escribir
+```
+
+| Opción | Valor por defecto | Efecto |
+| --- | --- | --- |
+| `--dry-run` | activa | Muestra el plan de cada backend y no escribe nada. |
+| `--dsn-env` | `PGENSAYO_DSN` | Variable con la cadena de conexión de psycopg, la misma del cargador. |
+| `--password-env` | `DYSFLOW_BACKEND_PASSWORD` | Variable con la contraseña de los `.accdb`. |
+| `--schema-prefix` | vacío | Prefijo de los esquemas de destino; lo usan los tests para trabajar en esquemas desechables. |
+
+Reglas:
+
+- Solo trabaja sobre una carpeta de copias. Rechaza, con código 2, las rutas UNC, la copia de referencia (`C:\00repos\access2web-datos` y sus subcarpetas), la carpeta compartida `C:\00repos\datos` (sí admite sus subcarpetas) y cualquier carpeta con un `.laccdb`, porque indica un backend abierto.
+- Propietario de cada tabla: una tabla local de `X` va al esquema de `X`; un vínculo a `Y.accdb` va a la tabla `SourceTableName` del esquema de `Y`, buscando `Y` por nombre de fichero en la misma carpeta, sea cual sea la ruta guardada. Las cadenas de vínculos se siguen hasta la tabla local, así que ningún vínculo apunta a otro cascarón. Los vínculos a ficheros que no son `.accdb` (Excel, texto) se dejan como están y se listan como `untouched`.
+- El plan escribe `link: Tabla -> esquema.tabla` y, si la tabla de PostgreSQL no tiene clave principal, `[pseudo-index columnas]` cuando tiene un índice único (los que `erd_to_ddl.py` crea desde el `erd.json`) o `[solo lectura por ODBC]` cuando no lo tiene. Las tablas que ya son ODBC se listan como `odbc:` y no se tocan.
+- Si el propietario de una tabla no está en la carpeta, o su tabla no existe en PostgreSQL, el plan lo escribe como `problem:` y el código de salida es 1. Además, cada backend que los vínculos de la carpeta necesitan y no está en ella sale en una línea `falta en la carpeta: AGEDYS_DATOS.accdb (lo necesitan: Expedientes_datos, Gestion_Riesgos_Datos)`, también con código 1. El script no copia nada: la carpeta se completa a mano con la copia que falte.
+- La contraseña no se imprime nunca: toda salida enmascara `PWD=` y los valores de las dos variables.
+
 ## Pendiente
 
-El revinculado del front llega en las siguientes tareas de `odd/tasks/1854-pg-ensayo-legacy.md`.
+La conversión de la carpeta (`--apply`), con la verificación de recuentos y la compactación, y el arnés y los e2e de No Conformidades contra los backends-cascarón llegan en las tareas T5 y T6 de `odd/tasks/1854-pg-ensayo-legacy.md`.
