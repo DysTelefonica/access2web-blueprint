@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+/* style-base.css — estado-planificacion-update skill v2.
+Custom properties baseline (not Telefónica brand tokens).
+Visual contract: any HTML referencing this file renders identical to the
+inline style of examples/lanzadera-mvp-2026-08-09.html. */
+:root { --color-brand: #0066CC; --color-brand-dark: #003D7A; --color-text-primary: #1A1A1A; --color-text-secondary: #5C5C5C; --color-background: #FFFFFF; --color-surface: #F5F7FA; --color-surface-strong: #E8EEF5; --color-border: #D4DBE3; --color-success: #2E7D32; --color-warning: #ED6C02; --color-danger: #C62828; --color-info: #0277BD; --color-violet: #6A1B9A; --color-grey: #757575; --radius-card: 12px; --radius-chip: 24px; --radius-input: 8px; --shadow-card: 0 1px 3px rgba(0,0,0,.06), 0 4px 12px rgba(0,0,0,.04); --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--color-text-primary); background: var(--color-surface); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+.page { max-width: 1180px; margin: 0 auto; padding: var(--space-7) var(--space-5) var(--space-7); }
+.hero { background: linear-gradient(135deg, var(--color-brand) 0%, var(--color-brand-dark) 100%); color: #fff; border-radius: var(--radius-card); padding: var(--space-6) var(--space-6); margin-bottom: var(--space-5); box-shadow: var(--shadow-card); }
+.hero .eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: 12px; opacity: .85; font-weight: 600; }
+.hero h1 { font-size: clamp(22px, 3vw, 30px); line-height: 1.2; margin: var(--space-3) 0 var(--space-3); font-weight: 700; }
+.hero p.lead { font-size: 16px; opacity: .95; max-width: 920px; margin: 0; }
+section.card { background: var(--color-background); border: 1px solid var(--color-border); border-radius: var(--radius-card); padding: var(--space-6); margin-bottom: var(--space-5); box-shadow: var(--shadow-card); }
+section.card h2 { font-size: 18px; margin: 0 0 var(--space-4); color: var(--color-brand-dark); font-weight: 700; }
+section.card h3 { font-size: 15px; margin: var(--space-4) 0 var(--space-3); color: var(--color-text-primary); font-weight: 700; }
+section.card p { margin: 0 0 var(--space-4); }
+section.card p:last-child { margin-bottom: 0; }
+section.card ul, section.card ol { padding-left: var(--space-5); margin: 0 0 var(--space-4); }
+section.card li { margin-bottom: var(--space-2); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-4); font-size: 13px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.rag-pill { display: inline-block; padding: 3px 10px; border-radius: var(--radius-chip); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.rag-green { background: #E8F5E9; color: var(--color-success); }
+.rag-amber { background: #FFF3E0; color: var(--color-warning); }
+.rag-red { background: #FFEBEE; color: var(--color-danger); }
+.rag-grey { background: var(--color-surface-strong); color: var(--color-text-secondary); }
+.rag-violet { background: #F3E5F5; color: var(--color-violet); }
+.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.data-table th, .data-table td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.data-table th { background: var(--color-surface); color: var(--color-brand-dark); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.data-table tbody tr:hover { background: var(--color-surface); }
+.data-table code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--color-surface-strong); padding: 1px 6px; border-radius: 4px; }
+.gantt { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: var(--space-3); table-layout: fixed; }
+.gantt th, .gantt td { border: 1px solid var(--color-border); padding: 2px 0; text-align: center; min-width: 16px; height: 22px; }
+.gantt th.pr-label, .gantt td.pr-label { text-align: left; padding: 2px 8px; min-width: 130px; font-weight: 600; font-size: 12px; background: var(--color-surface); color: var(--color-brand-dark); position: sticky; left: 0; z-index: 1; }
+.gantt thead th { background: var(--color-surface-strong); color: var(--color-text-secondary); font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; }
+.gantt thead th.month-boundary { background: var(--color-surface); color: var(--color-brand-dark); font-weight: 700; }
+.gantt td.bar-empty { background: #FAFAFA; }
+.gantt td.bar-grey { background: var(--color-grey); color: #fff; font-weight: 600; }
+.gantt td.bar-planned { background: var(--color-grey); color: #fff; font-weight: 600; }
+.gantt td.bar-active { background: var(--color-brand); color: #fff; font-weight: 600; }
+.gantt td.bar-green { background: var(--color-success); color: #fff; font-weight: 600; }
+.gantt td.bar-amber { background: var(--color-warning); color: #fff; font-weight: 600; }
+.gantt td.bar-red { background: var(--color-danger); color: #fff; font-weight: 600; }
+.gantt td.bar-violet { background: var(--color-violet); color: #fff; font-weight: 600; }
+.gantt td.partial-fill { background: repeating-linear-gradient(45deg, transparent 0 4px, rgba(255,255,255,.35) 4px 8px); }
+.gantt-meta { display: flex; flex-wrap: wrap; gap: var(--space-4); font-size: 12px; color: var(--color-text-secondary); margin-bottom: var(--space-3); }
+.gantt-meta strong { color: var(--color-brand-dark); }
+.footer-note { font-size: 12px; color: var(--color-text-secondary); margin-top: var(--space-5); text-align: center; }
+.commit-sha { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--color-surface-strong); padding: 1px 6px; border-radius: 4px; }
+.commit-list { font-size: 12px; color: var(--color-text-secondary); }
+.callout { border-left: 4px solid var(--color-info); background: #E3F2FD; padding: var(--space-3) var(--space-4); border-radius: 6px; font-size: 14px; margin: var(--space-3) 0; }
+.callout.warn { border-color: var(--color-warning); background: #FFF8E1; }
+.callout.danger { border-color: var(--color-danger); background: #FFEBEE; }
+.callout.violet { border-color: var(--color-violet); background: #F3E5F5; }
+.callout strong { color: var(--color-brand-dark); }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-3); margin: var(--space-3) 0 var(--space-4); }
+.stat-cell { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; padding: var(--space-3) var(--space-4); }
+.stat-cell .label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--color-text-secondary); font-weight: 600; }
+.stat-cell .value { font-size: 22px; font-weight: 700; color: var(--color-brand-dark); margin-top: 2px; }
+.stat-cell .sub { font-size: 11px; color: var(--color-text-secondary); margin-top: 2px; }
+.stack-diagram { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--color-surface-strong); padding: var(--space-3) var(--space-4); border-radius: 6px; white-space: pre; overflow-x: auto; margin: var(--space-3) 0; }
+/* Components of avance.html. Tokens come from docs/uat/assets/style-base.css. */
+.card { background: var(--color-background); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: var(--space-6); margin-bottom: var(--space-5); }
+.card h2 { margin: 0 0 var(--space-4); font-size: 20px; }
+.hero a { color: inherit; }
+.progress-table { font-size: 14px; }
+.progress-table th[scope="row"] { font-weight: 600; color: var(--color-text-primary); white-space: nowrap; }
+.progress-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.progress-table progress { width: 100%; min-width: 160px; height: 14px; appearance: none; border: 0; border-radius: var(--radius-chip); background: var(--color-surface-strong); }
+.progress-table progress::-webkit-progress-bar { background: var(--color-surface-strong); border-radius: var(--radius-chip); }
+.progress-table progress::-webkit-progress-value { background: var(--color-success); border-radius: var(--radius-chip); }
+.progress-table progress::-moz-progress-bar { background: var(--color-success); border-radius: var(--radius-chip); }
+.progress-table tr.detail td { padding-top: 0; border-bottom: 1px solid var(--color-border); }
+.progress-table details summary { cursor: pointer; color: var(--color-brand); font-size: 13px; }
+.progress-table details ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
+.progress-table details li { margin-bottom: var(--space-1); }
+.progress-table details li.done { color: var(--color-text-secondary); text-decoration: line-through; }
+.generated { font-size: 13px; color: var(--color-text-secondary); }
+@media print { body { background: #fff; } .card { box-shadow: none; border: 1px solid var(--color-border); } .progress-table details { display: none; } }
+/* Components of semanal/AAAA-MM-DD.html, inlined at generation with style-base.css and avance.css. */
+.items { margin: 0; padding-left: var(--space-5); }
+.items li { margin-bottom: var(--space-2); }
+.items .rag-pill { margin-right: var(--space-1); }
+.motivo { display: block; font-size: 13px; color: var(--color-text-secondary); }
+.empty { margin: 0; color: var(--color-text-secondary); }
+.delay { margin: var(--space-3) 0 0; color: var(--color-danger); }
+section.card .saneamiento-strip { margin: 0 0 var(--space-2); font-size: 12px; color: var(--color-text-secondary); }
+section.card .saneamiento-blocks { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--space-2); list-style: none; padding: 0; margin: 0 0 var(--space-2); font-size: 11px; color: var(--color-text-secondary); }
+section.card .saneamiento-blocks li { margin: 0; }
+.saneamiento-blocks b { display: block; color: var(--color-brand-dark); }
+.data-table.saneamiento { font-size: 10px; table-layout: auto; }
+.data-table.saneamiento th, .data-table.saneamiento td { padding: 2px var(--space-1); vertical-align: top; white-space: nowrap; }
+.data-table.saneamiento thead th { font-size: 9px; }
+.data-table.saneamiento tbody th { text-transform: none; letter-spacing: 0; font-size: 10px; background: none; color: var(--color-text-primary); }
+.data-table.saneamiento .rag-pill { font-size: 9px; padding: 0 6px; white-space: nowrap; }
+.data-table.saneamiento td > b { margin-right: var(--space-1); }
+.data-table.saneamiento .motivo { font-size: 9px; line-height: 1.25; white-space: normal; }
+.data-table.saneamiento .frena { font-size: 9.5px; white-space: normal; }
+.data-table.saneamiento tbody.servidor th, .data-table.saneamiento tbody.servidor td { border-top: 3px double var(--color-brand-dark); }
+.data-table.saneamiento tbody.servidor th { background: #F3E5F5; color: var(--color-violet); }
+@media print { section.card:has(.saneamiento) { break-before: page; break-inside: avoid; padding: var(--space-3); zoom: .8; } }
+@page { size: A4 landscape; margin: 7mm; }
+/* Ficha base del proyecto — estilos de la cabecera compartida.
+Se inyecta en todos los informes publicados; no depende del CSS de cada informe.
+Explica cómo funciona el proyecto: cómo están hoy los datos y cómo se
+relacionan, cómo va a quedar y qué entra en los seis primeros meses.
+El color nunca es el único portador de estado: cada estado lleva su texto. */
+.a2w-ficha { --ficha-brand: #003D7A; --ficha-brand-mid: #0066CC; --ficha-border: #D4DBE3; --ficha-surface: #F5F7FA; --ficha-strong: #E8EEF5; --ficha-text: #1A1A1A; --ficha-muted: #5C5C5C; --ficha-ok: #2E7D32; --ficha-amber: #ED6C02; --ficha-alert: #C62828; box-sizing: border-box; max-width: 1180px; margin: 0 auto 22px; background: #FFFFFF; border: 1px solid var(--ficha-border); border-left: 5px solid var(--ficha-brand); border-radius: 10px; color: var(--ficha-text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 13px; line-height: 1.5; text-align: left; }
+.a2w-ficha *, .a2w-ficha *::before, .a2w-ficha *::after { box-sizing: border-box; }
+.a2w-ficha__head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; padding: 9px 16px; border-bottom: 1px solid var(--ficha-border); background: var(--ficha-surface); border-radius: 9px 9px 0 0; }
+.a2w-ficha__tag { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ficha-brand); }
+.a2w-ficha__fecha { font-size: 11.5px; color: var(--ficha-muted); }
+.a2w-ficha__lead { padding: 12px 16px 6px; }
+.a2w-ficha__what { margin: 0 0 6px; font-size: 13.5px; }
+.a2w-ficha__rule { margin: 0; padding: 7px 11px; font-size: 13.5px; border-left: 3px solid var(--ficha-brand-mid); background: var(--ficha-surface); border-radius: 5px; }
+.a2w-ficha__panels { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 6px 16px 0; }
+.a2w-ficha__panel { { border: 1px solid var(--ficha-border); border-radius: 8px; padding: 11px 13px; background: var(--color-background, #FFFFFF); } .a2w-ficha__panel--wide { grid-column: 1 / -1; margin-top: 12px; } .a2w-ficha__panel h4 { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ficha-brand); } .a2w-ficha__lead-sm { margin: 0 0 9px; font-size: 12px; color: var(--ficha-muted); } .a2w-ficha__lead-sm code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; background: var(--ficha-strong); padding: 0 4px; border-radius: 3px; } .a2w-ficha__caption { margin: 8px 0 5px; font-size: 11.5px; color: var(--ficha-muted); } .a2w-ficha__stats { display: flex; gap: 8px; } .a2w-ficha__stats span { flex: 1 1 0; background: var(--ficha-surface); border: 1px solid var(--ficha-border); border-radius: 7px; padding: 6px 9px; font-size: 10.5px; color: var(--ficha-muted); } .a2w-ficha__stats b { display: block; font-size: 18px; color: var(--ficha-brand); line-height: 1.1; } .a2w-ficha__hubs { list-style: none; margin: 0; padding: 0; } .a2w-ficha__hubs li { display: grid; grid-template-columns: minmax(0, 1fr) 84px 44px; gap: 8px; align-items: center; padding: 3px 0; border-bottom: 1px dashed var(--ficha-border); font-size: 11.5px; } .a2w-ficha__hubs li:last-child { border-bottom: 0; } .a2w-ficha__hubname { min-width: 0; } .a2w-ficha__hubs b { font-weight: 600; } .a2w-ficha__hubs em { font-style: normal; font-size: 10px; color: var(--ficha-muted); } .a2w-ficha__caption em { font-style: normal; } .a2w-ficha__bar { display: block; height: 8px; background: var(--ficha-strong); border-radius: 4px; overflow: hidden; } .a2w-ficha__bar i { display: block; height: 8px; background: var(--ficha-brand-mid); border-radius: 4px; } .a2w-ficha__count { font-size: 10.5px; color: var(--ficha-muted); text-align: right; } .a2w-ficha__diagram { width: 100%; height: auto; display: block; } .a2w-ficha__six { display: grid; grid-template-columns: 1fr 320px; gap: 16px; align-items: start; } .a2w-ficha__chips { display: flex; flex-wrap: wrap; gap: 5px; } .a2w-ficha__chip { display: inline-block; padding: 3px 9px; border-radius: 12px; font-size: 11.5px; font-weight: 600; background: var(--ficha-surface); border: 1px solid var(--ficha-border); color: var(--ficha-text); } .a2w-ficha__chip.is-web { background: #E3F2FD; border-color: var(--ficha-brand-mid); color: var(--ficha-brand); } .a2w-ficha__chip.is-inline { padding: 1px 7px; font-size: 10.5px; } .a2w-ficha__months { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px 12px; } .a2w-ficha__month { font-size: 11px; color: var(--ficha-muted); border-left: 2px solid var(--ficha-strong); padding-left: 7px; } .a2w-ficha__month b { display: block; font-size: 11.5px; color: var(--ficha-brand); } .a2w-ficha__people { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; } .a2w-ficha__person { border: 1px solid var(--ficha-border); border-radius: 8px; padding: 9px 11px; background: var(--ficha-background, #FFFFFF); } .a2w-ficha__who { display: block; font-size: 12.5px; color: var(--ficha-brand); margin-bottom: 3px; } .a2w-ficha__who b { font-size: 13.5px; } .a2w-ficha__what { display: block; font-size: 11.5px; margin-bottom: 6px; } .a2w-ficha__role { display: inline-block; padding: 1px 8px; border-radius: 12px; font-size: 10.5px; font-weight: 700; } .a2w-ficha__role.is-decide { background: #E3F2FD; color: var(--ficha-brand); } .a2w-ficha__role.is-get { background: #F3E5F5; color: #6A1B9A; } .a2w-ficha__role.is-ok { background: #FFF3E0; color: var(--ficha-amber); } .a2w-ficha__role.is-do { background: #E8F5E9; color: var(--ficha-ok); } .a2w-ficha__glossary { margin: 12px 16px 0; border: 1px solid var(--ficha-border); border-radius: 8px; background: var(--ficha-surface); } .a2w-ficha__glossary summary { cursor: pointer; padding: 7px 12px; font-size: 12px; font-weight: 700; color: var(--ficha-brand); list-style: none; } .a2w-ficha__glossary summary::-webkit-details-marker { display: none; } .a2w-ficha__glossary summary::before { content: "\25B8 "; color: var(--ficha-brand-mid); } .a2w-ficha__glossary[open] summary::before { content: "\25BE "; } .a2w-ficha__terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 5px 18px; padding: 4px 12px 10px; } .a2w-ficha__terms p { margin: 0; font-size: 11.5px; } .a2w-ficha__terms b { color: var(--ficha-brand); } .a2w-ficha__terms code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; background: var(--ficha-strong); padding: 0 4px; border-radius: 3px; } .a2w-ficha__foot { display: flex; flex-wrap: wrap; gap: 4px 18px; justify-content: space-between; padding: 10px 16px 11px; margin-top: 12px; border-top: 1px solid var(--ficha-border); background: var(--ficha-surface); border-radius: 0 0 9px 9px; font-size: 12px; } .a2w-ficha__foot strong { color: var(--ficha-brand); } .a2w-ficha__links a { color: var(--ficha-brand); font-weight: 600; text-decoration: none; border-bottom: 1px solid rgba(0,61,122,.35); } .a2w-ficha__links a:hover { border-bottom-color: var(--ficha-brand); } @media (max-width: 900px) { .a2w-ficha__panels { grid-template-columns: 1fr; } .a2w-ficha__six { grid-template-columns: 1fr; } } @media print { .a2w-ficha { break-inside: avoid; page-break-inside: avoid; border-left-width: 3px; margin-bottom: 8px; } /* En papel la ficha se reparte en dos columnas: los diagramas quedan como apoyo visual y el texto explicativo es el que se lee. */ .a2w-ficha__panels { grid-template-columns: 1fr 1fr; } .a2w-ficha__panel--wide { grid-column: 1 / -1; } .a2w-ficha__six { grid-template-columns: 1fr 240px; } .a2w-ficha__head { padding: 5px 12px; } .a2w-ficha__tag { font-size: 9px; } .a2w-ficha__fecha { font-size: 8.4px; } .a2w-ficha__lead { padding: 5px 12px 2px; } .a2w-ficha__what { font-size: 9.4px; margin-bottom: 3px; } .a2w-ficha__rule { font-size: 9.4px; padding: 4px 8px; } .a2w-ficha__panels { gap: 8px; padding: 2px 12px 0; } .a2w-ficha__panel { padding: 6px 8px; } .a2w-ficha__panel--wide { margin-top: 7px; } .a2w-ficha__lead-sm { font-size: 8.6px; margin-bottom: 4px; } .a2w-ficha__caption { font-size: 8.2px; margin: 4px 0 3px; } .a2w-ficha__hubs li { padding: 1px 0; font-size: 8.6px; } .a2w-ficha__hubs em { font-size: 8.4px; } .a2w-ficha__stats span { font-size: 8px; } .a2w-ficha__stats b { font-size: 12px; } .a2w-ficha__six { gap: 10px; } .a2w-ficha__chips { gap: 3px; } .a2w-ficha__chip { font-size: 8.6px; padding: 1px 6px; } .a2w-ficha__months { gap: 3px 10px; padding: 5px 12px 2px; } .a2w-ficha__month { font-size: 8.2px; } .a2w-ficha__month b { font-size: 8.8px; } .a2w-ficha__people { gap: 6px; } .a2w-ficha__person { padding: 5px 7px; } .a2w-ficha__who { font-size: 9.4px; } .a2w-ficha__who b { font-size: 10px; } .a2w-ficha__what { font-size: 8.4px; margin-bottom: 3px; } .a2w-ficha__role { font-size: 8px; padding: 0 6px; } .a2w-ficha__glossary { margin-top: 6px; } .a2w-ficha__glossary summary { font-size: 9px; padding: 4px 10px; } .a2w-ficha__terms { gap: 2px 12px; padding: 2px 10px 5px; } .a2w-ficha__terms p { font-size: 8.4px; } .a2w-ficha__foot { font-size: 8.6px; padding: 5px 12px; margin-top: 6px; } .a2w-ficha__lead { padding: 7px 12px 3px; } .a2w-ficha__panels { gap: 7px; padding: 3px 12px 0; } .a2w-ficha__panel { padding: 6px 8px; } .a2w-ficha__panel h4 { font-size: 9.5px; margin-bottom: 4px; } .a2w-ficha__lead-sm { font-size: 9px; margin-bottom: 5px; } .a2w-ficha__stats b { font-size: 13px; } .a2w-ficha__stats span { font-size: 8.4px; padding: 4px 6px; } .a2w-ficha__hubs li { font-size: 9px; grid-template-columns: minmax(0, 1fr) 60px 34px; } .a2w-ficha__caption { font-size: 8.6px; } .a2w-ficha__chip { font-size: 9px; padding: 2px 7px; } .a2w-ficha__month { font-size: 8.6px; } .a2w-ficha__month b { font-size: 9px; } .a2w-ficha__what, .a2w-ficha__rule { font-size: 10px; } .a2w-ficha__foot { font-size: 9.5px; padding: 6px 12px; margin-top: 7px; } .a2w-ficha__links a { color: inherit; border-bottom: none; } }</style>
+<title>Access2Web: seguimiento semanal de la migración</title>
+</head>
+<body>
+<!-- Ficha base del proyecto. Se inyecta en la cabecera de todos los informes publicados.
+     Explica, en lenguaje sencillo y con diagramas: cómo están hoy los datos y cómo se
+     relacionan, en qué consiste el saneamiento, quién hace qué y cuándo, y cómo va a quedar.
+     Fuente única: si cambia el proyecto, se cambia aquí y se reconstruye la vista previa. -->
+<section class="a2w-ficha" aria-label="Ficha base del proyecto">
+  <div class="a2w-ficha__head">
+    <span class="a2w-ficha__tag">Ficha base del proyecto · Access2Web</span> <span class="a2w-ficha__fecha">Estado a 25 de noviembre de 2026</span>
+  </div>
+  <div class="a2w-ficha__lead">
+    <p class="a2w-ficha__what"><strong>De qué va, en una frase:</strong> hay once aplicaciones de Access, cada una con su propia base de datos. Vamos a pasarlas a la web sin perder ni un dato, y lo hacemos <strong>por dentro primero</strong>: dejar las bases de datos limpias y ordenadas, y solo después moverlas.</p>
+    <p class="a2w-ficha__rule"><strong>La regla que lo ordena todo: primero se limpia, después se mueve.</strong> Ningún dato pasa a la nueva base de datos hasta que las once aplicaciones estén limpias.</p>
+  </div>
+  <div class="a2w-ficha__panels">
+    <!-- 1 · Cómo está hoy -->
+    <div class="a2w-ficha__panel">
+      <h4>1 · Cómo está hoy</h4>
+      <p class="a2w-ficha__lead-sm">Cada aplicación es un programa y tiene <strong>su propio cajón de datos</strong> (un archivo <code>.accdb</code> con tablas dentro). Cuando una aplicación necesita datos de otra, <strong>no los copia</strong>: abre el cajón de la otra con un <strong>vínculo</strong>. Por eso hay bases de datos que varias aplicaciones comparten.</p>
+      <svg class="a2w-ficha__diagram" viewBox="0 0 520 236" role="img" aria-label="Mapa de hoy: la base de datos de la Lanzadera en el centro, las aplicaciones conectadas por vínculos, y tres bases de datos compartidas">
+        <defs>
+          <marker id="a2w-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0 L10 5 L0 10 z" fill="#0066CC"/>
+          </marker>
+        </defs>
+        <rect x="150" y="4" width="220" height="40" rx="7" fill="#E3F2FD" stroke="#0066CC" stroke-width="1.6"/>
+        <text x="260" y="21" text-anchor="middle" font-size="11" fill="#003D7A" font-weight="700">Lanzadera_Datos · el centro</text> <text x="260" y="35" text-anchor="middle" font-size="9.5" fill="#003D7A">usuarios y permisos · 8 backends lo consultan</text>
+        <path d="M260 44 L260 62 L62 62 L62 88" fill="none" stroke="#0066CC" stroke-width="1.1" marker-end="url(#a2w-arrow)"/>
+        <path d="M260 44 L260 62 L134 62 L134 88" fill="none" stroke="#0066CC" stroke-width="1.1" marker-end="url(#a2w-arrow)"/>
+        <path d="M260 44 L260 62 L206 62 L206 88" fill="none" stroke="#0066CC" stroke-width="1.1" marker-end="url(#a2w-arrow)"/>
+        <path d="M260 44 L260 62 L278 62 L278 88" fill="none" stroke="#0066CC" stroke-width="1.1" marker-end="url(#a2w-arrow)"/>
+        <path d="M260 44 L260 62 L350 62 L350 88" fill="none" stroke="#0066CC" stroke-width="1.1" marker-end="url(#a2w-arrow)"/>
+        <path d="M260 44 L260 62 L422 62 L422 88" fill="none" stroke="#0066CC" stroke-width="1.1" marker-end="url(#a2w-arrow)"/>
+        <text x="60" y="57" font-size="9" fill="#5C5C5C">vínculos: no se copian los datos</text>
+        <g font-size="9" fill="#1A1A1A">
+          <rect x="20" y="90" width="84" height="40" rx="6" fill="#FFFFFF" stroke="#D4DBE3"/><text x="62" y="106" text-anchor="middle">AGEDYS</text><text x="62" y="119" text-anchor="middle" font-size="8" fill="#5C5C5C">su cajón</text>
+          <rect x="112" y="90" width="84" height="40" rx="6" fill="#FFFFFF" stroke="#D4DBE3"/><text x="154" y="106" text-anchor="middle">Condor</text><text x="154" y="119" text-anchor="middle" font-size="8" fill="#5C5C5C">su cajón</text>
+          <rect x="204" y="90" width="84" height="40" rx="6" fill="#FFFFFF" stroke="#D4DBE3"/><text x="246" y="106" text-anchor="middle">Expedientes</text><text x="246" y="119" text-anchor="middle" font-size="8" fill="#5C5C5C">su cajón</text>
+          <rect x="296" y="90" width="84" height="40" rx="6" fill="#FFFFFF" stroke="#D4DBE3"/><text x="338" y="106" text-anchor="middle">Riesgos</text><text x="338" y="119" text-anchor="middle" font-size="8" fill="#5C5C5C">su cajón</text>
+          <rect x="388" y="90" width="84" height="40" rx="6" fill="#FFFFFF" stroke="#D4DBE3"/><text x="430" y="106" text-anchor="middle">HPS</text><text x="430" y="119" text-anchor="middle" font-size="8" fill="#5C5C5C">su cajón</text>
+        </g>
+        <text x="246" y="146" text-anchor="middle" font-size="9" fill="#5C5C5C">y No Conformidades · y fuera del alcance, AGEDO y Tareas</text>
+        <rect x="20" y="156" width="150" height="34" rx="6" fill="#FFF8E1" stroke="#ED6C02" stroke-dasharray="4 3"/>
+        <text x="95" y="171" text-anchor="middle" font-size="9.5" fill="#8A4700" font-weight="600">Correos_datos</text> <text x="95" y="183" text-anchor="middle" font-size="8.5" fill="#8A4700">la cola de correo · 7 escriben</text>
+        <rect x="180" y="156" width="150" height="34" rx="6" fill="#FFF8E1" stroke="#ED6C02" stroke-dasharray="4 3"/>
+        <text x="255" y="171" text-anchor="middle" font-size="9.5" fill="#8A4700" font-weight="600">AGEDYS_DATOS</text> <text x="255" y="183" text-anchor="middle" font-size="8.5" fill="#8A4700">102 tablas · 3 fronts</text>
+        <rect x="340" y="156" width="150" height="34" rx="6" fill="#FFF8E1" stroke="#ED6C02" stroke-dasharray="4 3"/>
+        <text x="415" y="171" text-anchor="middle" font-size="9.5" fill="#8A4700" font-weight="600">Expedientes_datos</text> <text x="415" y="183" text-anchor="middle" font-size="8.5" fill="#8A4700">47 tablas · 6 la consultan</text>
+        <rect x="20" y="198" width="470" height="30" rx="6" fill="#F5F7FA" stroke="#D4DBE3"/>
+        <text x="255" y="211" text-anchor="middle" font-size="9.5" fill="#1A1A1A" font-weight="600">En total: 18 bases de datos, 535 tablas y 127 vínculos entre ellas</text> <text x="255" y="223" text-anchor="middle" font-size="8.5" fill="#5C5C5C">Por eso, tocar una tabla compartida obliga a coordinar a todas las aplicaciones que la usan</text>
+      </svg>
+    </div>
+    <!-- 2 · Qué es el saneamiento -->
+    <div class="a2w-ficha__panel">
+      <h4>2 · Qué es el saneamiento (limpiar antes de mover)</h4> <p class="a2w-ficha__lead-sm">Antes de llevar los datos a la nueva base de datos, los limpiamos en su sitio. Es arreglo de casa antes de una mudanza: si movemos el desorden, lo movemos dos veces.</p>
+      <svg class="a2w-ficha__diagram" viewBox="0 0 520 236" role="img" aria-label="Qué hace el saneamiento: cuatro problemas de una tabla y cómo quedan después">
+        <text x="120" y="16" text-anchor="middle" font-size="10" fill="#C62828" font-weight="700">ANTES</text> <text x="400" y="16" text-anchor="middle" font-size="10" fill="#2E7D32" font-weight="700">DESPUÉS</text>
+        <rect x="20" y="24" width="200" height="120" rx="7" fill="#FFEBEE" stroke="#C62828"/>
+        <text x="32" y="42" font-size="9" fill="#C62828">Tabla de la cola de correo</text> <text x="32" y="58" font-size="8.5" fill="#1A1A1A">· el identificador se calcula a mano</text> <text x="32" y="71" font-size="8.5" fill="#1A1A1A">· dos correos con el mismo número</text> <text x="32" y="84" font-size="8.5" fill="#1A1A1A">· filas sin fecha de envío</text> <text x="32" y="97" font-size="8.5" fill="#1A1A1A">· tablas que nadie usa desde hace años</text> <text x="32" y="110" font-size="8.5" fill="#1A1A1A">· fechas guardadas como texto</text> <text x="32" y="132" font-size="9" fill="#C62828" font-weight="700">La web no puede trabajar así</text>
+        <path d="M228 84 L292 84" fill="none" stroke="#003D7A" stroke-width="2" marker-end="url(#a2w-arrow)"/>
+        <text x="260" y="74" text-anchor="middle" font-size="9" fill="#003D7A" font-weight="700">saneamiento</text>
+        <rect x="300" y="24" width="200" height="120" rx="7" fill="#E8F5E9" stroke="#2E7D32"/>
+        <text x="312" y="42" font-size="9" fill="#2E7D32">Tabla de la cola de correo</text> <text x="312" y="58" font-size="8.5" fill="#1A1A1A">· el identificador lo pone la base</text> <text x="312" y="71" font-size="8.5" fill="#1A1A1A">· ningún número repetido</text> <text x="312" y="84" font-size="8.5" fill="#1A1A1A">· cada fila con su fecha</text> <text x="312" y="97" font-size="8.5" fill="#1A1A1A">· lo que no se usa, en cuarentena</text> <text x="312" y="110" font-size="8.5" fill="#1A1A1A">· fechas y números con el mismo formato</text> <text x="312" y="132" font-size="9" fill="#2E7D32" font-weight="700">La web ya puede trabajar con esto</text> <text x="255" y="162" text-anchor="middle" font-size="9" fill="#5C5C5C">Son cuatro cosas, siempre las mismas, en cada aplicación:</text>
+        <g font-size="9">
+          <rect x="20" y="172" width="112" height="54" rx="6" fill="#FFFFFF" stroke="#D4DBE3"/>
+          <text x="76" y="188" text-anchor="middle" font-weight="700" fill="#003D7A">Quitar lo que no se usa</text> <text x="76" y="202" text-anchor="middle" font-size="8.2" fill="#5C5C5C">se renombra y se aparta.</text> <text x="76" y="213" text-anchor="middle" font-size="8.2" fill="#5C5C5C">Nada se borra: se puede</text> <text x="76" y="224" text-anchor="middle" font-size="8.2" fill="#5C5C5C">volver atrás.</text>
+          <rect x="142" y="172" width="112" height="54" rx="6" fill="#FFFFFF" stroke="#D4DBE3"/>
+          <text x="198" y="188" text-anchor="middle" font-weight="700" fill="#003D7A">Poner clave primaria</text> <text x="198" y="202" text-anchor="middle" font-size="8.2" fill="#5C5C5C">una columna que dice</text> <text x="198" y="213" text-anchor="middle" font-size="8.2" fill="#5C5C5C">qué fila es cada una.</text> <text x="198" y="224" text-anchor="middle" font-size="8.2" fill="#5C5C5C">Sin ella, no se actualiza.</text>
+          <rect x="264" y="172" width="112" height="54" rx="6" fill="#FFFFFF" stroke="#D4DBE3"/>
+          <text x="320" y="188" text-anchor="middle" font-weight="700" fill="#003D7A">Renumerar la cola</text> <text x="320" y="202" text-anchor="middle" font-size="8.2" fill="#5C5C5C">que el número lo ponga</text> <text x="320" y="213" text-anchor="middle" font-size="8.2" fill="#5C5C5C">la base y no cada</text> <text x="320" y="224" text-anchor="middle" font-size="8.2" fill="#5C5C5C">aplicación por su cuenta.</text>
+          <rect x="386" y="172" width="114" height="54" rx="6" fill="#FFFFFF" stroke="#D4DBE3"/>
+          <text x="443" y="188" text-anchor="middle" font-weight="700" fill="#003D7A">Unificar formatos</text> <text x="443" y="202" text-anchor="middle" font-size="8.2" fill="#5C5C5C">fechas, números y</text> <text x="443" y="213" text-anchor="middle" font-size="8.2" fill="#5C5C5C">textos iguales en</text> <text x="443" y="224" text-anchor="middle" font-size="8.2" fill="#5C5C5C">todas las tablas.</text>
+        </g>
+      </svg>
+    </div>
+    <!-- 3 · Quién hace qué -->
+    <div class="a2w-ficha__panel">
+      <h4>3 · Quién hace qué y cuándo</h4> <p class="a2w-ficha__lead-sm">El saneamiento va en paralelo: cada bloque limpia lo suyo, y cuando uno termina, el otro nos dice qué se queda y qué no. Entonces modificamos y retiramos lo que ya no se use.</p>
+      <svg class="a2w-ficha__diagram" viewBox="0 0 520 236" role="img" aria-label="Quién hace qué y cuándo: dos bloques de saneamiento en paralelo y una etapa final conjunta">
+        <text x="10" y="18" font-size="9.5" fill="#003D7A" font-weight="700">NOV</text> <text x="93" y="18" font-size="9.5" fill="#003D7A" font-weight="700">ENE</text> <text x="176" y="18" font-size="9.5" fill="#003D7A" font-weight="700">FEB</text> <text x="259" y="18" font-size="9.5" fill="#003D7A" font-weight="700">MAR</text> <text x="342" y="18" font-size="9.5" fill="#003D7A" font-weight="700">ABR</text> <text x="425" y="18" font-size="9.5" fill="#003D7A" font-weight="700">MAY</text>
+        <line x1="10" y1="24" x2="510" y2="24" stroke="#D4DBE3"/>
+        <text x="10" y="46" font-size="9.5" fill="#1A1A1A" font-weight="700">Nuestro bloque</text> <text x="10" y="58" font-size="8.5" fill="#5C5C5C">nuestro bloque</text>
+        <rect x="10" y="64" width="500" height="22" rx="5" fill="#0066CC"/>
+        <text x="20" y="79" font-size="9" fill="#FFFFFF" font-weight="600">Saneamiento de nuestro bloque, aplicación por aplicación</text> <text x="10" y="112" font-size="9.5" fill="#1A1A1A" font-weight="700">Revisión de requisitos</text> <text x="10" y="124" font-size="8.5" fill="#5C5C5C">la tarea de la jefatura funcional</text>
+        <rect x="93" y="130" width="180" height="22" rx="5" fill="#ED6C02"/>
+        <text x="103" y="145" font-size="9" fill="#FFFFFF" font-weight="600">La revisión de requisitos empieza en enero</text>
+        <path d="M190 152 L190 168" fill="none" stroke="#5C5C5C" stroke-width="1.4" marker-end="url(#a2w-arrow)"/>
+        <rect x="20" y="170" width="490" height="42" rx="6" fill="#E8F5E9" stroke="#2E7D32"/>
+        <text x="265" y="185" text-anchor="middle" font-size="9.5" fill="#2E7D32" font-weight="700">Cuando termine la revisión de requisitos</text> <text x="265" y="197" text-anchor="middle" font-size="8.8" fill="#1A1A1A">modificamos y retiramos las funcionalidades que ya no se usen, en paralelo con nuestro propio saneamiento</text> <text x="265" y="228" text-anchor="middle" font-size="8.5" fill="#5C5C5C">Qué aplicaciones cubre la revisión de requisitos: por confirmar</text>
+      </svg>
+    </div>
+    <!-- 4 · Cómo va a quedar -->
+    <div class="a2w-ficha__panel">
+      <h4>4 · Cómo va a quedar</h4> <p class="a2w-ficha__lead-sm">Una sola fuente de verdad. Las aplicaciones de Access que no se apagan siguen trabajando con los mismos datos, ahora en la base nueva, y la web usa esas mismas tablas.</p>
+      <svg class="a2w-ficha__diagram" viewBox="0 0 520 236" role="img" aria-label="Esquema final: el puesto del usuario, las aplicaciones de Access, la web nueva y el PostgreSQL único con un esquema por aplicación">
+        <rect x="130" y="4" width="260" height="26" rx="6" fill="#F5F7FA" stroke="#D4DBE3"/>
+        <text x="260" y="21" text-anchor="middle" font-size="10.5" fill="#003D7A" font-weight="600">Puesto del usuario · solo el cliente de Citrix</text>
+        <path d="M200 30 L150 62" fill="none" stroke="#0066CC" stroke-width="1.6" marker-end="url(#a2w-arrow)"/>
+        <path d="M320 30 L370 62" fill="none" stroke="#0066CC" stroke-width="1.6" marker-end="url(#a2w-arrow)"/>
+        <rect x="40" y="64" width="180" height="56" rx="8" fill="#FFFFFF" stroke="#D4DBE3"/>
+        <text x="130" y="83" text-anchor="middle" font-size="11" fill="#003D7A" font-weight="700">Las que siguen en Access</text> <text x="130" y="98" text-anchor="middle" font-size="9" fill="#5C5C5C">la Lanzadera de Access y las que</text> <text x="130" y="110" text-anchor="middle" font-size="9" fill="#5C5C5C">todavía no se apagan</text>
+        <rect x="300" y="64" width="180" height="56" rx="8" fill="#FFFFFF" stroke="#0066CC" stroke-width="1.6"/>
+        <text x="390" y="83" text-anchor="middle" font-size="11" fill="#003D7A" font-weight="700">La web nueva</text> <text x="390" y="98" text-anchor="middle" font-size="9" fill="#5C5C5C">Lanzadera web y Expedientes web;</text> <text x="390" y="110" text-anchor="middle" font-size="9" fill="#5C5C5C">después las demás</text>
+        <path d="M130 120 L130 150 L250 150" fill="none" stroke="#0066CC" stroke-width="1.6" marker-end="url(#a2w-arrow)"/>
+        <path d="M390 120 L390 150 L270 150" fill="none" stroke="#0066CC" stroke-width="1.6" marker-end="url(#a2w-arrow)"/>
+        <text x="96" y="142" font-size="9" fill="#5C5C5C">por ODBC</text> <text x="424" y="142" font-size="9" fill="#5C5C5C">por HTTP</text>
+        <rect x="130" y="152" width="260" height="50" rx="8" fill="#003D7A"/>
+        <text x="260" y="172" text-anchor="middle" font-size="12" fill="#FFFFFF" font-weight="700">PostgreSQL · una sola base de datos</text> <text x="260" y="187" text-anchor="middle" font-size="9.5" fill="#D6E4F5">un esquema por aplicación · los mismos datos</text>
+        <rect x="20" y="208" width="480" height="26" rx="6" fill="#FFF8E1" stroke="#ED6C02"/>
+        <text x="260" y="219" text-anchor="middle" font-size="9.3" fill="#8A4700">El corte: se deshabilita su botón en Access y se habilita en la web. La vuelta atrás es rehabilitarlo.</text> <text x="260" y="230" text-anchor="middle" font-size="9.3" fill="#8A4700">No se duplica ni se sincroniza ningún dato: es la misma base de datos.</text>
+      </svg>
+    </div>
+  </div>
+  <!-- Los seis meses y las aplicaciones -->
+  <div class="a2w-ficha__panel a2w-ficha__panel--wide">
+    <h4>5 · Qué pasa en los primeros seis meses</h4>
+    <div class="a2w-ficha__six">
+      <div class="a2w-ficha__apps">
+        <p class="a2w-ficha__caption">Las <strong>once</strong> aplicaciones del alcance. En estos seis meses <strong>todas se limpian</strong> (se ordenan sus datos en Access); las dos marcadas tienen además desarrollo de la versión web.</p>
+        <div class="a2w-ficha__chips">
+          <span class="a2w-ficha__chip is-web">Lanzadera</span> <span class="a2w-ficha__chip is-web">Expedientes</span> <span class="a2w-ficha__chip">Gestión de Riesgos</span> <span class="a2w-ficha__chip">No Conformidades</span> <span class="a2w-ficha__chip">Condor</span> <span class="a2w-ficha__chip">Seguridad</span> <span class="a2w-ficha__chip">HPS</span> <span class="a2w-ficha__chip">Solicitudes HPS</span> <span class="a2w-ficha__chip">Registros</span> <span class="a2w-ficha__chip">Brass</span> <span class="a2w-ficha__chip">APGEDYS</span>
+        </div>
+        <p class="a2w-ficha__caption"><span class="a2w-ficha__chip is-web is-inline">con web</span> se desarrolla su versión web · <span class="a2w-ficha__chip is-inline">solo datos</span> en este periodo se limpian sus tablas y se preparan para migrar.</p>
+      </div>
+      <div class="a2w-ficha__months">
+        <span class="a2w-ficha__month"><b>Dic</b>entrega verde y bloque A</span>
+        <span class="a2w-ficha__month"><b>Ene</b>primeras apps y Citrix en local</span>
+        <span class="a2w-ficha__month"><b>Feb</b>bloque central y acceso a datos</span>
+        <span class="a2w-ficha__month"><b>Mar</b>fin del saneamiento</span>
+        <span class="a2w-ficha__month"><b>Abr</b>ensayo en Citrix</span>
+        <span class="a2w-ficha__month"><b>May</b>plan de traslado y decisión</span>
+      </div>
+    </div>
+  </div>
+  <details class="a2w-ficha__glossary">
+    <summary>Las palabras que se usan en estos documentos, explicadas</summary>
+    <div class="a2w-ficha__terms">
+      <p><b>Aplicación (o front).</b> El programa que usa una persona: el que ve en pantalla.</p>
+      <p><b>Base de datos (o backend).</b> El cajón donde están los datos de una aplicación, un archivo <code>.accdb</code> de Access.</p>
+      <p><b>Tabla.</b> Una lista de datos con filas (cada cosa) y columnas (cada dato).</p>
+      <p><b>Vínculo.</b> Acceso de una base de datos a los datos de otra, sin copiarlos.</p>
+      <p><b>Clave primaria.</b> La columna que dice qué fila es cada una, sin repeticiones. Sin ella la fila no se puede modificar.</p>
+      <p><b>Tabla huérfana.</b> Una tabla que ya no usa ninguna aplicación.</p>
+      <p><b>Cuarentena.</b> Apartar lo que no se usa renombrándolo. No se borra: se puede volver atrás.</p>
+      <p><b>Esquema.</b> La zona de PostgreSQL que pertenece a una aplicación, para que no se mezclen sus datos.</p>
+      <p><b>ODBC.</b> El puente con el que Access se conecta a PostgreSQL sin cambiar el programa.</p>
+      <p><b>Corte.</b> Pasar una aplicación de Access a su versión web.</p>
+      <p><b>Coexistencia.</b> Las dos versiones vivas a la vez, con vuelta atrás en un botón.</p>
+      <p><b>Bloque A y bloque B.</b> Primero la cola de correo (bloque A, toca a todas las aplicaciones) y luego aplicación por aplicación (bloque B).</p>
+      <p><b>Revisión de requisitos.</b> La tarea de la jefatura funcional: decir de cada aplicación y de cada funcionalidad qué se usa y qué no, para poder retirarlo o mantenerlo. Es la parte en la que nos tiene que responder.</p>
+      <p><b>UAT.</b> Pruebas con usuarios reales antes de dar algo por bueno.</p>
+      <p><b>Citrix.</b> El sistema por el que se entra a las aplicaciones: desde el puesto solo se necesita el cliente.</p>
+    </div>
+  </details>
+  <div class="a2w-ficha__foot">
+    <span><strong>El corte a la web de cada aplicación va DESPUÉS de mayo</strong>, con el traslado único de los datos: es el único paso sin vuelta atrás. Hasta entonces, la web se desarrolla y se prueba en paralelo, pero sin hitos de uso real.</span>
+    <span class="a2w-ficha__links"><strong>El resto:</strong> <a href="/plan/plan-proyecto-01-plan-del-proyecto.html">el proyecto</a> · <a href="/plan/plan-proyecto-02-el-proyecto-en-dos-paginas.html">en dos páginas</a> · <a href="/plan/cronograma-6-meses-01-cronograma-corporativo.html">los seis meses</a> · <a href="/plan/monografico-6-meses-01-monografico.html">monográfico</a> · <a href="/migracion/">migración</a> · <a href="/">portal</a></span>
+  </div>
+</section>
+<div class="page">
+<header class="hero" role="banner">
+<div class="eyebrow">Fecha de corte: 2 de diciembre de 2026</div>
+<h1>Seguimiento semanal de la migración</h1>
+<p class="lead">Avance del hito en curso a partir de las tareas del proyecto: una tarea cerrada cuenta como hecha.</p>
+</header>
+<section class="card"><h2>Hito actual</h2>
+<table class="data-table progress-table">
+<thead><tr><th>Hito</th><th>Estado</th><th>Semana estimada</th><th>Avance</th><th>Hechas</th><th>%</th></tr></thead><tbody>
+<tr><th scope="row">Noviembre 2026: AGEDYS y AGEDYS ECO testeables</th><td><span class="rag-pill rag-green">en plazo</span></td><td>semana del 7 de diciembre de 2026</td><td><progress value="1" max="2">50 %</progress></td><td class="num">1/2</td><td class="num">50 %</td></tr>
+</tbody></table>
+</section>
+<section class="card"><h2>Saneamiento por aplicación</h2>
+<p class="saneamiento-strip">Corte 2 de diciembre de 2026 · Cola de correo: 1 de 11 listas (<a href="https://github.com/DysTelefonica/access2web-blueprint/issues/1740#issuecomment-7310826491">#1740</a>) · cambio común previsto: semana del 11 de enero de 2027, replanificado (hito 2026-12)</p>
+<ul class="saneamiento-blocks">
+<li><b>Fase 0</b> La aplicación está inventariada y cada cambio necesario tiene su issue cerrada.</li>
+<li><b>PostgreSQL (12)</b> El código funciona igual con la base actual y con PostgreSQL.</li>
+<li><b>Citrix (6)</b> Se ejecuta en el servidor Citrix sin rutas de red y con varios usuarios.</li>
+<li><b>Certificación</b> Sus pruebas pasan contra la copia de PostgreSQL de ensayo.</li>
+<li><b>Cola de correo</b> La versión en producción ya no calcula el número del correo.</li>
+</ul>
+<p class="saneamiento-strip">Ensayo en Citrix con todos los datos: abril 2027 (hito 2027-04) · Listos para el traslado: mayo 2027 (hito 2027-05)</p>
+<p class="saneamiento-strip">3 aplicaciones fuera del alcance de los seis meses también tienen que funcionar en Citrix con el backend común: falta fijar su ventana</p>
+<p class="saneamiento-strip">Leyenda: <span class="rag-pill rag-green">✔</span> hecho <span class="rag-pill rag-amber">parcial</span> <span class="rag-pill rag-red">pendiente</span> <span class="rag-pill rag-grey">sin medir</span> · «hecho/total» cuenta solo lo que tiene evidencia; «sin medir» nunca cuenta como hecho.</p>
+<table class="data-table saneamiento">
+<thead><tr><th>Aplicación</th><th>Saneamiento: fecha estimada</th><th>Fase 0</th><th>PostgreSQL</th><th>Citrix</th><th>Certificación</th><th>Cola de correo</th><th>Qué la frena</th></tr></thead>
+<tbody><tr><th scope="row">AGEDYS ECO</th><td>mar. 2027<span class="motivo">AGEDYS y AGEDYS ECO testeables: 30 nov.–11 dic. 2026</span></td><td><b>2/3</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/agedys-eco.md">ficha</a> · <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">ficha · issues 19/19 · cerradas 16/22</span></td><td><b>7/12</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/AGEDYS_ECO/issues/22#issuecomment-7308875905">informe</a><span class="motivo">3 pendientes · 1 parcial · 1 sin medir</span></td><td><b>—/6</b><span class="rag-pill rag-grey">sin medir</span></td><td><span class="rag-pill rag-amber">carpeta lista</span> <a href="https://github.com/DysTelefonica/AGEDYS_ECO/issues/22#issuecomment-7312836455">evidencia</a></td><td><span class="rag-pill rag-green">sí</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/issues/1740#issuecomment-7310826491">issue</a><span class="motivo">desde 2026-12-01</span></td><td class="frena">Falta pasar la certificación. Diez tablas compartidas sin clave primaria y SQL por parametrizar (#24).</td></tr><tr><th scope="row">AGEDYS Técnico</th><td>mar. 2027<span class="motivo">AGEDYS y AGEDYS ECO testeables: 30 nov.–11 dic. 2026</span></td><td><b>2/3</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/agedys-tecnico.md">ficha</a> · <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">ficha · issues 17/17 · cerradas 3/20</span></td><td><b>1/12</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">2 pendientes · 1 parcial · 8 sin medir</span></td><td><b>—/6</b><span class="rag-pill rag-grey">sin medir</span></td><td><span class="rag-pill rag-amber">carpeta lista</span> <a href="https://github.com/DysTelefonica/AGEDYS/issues/69">evidencia</a></td><td><span class="rag-pill rag-red">no</span> <a href="https://github.com/DysTelefonica/AGEDYS/issues/5#issuecomment-7244645847">issue</a><span class="motivo">tolerante en la RC1</span></td><td class="frena">La versión tolerante espera la UAT de su RC1. Quedan 17 de 20 issues abiertas.</td></tr><tr><th scope="row">AGEDO</th><td>sin fecha: decisión pendiente</td><td><b>1/3</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/backends-fuera-de-alcance.md">ficha</a> · <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">ficha solo del backend · issues 1/1 · cerradas 0/1</span></td><td><b>0/12</b><span class="rag-pill rag-red">pendiente</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">1 pendiente · 11 sin medir</span></td><td><b>—/6</b><span class="rag-pill rag-grey">sin medir</span></td><td><span class="rag-pill rag-red">pendiente</span></td><td>no escribe</td><td class="frena">Solo tiene ficha del backend. Ocho tablas sin clave primaria (#1755).</td></tr><tr><th scope="row">Gestión de Riesgos</th><td>feb. 2027</td><td><b>2/3</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/gestion-riesgos.md">ficha</a> · <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">ficha · issues 10/10 · cerradas 0/10</span></td><td><b>0/12</b><span class="rag-pill rag-red">pendiente</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">4 pendientes · 8 sin medir</span></td><td><b>—/6</b><span class="rag-pill rag-grey">sin medir</span></td><td><span class="rag-pill rag-red">pendiente</span></td><td><span class="rag-pill rag-red">no</span> <a href="https://github.com/DysTelefonica/GESTION_RIESGOS/issues/338">issue</a></td><td class="frena">Ninguna de sus 10 issues de saneamiento está cerrada.</td></tr><tr><th scope="row">Brass</th><td>mar. 2027</td><td><b>2/3</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/brass.md">ficha</a> · <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">ficha · issues 6/6 · cerradas 0/7</span></td><td><b>0/12</b><span class="rag-pill rag-red">pendiente</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">2 pendientes · 10 sin medir</span></td><td><b>—/6</b><span class="rag-pill rag-grey">sin medir</span></td><td><span class="rag-pill rag-red">pendiente</span></td><td>no escribe</td><td class="frena">Ninguna de sus 7 issues está cerrada. Credencial escrita en el código (BRASS#10).</td></tr><tr><th scope="row">No Conformidades</th><td>feb. 2027</td><td><b>2/3</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/no-conformidades.md">ficha</a> · <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">ficha · issues 11/11 · cerradas 0/10</span></td><td><b>1/12</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/No_conformidades/issues/223#issuecomment-7310379247">informe</a><span class="motivo">9 pendientes · 1 parcial · 1 sin medir</span></td><td><b>—/6</b><span class="rag-pill rag-grey">sin medir</span></td><td><span class="rag-pill rag-green">✔ certificada salvo correo</span> <a href="https://github.com/DysTelefonica/No_conformidades/issues/223#issuecomment-7312835661">evidencia</a><span class="motivo">criterios v0; por revisar por H7 y H8, repite D1</span></td><td><span class="rag-pill rag-red">no</span> <a href="https://github.com/DysTelefonica/No_conformidades/issues/186">issue</a></td><td class="frena">Certificada salvo el correo: la cola necesita su clave primaria (#1741). Fechas, LIKE y dbSeeChanges siguen abiertas (#218–#220).</td></tr><tr><th scope="row">Registro</th><td>feb. 2027</td><td><b>2/3</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/registros.md">ficha</a> · <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">ficha · issues 20/20 · cerradas 0/20</span></td><td><b>0/12</b><span class="rag-pill rag-red">pendiente</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">4 pendientes · 8 sin medir</span></td><td><b>—/6</b><span class="rag-pill rag-grey">sin medir</span></td><td><span class="rag-pill rag-red">pendiente</span></td><td><span class="rag-pill rag-red">no</span> <a href="https://github.com/DysTelefonica/REGISTROS/issues/2">issue</a></td><td class="frena">Ninguna de sus 20 issues está cerrada.</td></tr><tr><th scope="row">Lanzadera</th><td>ene. 2027</td><td><b>1/3</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/lanzadera-datos.md">ficha</a> · <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">ficha solo del backend · issues 11/11 · cerradas 1/8</span></td><td><b>0/12</b><span class="rag-pill rag-red">pendiente</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">4 pendientes · 8 sin medir</span></td><td><b>—/6</b><span class="rag-pill rag-grey">sin medir</span></td><td><span class="rag-pill rag-red">pendiente</span></td><td><span class="rag-pill rag-red">no</span> <a href="https://github.com/DysTelefonica/Lanzadera/issues/27">issue</a></td><td class="frena">Ficha solo del backend. 1 de 8 issues cerrada. Es la que abre las demás en Citrix (C6).</td></tr><tr><th scope="row">Seguridad</th><td>ene. 2027</td><td><b>2/3</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/seguridad.md">ficha</a> · <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">ficha · issues 12/12 · cerradas 0/12</span></td><td><b>0/12</b><span class="rag-pill rag-red">pendiente</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">4 pendientes · 8 sin medir</span></td><td><b>—/6</b><span class="rag-pill rag-grey">sin medir</span></td><td><span class="rag-pill rag-red">pendiente</span></td><td><span class="rag-pill rag-red">no</span> <a href="https://github.com/DysTelefonica/seguridad/issues/10">issue</a></td><td class="frena">Ninguna de sus 12 issues está cerrada.</td></tr><tr><th scope="row">HPS</th><td>feb. 2027</td><td><b>2/3</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/hps.md">ficha</a> · <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">ficha · issues 13/13 · cerradas 0/12</span></td><td><b>0/12</b><span class="rag-pill rag-red">pendiente</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">4 pendientes · 8 sin medir</span></td><td><b>—/6</b><span class="rag-pill rag-grey">sin medir</span></td><td><span class="rag-pill rag-amber">carpeta lista</span> <a href="https://github.com/DysTelefonica/HPS/issues/78">evidencia</a></td><td><span class="rag-pill rag-red">no</span> <a href="https://github.com/DysTelefonica/HPS/issues/52">issue</a></td><td class="frena">Ninguna de sus 12 issues está cerrada.</td></tr><tr><th scope="row">Gestión Contratos</th><td>sin fecha: decisión pendiente</td><td><b>1/3</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">sin ficha · issues 1/1 · cerradas 0/3</span></td><td><b>0/12</b><span class="rag-pill rag-red">pendiente</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">2 pendientes · 10 sin medir</span></td><td><b>—/6</b><span class="rag-pill rag-grey">sin medir</span></td><td><span class="rag-pill rag-red">pendiente</span></td><td>no escribe</td><td class="frena">No tiene ficha de fase 0. Su cola local de correo está por retirar (CONTRATOS#2).</td></tr><tr><th scope="row">Expedientes</th><td>ene. 2027</td><td><b>2/3</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/expedientes.md">ficha</a> · <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">ficha · issues 13/13 · cerradas 7/14</span></td><td><b>0/12</b><span class="rag-pill rag-red">pendiente</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">3 pendientes · 9 sin medir</span></td><td><b>—/6</b><span class="rag-pill rag-grey">sin medir</span></td><td><span class="rag-pill rag-red">pendiente</span></td><td><span class="rag-pill rag-red">no</span> <a href="https://github.com/DysTelefonica/Expedientes/issues/279">issue</a></td><td class="frena">7 de 14 issues cerradas. Queda sustituir el generador Max + 1 (#289).</td></tr><tr><th scope="row">SICA</th><td>sin fecha: decisión pendiente</td><td><b>1/3</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/backends-fuera-de-alcance.md">ficha</a> · <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">ficha solo del backend · issues 2/2 · cerradas 0/2</span></td><td><b>0/12</b><span class="rag-pill rag-red">pendiente</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">1 pendiente · 11 sin medir</span></td><td><b>—/6</b><span class="rag-pill rag-grey">sin medir</span></td><td><span class="rag-pill rag-red">pendiente</span></td><td>no escribe</td><td class="frena">Solo tiene ficha del backend. Sus tablas no tienen clave primaria (#1753) y está por confirmar si sigue en uso (#1759).</td></tr><tr><th scope="row">Solicitudes HPS</th><td>feb. 2027</td><td><b>2/3</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/solicitudes-hps.md">ficha</a> · <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">ficha · issues 15/15 · cerradas 2/15</span></td><td><b>1/12</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">2 pendientes · 9 sin medir</span></td><td><b>—/6</b><span class="rag-pill rag-grey">sin medir</span></td><td><span class="rag-pill rag-amber">carpeta lista</span> <a href="https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/62">evidencia</a></td><td><span class="rag-pill rag-red">no</span> <a href="https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/2">issue</a></td><td class="frena">2 de 15 issues cerradas.</td></tr><tr><th scope="row">Condor</th><td>ene. 2027</td><td><b>2/3</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/condor.md">ficha</a> · <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">ficha · issues 9/9 · cerradas 0/8</span></td><td><b>0/12</b><span class="rag-pill rag-red">pendiente</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md">catálogo</a><span class="motivo">3 pendientes · 9 sin medir</span></td><td><b>—/6</b><span class="rag-pill rag-grey">sin medir</span></td><td><span class="rag-pill rag-red">pendiente</span></td><td><span class="rag-pill rag-red">no</span> <a href="https://github.com/DysTelefonica/condor/issues/29">issue</a></td><td class="frena">Ninguna de sus 8 issues está cerrada. Nueve generadores Max + 1 (#32).</td></tr></tbody>
+<tbody class="servidor"><tr><th scope="row">Automatización (servidor)</th><td>sin fecha: decisión pendiente</td><td>no aplica</td><td><span class="rag-pill rag-grey">sin medir</span> <a href="https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/catalogo-accionables.md#consumidores-en-automatización-1808">catálogo</a><span class="motivo">lectores de tablas</span></td><td>no aplica</td><td>no aplica</td><td>no escribe <a href="https://github.com/DysTelefonica/Automatizacion/issues/53">Automatizacion#53</a><span class="motivo">emisor listo</span></td><td class="frena">Lee tablas de varios backends: hay que medirlo contra PostgreSQL antes del corte.</td></tr></tbody>
+</table>
+<p class="motivo">Versión manual con la evidencia de cada celda: la generación automática llega con la matriz (T8).</p>
+</section>
+<section class="card"><h2>Todos los hitos</h2>
+<table class="data-table progress-table">
+<thead><tr><th>Hito</th><th>Estado</th><th>Semana estimada</th><th>Esfuerzo</th></tr></thead><tbody>
+<tr><th scope="row">Noviembre 2026: AGEDYS y AGEDYS ECO testeables</th><td><span class="rag-pill rag-green">en plazo</span></td><td>semana del 7 de diciembre de 2026</td><td>10 jornadas<span class="motivo">AGEDYS y AGEDYS ECO no tienen pruebas automáticas y su copia de desarrollo trabaja contra los datos reales: hoy no se puede cambiar nada sin riesgo de tocar producción. Antes de adaptar su envío de correos hay que montar un entorno de pruebas aislado (como el de BRASS), fijar con pruebas cómo funcionan ahora y ordenar su acceso a los datos. Son dos aplicaciones grandes que comparten la misma base de datos, y el trabajo de una condiciona a la otra.</span></td></tr>
+<tr><th scope="row">Diciembre 2026: Vía de entrega en verde y arranque del saneamiento</th><td></td><td>semana del 11 de enero de 2027</td><td>sin estimar</td></tr>
+<tr><th scope="row">Enero 2027: Saneamiento de las primeras aplicaciones y Citrix validado en local</th><td></td><td>semana por definir</td><td>sin estimar</td></tr>
+<tr><th scope="row">Febrero 2027: Saneamiento del bloque central y acceso a datos preparado</th><td></td><td>semana por definir</td><td>sin estimar</td></tr>
+<tr><th scope="row">Marzo 2027: Saneamiento completo</th><td></td><td>semana por definir</td><td>sin estimar</td></tr>
+<tr><th scope="row">Abril 2027: Ensayo en Citrix con todos los datos</th><td></td><td>semana por definir</td><td>sin estimar</td></tr>
+<tr><th scope="row">Mayo 2027: Listos para el traslado</th><td></td><td>semana por definir</td><td>sin estimar</td></tr>
+</tbody></table>
+</section>
+<section class="card"><h2>Hecho esta semana</h2>
+<ul class="items">
+<li>AGEDYS ECO con pruebas automáticas en un entorno aislado de producción</li>
+</ul>
+</section>
+<section class="card"><h2>Nuevas esta semana</h2>
+<p class="empty">Ninguna tarea nueva esta semana.</p>
+</section>
+<section class="card"><h2>Bloqueos</h2>
+<ul class="items">
+<li>ci: el gate HR-76 exige mover todos los locks del directorio y choca con los locks de runtime y de dev<span class="motivo">Motivo: El gate de cadena de dependencias (HR-76) exige hoy que, cuando cambia un manifiesto, **cambien todos los locks de su directorio**.</span></li>
+<li>ci: el verificador de fusión no encuentra el check «pr-gate» y bloquea todos los merges por el camino gobernado<span class="motivo">Motivo: Estado (2026-11-17): el arreglo del verificador está escrito y verificado en el catálogo (team-skills#1729, PR #1730; suite local en verde con los dos casos nuevos).</span></li>
+</ul>
+</section>
+<section class="card"><h2>Riesgos</h2>
+<ul class="items">
+<li><span class="rag-pill rag-red">alto</span> ci(ci): pip-audit nightly en rojo</li>
+<li><span class="rag-pill rag-red">alto</span> fix(lanzadera): la instrucción de arranque local genera una PLATFORM_SECRET_KEY que el cifrador y la migración 0004 rechazan</li>
+</ul>
+</section>
+<section class="card"><h2>Decisiones que necesitamos</h2>
+<ul class="items">
+<li>[CROSS-CUTTING] Inventario de requisitos de las aplicaciones de la Lanzadera para validación de Calidad<span class="motivo">Motivo: Antes de migrar a web, Calidad debe decidir qué funcionalidades de las aplicaciones Access de la Lanzadera se conservan, cuáles cambian de alcance y cuáles se retiran.</span></li>
+<li>[CROSS-CUTTING] docs(platform): épica de migración por coexistencia progresiva sobre PostgreSQL<span class="motivo">Motivo: La estrategia de migración cambia de «corte único» (la web solo entra en servicio cuando todas las aplicaciones legacy estén migradas y probadas) a **coexistencia progresiva** (patrón strangler fig):…</span></li>
+<li>[CROSS-CUTTING] Decisiones de dirección pendientes para los seis meses<span class="motivo">Motivo: Para los seis meses de diciembre de 2026 a mayo de 2027 hay cuatro decisiones que esperan respuesta de la dirección, y hasta que no se cierran el calendario no es un plan sino una propuesta: el orden…</span></li>
+</ul>
+</section>
+<p class="generated">Informe generado a partir de las tareas; no se edita a mano.</p>
+</div>
+</body>
+</html>
