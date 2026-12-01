@@ -21,9 +21,14 @@ optional ``esfuerzo`` (days and why) or «sin estimar». Every phase-1 group mus
 belong to exactly one milestone; everything is validated before anything is
 written.
 
+When ``saneamiento-por-aplicacion.json`` sits next to ``fases.json``, it is
+validated (dates only through hito ids of ``fases.json``) and the snapshot adds the
+figures of each application under ``saneamiento``.
+
 Exit codes:
     0  report written
-    2  invalid input (group in no milestone or in several, invalid esfuerzo, gh or JSON error)
+    2  invalid input (group in no milestone or in several, invalid esfuerzo or
+       saneamiento JSON, gh or JSON error)
 """
 
 from __future__ import annotations
@@ -66,6 +71,20 @@ STATUS_PILL = {
     "retrasado": "rag-red",
 }
 RISK_PILL = {"alto": "rag-red", "medio": "rag-amber", "bajo": "rag-green", "sin nivel": "rag-grey"}
+SANEAMIENTO_NAME = "saneamiento-por-aplicacion.json"
+NO_APLICA = "no aplica"
+SIN_MEDIR = "sin medir"
+CERTIFICACION_PILL = {
+    "certificada": "rag-green",
+    "certificada salvo correo": "rag-green",
+    "carpeta lista": "rag-amber",
+    "pendiente": "rag-red",
+    NO_APLICA: "",
+}
+COLA_PILL = {"sí": "rag-green", "no": "rag-red", "no escribe": "", NO_APLICA: ""}
+COUNT_KEYS = ("hecho", "total", "pendientes", "parciales", "sin_medir")
+BLOCKS = ("fase0", "postgresql", "citrix")
+APP_KEYS = {"nombre", "servidor", "hito", "hito_previo", *BLOCKS, "certificacion", "cola_correo"}
 
 Issue = mp.Issue
 Snapshot = dict[str, Any]
@@ -206,6 +225,123 @@ def build_hitos(
 
 def current_hito(hitos: list[dict[str, Any]]) -> dict[str, Any] | None:
     return next((hito for hito in hitos if hito["status"] != "cerrado"), None)
+
+
+# --- saneamiento por aplicación --------------------------------------------------------------
+
+
+def load_saneamiento(phases: Path, hitos: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+    """The per-application data next to ``fases.json``; ``None`` when it is absent."""
+    path = phases.parent / SANEAMIENTO_NAME
+    if not path.is_file():
+        return None
+    data = mp.read_json(path)
+    problems = saneamiento_problems(data, set(hitos))
+    if problems:
+        raise mp.ProgressError(f"{SANEAMIENTO_NAME}: " + "; ".join(problems))
+    return data
+
+
+def evidence_problems(where: str, evidence: Any, required: bool) -> list[str]:
+    if evidence is None:
+        return [f"{where}: missing evidencia"] if required else []
+    urls = evidence.values() if isinstance(evidence, dict) else [None]
+    if not evidence or not all(str(url).startswith("https://github.com/") for url in urls):
+        return [f"{where}: evidencia must map labels to GitHub URLs"]
+    return []
+
+
+def block_problems(where: str, block: Any) -> list[str]:
+    if block == NO_APLICA:
+        return []
+    if not isinstance(block, dict) or set(block) - {*COUNT_KEYS, "estado", "detalle", "evidencia"}:
+        return [f"{where}: must be «{NO_APLICA}» or an object with counts or estado"]
+    if "estado" in block:
+        if block["estado"] != SIN_MEDIR or set(block) & set(COUNT_KEYS):
+            return [f"{where}: estado can only be «{SIN_MEDIR}», without counts"]
+        return evidence_problems(where, block.get("evidencia"), False)
+    counts = [block.get(key, 0) for key in COUNT_KEYS]
+    if not {"hecho", "total"} <= set(block) or not all(type(n) is int and n >= 0 for n in counts):
+        return [f"{where}: hecho and total must be whole numbers, and every count too"]
+    done, total, *rest = counts
+    if done > total:
+        return [f"{where}: hecho {done} is greater than total {total}"]
+    if total == 0 or done + sum(rest) > total:
+        return [f"{where}: the counts must add up to at most total {total}, and total be > 0"]
+    return evidence_problems(where, block.get("evidencia"), done > 0)
+
+
+def state_problems(where: str, value: Any, pills: dict[str, str], counted: set[str]) -> list[str]:
+    if not isinstance(value, dict) or value.get("estado") not in pills:
+        return [f"{where}: estado must be one of {', '.join(pills)}"]
+    if set(value) - {"estado", "detalle", "evidencia"}:
+        return [f"{where}: unknown keys"]
+    return evidence_problems(where, value.get("evidencia"), value["estado"] in counted)
+
+
+def hito_problems(where: str, value: Any, hito_ids: set[str]) -> list[str]:
+    return [] if value is None or value in hito_ids else [f"{where}: unknown hito {value}"]
+
+
+def app_problems(app: dict[str, Any], hito_ids: set[str]) -> list[str]:
+    if not isinstance(app, dict):
+        return ["each entry of aplicaciones must be an object"]
+    name = app.get("nombre", "?")
+    missing = sorted({*APP_KEYS, "frena"} - {"servidor", "hito_previo"} - set(app))
+    unknown = sorted(set(app) - APP_KEYS - {"frena"})
+    if missing or unknown:
+        return [f"{name}: missing keys {missing}, unknown keys {unknown}"]
+    problems = [p for block in BLOCKS for p in block_problems(f"{name}: {block}", app[block])]
+    certified = set(CERTIFICACION_PILL) - {"pendiente", NO_APLICA}
+    problems += state_problems(
+        f"{name}: certificacion", app["certificacion"], CERTIFICACION_PILL, certified
+    )
+    problems += state_problems(f"{name}: cola_correo", app["cola_correo"], COLA_PILL, {"sí"})
+    problems += hito_problems(name, app["hito"], hito_ids)
+    return problems + hito_problems(name, app.get("hito_previo"), hito_ids)
+
+
+def saneamiento_problems(data: Any, hito_ids: set[str]) -> list[str]:
+    keys = {"corte", "nota", "cola_correo", "hitos_comunes", "aplicaciones"}
+    if not isinstance(data, dict) or set(data) != keys:
+        return [f"the top level must have exactly the keys {', '.join(sorted(keys))}"]
+    apps, common, queue = data["aplicaciones"], data["hitos_comunes"], data["cola_correo"]
+    if not (isinstance(apps, list) and isinstance(common, dict) and isinstance(queue, dict)):
+        return ["aplicaciones must be a list; hitos_comunes and cola_correo, objects"]
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(data["corte"])):
+        return [f"corte must be a date AAAA-MM-DD, not {data['corte']}"]
+    problems = [p for app in apps for p in app_problems(app, hito_ids)]
+    problems += [p for key in ("citrix", "certificacion") for p in hito_problems(
+        "hitos_comunes", common.get(key, ""), hito_ids)]  # fmt: skip
+    problems += hito_problems("cola_correo", queue.get("hito", ""), hito_ids)
+    problems += evidence_problems("cola_correo", queue.get("evidencia"), True)
+    states = [app["cola_correo"]["estado"] for app in apps if not problems]
+    writers, ready = sum(s in ("sí", "no") for s in states), states.count("sí")
+    if not problems and (queue.get("escritores"), queue.get("listos")) != (writers, ready):
+        problems.append(
+            f"cola_correo: listos {queue.get('listos')} of escritores {queue.get('escritores')}"
+            f" does not match the applications: {ready} «sí» of {writers} that write"
+        )
+    return problems
+
+
+def saneamiento_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """The figures of each application, without evidence, for next week's comparison."""
+
+    def figures(block: Any) -> Any:
+        if isinstance(block, str):
+            return block
+        return {key: block[key] for key in (*COUNT_KEYS, "estado") if key in block}
+
+    return [
+        {
+            "aplicacion": app["nombre"],
+            **{block: figures(app[block]) for block in BLOCKS},
+            "certificacion": app["certificacion"]["estado"],
+            "cola_correo": app["cola_correo"]["estado"],
+        }
+        for app in data["aplicaciones"]
+    ]
 
 
 # --- snapshot and comparison -----------------------------------------------------------------
@@ -585,15 +721,18 @@ def generate(args: Any) -> list[dict[str, Any]]:
     definition = mp.read_json(args.phases)
     validate_hitos(definition)
     mp.validate_esfuerzo(definition)
+    hito_defs = {hito["id"]: hito for hito in definition["hitos"]}
+    saneamiento = load_saneamiento(args.phases, hito_defs)
     issues, flagged = load_input(args, definition)
     phases = mp.build_phases(definition, issues)
     hitos = build_hitos(definition, phases, cut)
     flags = collect_flags(issues, flagged)
     weekly_dir = args.out_dir / "semanal"
     snapshot = make_snapshot(args.date, phases, hitos, issues, flags)
-    page = render_weekly(
-        build_report(hitos, flags, snapshot, previous_snapshot(weekly_dir, args.date))
-    )
+    if saneamiento is not None:
+        snapshot["saneamiento"] = saneamiento_rows(saneamiento)
+    report = build_report(hitos, flags, snapshot, previous_snapshot(weekly_dir, args.date))
+    page = render_weekly(report)
     mp.write_report(phases, args.date, args.out_dir)
     weekly_dir.mkdir(exist_ok=True)
     (weekly_dir / f"{args.date}.json").write_text(

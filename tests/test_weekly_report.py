@@ -98,6 +98,30 @@ def _items(page: str, heading: str) -> list[str]:
     return re.findall(r"<li>(.*?)</li>", _section_text(page, heading))
 
 
+def _with_saneamiento(tmp_path: Path, change: object = None) -> Path:
+    """The real fases.json with the fixture saneamiento JSON next to it, optionally changed."""
+    folder = tmp_path / "def"
+    folder.mkdir(exist_ok=True)
+    data = json.loads(SANEAMIENTO.read_text(encoding="utf-8"))
+    if callable(change):
+        change(data)
+    (folder / "saneamiento-por-aplicacion.json").write_text(json.dumps(data), encoding="utf-8")
+    phases = folder / "fases.json"
+    phases.write_text(PHASES.read_text(encoding="utf-8"), encoding="utf-8")
+    return phases
+
+
+def _set(path: tuple[object, ...], value: object) -> object:
+    def change(data: dict[str, object]) -> None:
+        target: object = data
+        for key in path[:-1]:
+            target = target[key]  # type: ignore[index]
+        target[path[-1]] = value  # type: ignore[index]
+
+    return change
+
+
+SANEAMIENTO = ROOT / "tests" / "fixtures" / "weekly_report" / "saneamiento-por-aplicacion.json"
 AGEDYS = "2026-11"
 IDCORREO = "refactor: dejar de calcular IDCorreo al encolar correos"
 PROBLEM = "### Problema y contexto\n\n{}\n\n### Evidencia verificable\n\nOtra cosa."
@@ -475,6 +499,70 @@ def test_an_invalid_effort_fails_naming_the_hito_and_writes_nothing(
     assert problem in result.stderr
     assert result.stdout == ""
     assert list((tmp_path / "out").iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        (_set(("aplicaciones", 0, "certificacion", "estado"), "casi"), "AGEDYS ECO: certificacion"),
+        (_set(("aplicaciones", 2, "cola_correo", "estado"), "quizá"), "SICA: cola_correo"),
+        (
+            _set(("aplicaciones", 0, "fase0", "hecho"), 4),
+            "AGEDYS ECO: fase0: hecho 4 is greater than total 3",
+        ),
+        (
+            _set(("aplicaciones", 1, "postgresql", "evidencia"), None),
+            "No Conformidades: postgresql: missing evidencia",
+        ),
+        (
+            _set(("aplicaciones", 0, "certificacion", "evidencia"), {"x": "C:/x.md"}),
+            "AGEDYS ECO: certificacion: evidencia must map labels to GitHub URLs",
+        ),
+        (_set(("aplicaciones", 1, "hito"), "2027-13"), "No Conformidades: unknown hito 2027-13"),
+        (_set(("hitos_comunes", "citrix"), "2026-04"), "hitos_comunes: unknown hito 2026-04"),
+        (_set(("cola_correo", "listos"), 2), "cola_correo: listos 2"),
+    ],
+)
+def test_an_invalid_saneamiento_json_fails_naming_the_problem_and_writes_nothing(
+    tmp_path: Path, change: object, problem: str
+) -> None:
+    result = _run(tmp_path, {"issues": []}, "2026-11-25", _with_saneamiento(tmp_path, change))
+    assert result.returncode == 2
+    assert "saneamiento-por-aplicacion.json" in result.stderr
+    assert problem in result.stderr
+    assert result.stdout == ""
+    assert list((tmp_path / "out").iterdir()) == []
+
+
+def test_without_the_saneamiento_json_the_card_and_its_snapshot_key_are_omitted(
+    tmp_path: Path,
+) -> None:
+    result = _run(tmp_path, {"issues": []}, "2026-11-25", _phases(tmp_path, {}))
+    assert result.returncode == 0, result.stderr
+    assert "Saneamiento por aplicación" not in _page(tmp_path, "2026-11-25")
+    snapshot = json.loads((tmp_path / "out" / "semanal" / "2026-11-25.json").read_text("utf-8"))
+    assert "saneamiento" not in snapshot
+
+
+def test_the_snapshot_keeps_the_figures_of_each_app_one_line_each(tmp_path: Path) -> None:
+    result = _run(tmp_path, {"issues": []}, "2026-11-25", _with_saneamiento(tmp_path))
+    assert result.returncode == 0, result.stderr
+    text = (tmp_path / "out" / "semanal" / "2026-11-25.json").read_text(encoding="utf-8")
+    rows = json.loads(text)["saneamiento"]
+    assert [row["aplicacion"] for row in rows] == [
+        "AGEDYS ECO", "No Conformidades", "SICA", "Automatización (servidor)"
+    ]  # fmt: skip
+    assert rows[0] == {
+        "aplicacion": "AGEDYS ECO",
+        "fase0": {"hecho": 2, "total": 3},
+        "postgresql": {"hecho": 7, "total": 12, "pendientes": 3, "parciales": 1, "sin_medir": 1},
+        "citrix": {"hecho": 0, "total": 6, "sin_medir": 6},
+        "certificacion": "carpeta lista",
+        "cola_correo": "sí",
+    }
+    assert rows[3]["fase0"] == "no aplica"
+    assert rows[3]["postgresql"] == {"estado": "sin medir"}
+    assert json.dumps(rows[1], ensure_ascii=False) in text
 
 
 def test_criterion_5_the_local_skill_is_linked_from_the_local_part_of_agents_md() -> None:
