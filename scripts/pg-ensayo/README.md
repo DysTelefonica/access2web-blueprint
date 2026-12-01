@@ -136,6 +136,41 @@ Reglas:
 - La contraseña no se imprime nunca: toda salida enmascara `PWD=` y los valores de las dos variables.
 - Cada backend convertido y verificado sin diferencias se compacta con `DBEngine.CompactDatabase` en un fichero nuevo de la misma carpeta (`<backend>.compact-tmp.accdb`), que sustituye al original solo si la compactación termina bien (`compact: Backend.accdb: N -> M bytes`, tamaño antes de convertir y después de compactar). Sin compactar, las páginas de las tablas borradas seguirían guardando sus datos, también los personales. La compactación conserva la contraseña y el orden de intercalación del `.accdb`.
 
+## Ensayo por aplicación
+
+Cada aplicación se certifica contra su propia copia de los esquemas del ensayo, `<prefijo><propietario>_legacy`, así que dos aplicaciones que escriben en el mismo backend (HPS y Solicitudes HPS en los de `hpst` y `solicitudes_hps`; AGEDYS ECO y AGEDYS Técnico en el de `agedys`) no mezclan sus evidencias ni tienen que turnarse (decisión del propietario, 2026-12-01; H19 de `docs/07-migracion/hallazgos-saneamiento.md`). `ensayo_app.py` encadena las herramientas anteriores; no las sustituye.
+
+```powershell
+python scripts/pg-ensayo/ensayo_app.py NoConformidades --backends NoConformidades_Datos Expedientes_datos --erd-dir <carpeta de los erd.json> --dry-run
+python scripts/pg-ensayo/ensayo_app.py NoConformidades --backends NoConformidades_Datos Expedientes_datos --erd-dir <carpeta de los erd.json>
+```
+
+| Opción | Valor por defecto | Efecto |
+| --- | --- | --- |
+| `<APP>` | obligatoria | Nombre de la aplicación; la carpeta es `<carpeta-base>\<APP>-pg`. |
+| `--backends` | obligatoria | Backends de partida, los que abre el front. |
+| `--prefijo` | `<APP>` en minúsculas y `_` | Prefijo de los esquemas; solo `[a-z0-9_]`. |
+| `--referencia` | `C:\00repos\access2web-datos` | Copia de referencia de la que se copian los backends. |
+| `--erd-dir` | obligatoria salvo con `--dry-run` | Carpeta con un `<Backend>\erd.json` por backend, de `scripts/dysflow-erd/extract-erd.ps1`. |
+| `--carpeta-base` | `C:\00repos\datos` | Carpeta donde se crea la de la aplicación. |
+| `--recargar` | — | Vuelve a copiar los backends desde la copia de referencia en la carpeta existente, recarga los esquemas con prefijo y rehace los cascarones. |
+| `--dry-run` | — | Muestra la carpeta, los backends tras el cierre de vínculos y los esquemas; cierra los vínculos en un directorio temporal y no toca la carpeta ni PostgreSQL. |
+
+Pasos:
+
+1. Copia los backends de partida desde la copia de referencia a una carpeta nueva. Si la carpeta existe, se rechaza salvo con `--recargar`.
+2. Ejecuta el plan de `make_shims.py` y copia cada backend que nombra como `falta en la carpeta:`, hasta que no falte ninguno o tras 10 vueltas.
+3. Por cada backend de la carpeta, genera el DDL con `erd_to_ddl.py --schema <prefijo><esquema>`, borra y crea solo ese esquema y carga los datos con `load_legacy.py --schema <prefijo><esquema>`.
+4. Convierte la carpeta con `make_shims.py --apply --schema-prefix <prefijo>`.
+5. Escribe el resumen: `rows:` con el total de filas de Access y de PostgreSQL de cada backend, las líneas `verify:`, las diferencias y `solo lectura: <backend>: <tablas>`.
+
+Reglas:
+
+- Rechaza con código 2 las carpetas UNC, las que quedan dentro de la copia de referencia, una carpeta con un `.laccdb` y un backend con su `.laccdb` en la copia de referencia. Termina también con código 2 si la copia de referencia no tiene un backend que pide el cierre, si falta un `erd.json` o si los esquemas con prefijo ya existen sin `--recargar`; en esos casos no borra ningún esquema.
+- Con `--recargar` se niega a borrar esquemas mientras haya otra sesión de cliente conectada a la base del ensayo. `pg_stat_activity` no dice qué esquemas usa cada sesión, así que cuenta cualquier otra sesión, también la de otra aplicación que trabaje en sus propios esquemas: hay que cerrar los fronts abiertos antes de recargar.
+- Las contraseñas solo se leen de `PGENSAYO_DSN` y `DYSFLOW_BACKEND_PASSWORD`. El resumen enmascara `PWD=` y, si la contraseña de PostgreSQL o la del `.accdb` aparece en la salida de algún paso, lo da como problema (`secret: <paso>`) sin escribirla.
+- Termina con código 1 si falla un paso, hay alguna diferencia de recuento o aparece una contraseña en la salida.
+
 ## Pendiente
 
 El arnés y los e2e de No Conformidades contra los backends-cascarón llegan en la tarea T6 de `odd/tasks/1854-pg-ensayo-legacy.md`.
