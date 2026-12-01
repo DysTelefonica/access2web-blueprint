@@ -17,7 +17,7 @@ Campos de cada entrada: Id, fecha, origen, qué pasa, a quién afecta, regla o r
 
 Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirve para recertificar lo que esté certificado si esa prueba no ha pasado, igual que si se descubre algo nuevo».
 
-- **Los criterios de certificación están versionados.** La versión 1 recoge los hallazgos H1 a H18, a 2026-12-01. Cada hallazgo nuevo que añade o cambia una comprobación abre la versión siguiente, con su fecha.
+- **Los criterios de certificación están versionados.** La versión 1 recoge los hallazgos H1 a H18, a 2026-12-01. La versión 2 (2026-12-01) añade H19 y la actualización de H10. Cada hallazgo nuevo que añade o cambia una comprobación abre la versión siguiente, con su fecha.
 - **Cada hallazgo declara si obliga a recertificar**, en uno de estos tres valores:
   - «sí, D1 completa», cuando cambian el esquema, los cascarones o el DDL;
   - «sí, solo el check X», cuando es una verificación que las pasadas anteriores no podían ver;
@@ -39,7 +39,7 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 | H7 | Columnas del `SET` sin comillas | B10 | decidido | sí, D1 completa |
 | H8 | Un arnés en verde puede esconder errores del servidor | D1 | decidido | sí, solo D1 |
 | H9 | `Date()±N` en un `SET` dentro de `db.Execute` | B5 | abierto | sí, solo B5 |
-| H10 | Texto de unos 600 caracteres en un `UPDATE` | por asignar | en curso | por decidir cuando se confirme el mecanismo |
+| H10 | Texto de unos 600 caracteres en un `UPDATE` | B7 | decidido | sí, solo D1: revisar el log |
 | H11 | Error 3059 en sesiones muy largas | D1, C4 | decidido | no |
 | H12 | `Like '*'` no equivale a «sin filtro» | B6 | decidido | sí, solo B6 |
 | H13 | ACE acepta un valor explícito en un autonumérico | B4, B12 | en curso | no |
@@ -48,6 +48,7 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 | H16 | Rendimiento contra el cascarón | D1 | en curso | no |
 | H17 | Contraseña de PostgreSQL guardada en cada vínculo | B3 | abierto | no |
 | H18 | Herramientas de la flota | B1, B6 | en curso | no |
+| H19 | El ensayo compartido mezcla las evidencias de las aplicaciones que escriben en los mismos esquemas | D1 | resuelto en herramienta | no |
 
 ## Hallazgos
 
@@ -163,13 +164,13 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 
 - **Fecha:** 2026-12-01.
 - **Origen:** certificación D1 de No Conformidades, [No_conformidades#223](https://github.com/DysTelefonica/No_conformidades/issues/223).
-- **Qué pasa:** un `UPDATE` con un texto de unos 600 caracteres da `unterminated quoted string` en el servidor y ACE lo resuelve en local. En No Conformidades solo aparece en los tests. El mecanismo no está confirmado.
+- **Qué pasa:** un `UPDATE` con un texto de unos 600 caracteres da `unterminated quoted string` en el servidor y ACE lo resuelve en local. En No Conformidades solo aparece en los tests. Mecanismo confirmado en [#1886](https://github.com/DysTelefonica/access2web-blueprint/issues/1886): ACE corta el literal de texto a 255 caracteres y pierde la comilla de cierre. Ninguna opción de psqlODBC lo cambia; se probaron `TextAsLongVarchar`, `MaxVarcharSize`, `MaxLongVarcharSize` y `UseServerSidePrepare`. La resolución local de ACE guarda el texto completo.
 - **A quién afecta:** toda aplicación que escriba textos largos por SQL.
-- **Regla o remedio:** hipótesis en investigación: el límite por defecto de psqlODBC para los literales de texto (`MaxVarcharSize`, 255). Se prueba si lo resuelven opciones de la conexión como `TextAsLongVarchar` y `MaxLongVarcharSize`.
-- **Check de la matriz:** por asignar hasta confirmar el mecanismo.
-- **Estado:** en curso.
-- **Obliga a recertificar:** por decidir cuando se confirme el mecanismo.
-- **Evidencia:** [comentario en #1884](https://github.com/DysTelefonica/access2web-blueprint/issues/1884#issuecomment-7312159200).
+- **Regla o remedio:** en el front, el texto largo se escribe con consultas parametrizadas o editando el recordset, no como literal en el SQL.
+- **Check de la matriz:** B7.
+- **Estado:** decidido.
+- **Obliga a recertificar:** sí, solo D1: revisar el log.
+- **Evidencia:** [comentario en #1884](https://github.com/DysTelefonica/access2web-blueprint/issues/1884#issuecomment-7312159200); [#1886](https://github.com/DysTelefonica/access2web-blueprint/issues/1886).
 
 ### H11. Error 3059 en sesiones muy largas
 
@@ -272,6 +273,18 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 - **Estado:** en curso.
 - **Obliga a recertificar:** no.
 - **Evidencia:** [team-skills#1887](https://github.com/DysTelefonica/team-skills/issues/1887); [team-skills#1886](https://github.com/DysTelefonica/team-skills/issues/1886); [respuesta en No_conformidades#223](https://github.com/DysTelefonica/No_conformidades/issues/223#issuecomment-7310881005).
+
+### H19. El ensayo compartido mezcla las evidencias de las aplicaciones que escriben en los mismos esquemas
+
+- **Fecha:** 2026-12-01.
+- **Origen:** coordinación de [HPS#78](https://github.com/DysTelefonica/HPS/issues/78#issuecomment-7313003647) y [HPS_SOLICITUDES#62](https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/62#issuecomment-7313004650), y las cinco certificaciones en paralelo.
+- **Qué pasa:** con un solo juego de esquemas `<propietario>_legacy`, las aplicaciones que escriben en el mismo backend (HPS y Solicitudes HPS en `hpst` y `solicitudes_hps`; AGEDYS ECO y AGEDYS Técnico en `agedys`) mezclan sus datos y sus evidencias, y tienen que turnarse porque cada certificación termina recargando el ensayo (H15).
+- **A quién afecta:** toda la flota.
+- **Regla o remedio:** cada aplicación se certifica contra su propia copia de los esquemas, `<prefijo><propietario>_legacy`, con su carpeta de cascarones, que monta `scripts/pg-ensayo/ensayo_app.py` (decisión del propietario, 2026-12-01). Así no hacen falta turnos.
+- **Check de la matriz:** D1.
+- **Estado:** resuelto en herramienta.
+- **Obliga a recertificar:** no.
+- **Evidencia:** [comentario en HPS#78](https://github.com/DysTelefonica/HPS/issues/78#issuecomment-7313003647); [comentario en HPS_SOLICITUDES#62](https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/62#issuecomment-7313004650); `scripts/pg-ensayo/README.md`, sección «Ensayo por aplicación».
 
 ## Pendiente de decidir
 

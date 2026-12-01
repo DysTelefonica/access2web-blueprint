@@ -1,11 +1,22 @@
 """Rehearsal of one application in its own prefixed schemas (pg-ensayo/ensayo_app.py, #1854)."""
 
+import secrets
 import shutil
 from pathlib import Path
 
 import pytest
 
-from tests.test_pg_ensayo_shims import ROOT, _module
+from tests.test_pg_ensayo_shims import (
+    ACCDB_PASSWORD,
+    LONG_TABLE,
+    PG_DRIVER,
+    PGENSAYO_ENV,
+    ROOT,
+    _build_backends,
+    _dsn,
+    _module,
+    _run,
+)
 
 SCRIPT = ROOT / "scripts" / "pg-ensayo" / "ensayo_app.py"
 NEEDS = "falta en la carpeta: {} (lo necesitan: Prueba_Datos)"
@@ -57,6 +68,36 @@ def test_the_schema_is_the_prefix_before_the_owner_legacy_schema() -> None:
     assert len(app.schema_for("p" * 40 + "_", "NoConformidades_Datos")) == 63
     with pytest.raises(app.UsageError, match="over 63 bytes"):
         app.schema_for("p" * 41 + "_", "NoConformidades_Datos")
+
+
+@pytest.mark.parametrize(
+    "base",
+    [r"\\servidor\datos", r"C:\00repos\access2web-datos", r"c:/00repos/access2web-datos/sub"],
+)
+def test_unc_and_reference_copy_folders_are_refused_with_exit_2(base: str) -> None:
+    result = _run(SCRIPT, "Prueba", "--backends", "Prueba_Datos", "--carpeta-base", base)
+    assert result.returncode == 2
+    assert result.stderr.startswith("error: refused:"), result.stderr
+    assert result.stdout == ""
+
+
+def test_an_existing_folder_is_refused_without_recargar(tmp_path: Path) -> None:
+    (tmp_path / "Prueba-pg").mkdir()
+    (tmp_path / "Prueba-pg" / "Prueba_Datos.accdb").write_bytes(b"shim")
+    args = ["Prueba", "--backends", "Prueba_Datos", "--carpeta-base", str(tmp_path)]
+    result = _run(SCRIPT, *args, "--referencia", str(tmp_path / "ref"))
+    assert result.returncode == 2
+    assert "use --recargar" in result.stderr
+    assert (tmp_path / "Prueba-pg" / "Prueba_Datos.accdb").read_bytes() == b"shim"
+
+
+def test_recargar_is_refused_while_a_backend_of_the_folder_is_open(tmp_path: Path) -> None:
+    (tmp_path / "Prueba-pg").mkdir()
+    (tmp_path / "Prueba-pg" / "Prueba_Datos.laccdb").write_bytes(b"")
+    args = ["Prueba", "--backends", "Prueba_Datos", "--carpeta-base", str(tmp_path), "--recargar"]
+    result = _run(SCRIPT, *args, "--referencia", str(tmp_path / "ref"))
+    assert result.returncode == 2
+    assert "Prueba_Datos.laccdb" in result.stderr
 
 
 def test_recargar_is_refused_while_another_client_is_connected() -> None:
@@ -140,3 +181,73 @@ def test_summary_reports_a_password_in_any_output_without_printing_it() -> None:
         "secret: load X: the output holds a password",
     ]
     assert not any(s in line for line in lines + problems for s in ("hunter2", "s3cr3t"))
+
+
+@pytest.fixture
+def reference_copy(tmp_path: Path):
+    """A fake reference copy: Prueba_Datos links TbOtra of Otra_Datos; erd.json per backend."""
+    client = pytest.importorskip("win32com.client")
+    pyodbc = pytest.importorskip("pyodbc")
+    psycopg = pytest.importorskip("psycopg")
+    if PG_DRIVER not in pyodbc.drivers() or not PGENSAYO_ENV.is_file():
+        pytest.skip("psqlODBC x64 or .a2w/pgensayo.env is missing on this machine")
+    try:
+        dao = client.Dispatch("DAO.DBEngine.120")
+    except Exception as error:  # noqa: BLE001 - any COM failure means ACE DAO is unusable here
+        pytest.skip(f"ACE DAO is not available: {error}")
+    try:
+        pg = psycopg.connect(_dsn(), autocommit=True, connect_timeout=5)
+    except psycopg.OperationalError:
+        pytest.skip("a2w-pgensayo-postgres is not reachable on 127.0.0.1:25432")
+    reference, erd_dir = tmp_path / "ref", tmp_path / "erd"
+    reference.mkdir()
+    prefix = f"t6_{secrets.token_hex(4)}_"
+    try:
+        _build_backends(reference, dao)
+        for erd in reference.glob("*.erd.json"):
+            (erd_dir / erd.name.split(".")[0]).mkdir(parents=True)
+            erd.rename(erd_dir / erd.name.split(".")[0] / "erd.json")
+        yield dao, reference, erd_dir, prefix
+    finally:
+        for backend in ("otra", "prueba"):
+            pg.execute(f'DROP SCHEMA IF EXISTS "{prefix}{backend}_legacy" CASCADE')
+        pg.close()
+
+
+@pytest.mark.integration
+def test_an_application_rehearsal_closes_its_links_and_shims_reach_its_own_schemas(
+    reference_copy, tmp_path: Path
+) -> None:
+    dao, reference, erd_dir, prefix = reference_copy
+    env = {"PGENSAYO_DSN": _dsn(), "DYSFLOW_BACKEND_PASSWORD": ACCDB_PASSWORD}
+    args = ["Prueba", "--backends", "Prueba_Datos", "--prefijo", prefix]
+    args += ["--referencia", str(reference), "--erd-dir", str(erd_dir)]
+    result = _run(SCRIPT, *args, "--carpeta-base", str(tmp_path / "datos"), env=env)
+    assert result.returncode == 0, result.stderr
+    folder = tmp_path / "datos" / "Prueba-pg"
+    assert sorted(p.name for p in folder.iterdir()) == ["Otra_Datos.accdb", "Prueba_Datos.accdb"]
+    for line in (
+        "rows: Prueba_Datos: total: 5 tables, access 308, pg 308",
+        "rows: Otra_Datos: total: 1 tables, access 2, pg 2",
+        "verify: Prueba_Datos: TbOtraVinculada: shim 2, pg 2",
+        "solo lectura: Prueba_Datos: TbLibre",
+    ):
+        assert line in result.stdout.splitlines()
+    output = result.stdout + result.stderr
+    assert ACCDB_PASSWORD not in output
+    assert _dsn().split("password=")[1] not in output
+    db = dao.OpenDatabase(str(folder / "Prueba_Datos.accdb"), False, True, f";PWD={ACCDB_PASSWORD}")
+    try:
+        links = {t.Name: t.SourceTableName for t in db.TableDefs if not t.Name.startswith("MSys")}
+        assert links["TbOtraVinculada"] == f"{prefix}otra_legacy.tbotra"
+        assert links["TbPadre"] == f"{prefix}prueba_legacy.tbpadre"
+        assert f'search_path TO "{prefix}prueba_legacy"' in db.TableDefs(LONG_TABLE).Connect
+        for table, rows in (("TbPadre", 3), ("TbOtraVinculada", 2)):
+            records = db.OpenRecordset(f"SELECT COUNT(*) FROM [{table}]", 4)
+            assert records.Fields(0).Value == rows
+            records.Close()
+    finally:
+        db.Close()
+    again = _run(SCRIPT, *args, "--carpeta-base", str(tmp_path / "datos"), env=env)
+    assert again.returncode == 2
+    assert "use --recargar" in again.stderr
