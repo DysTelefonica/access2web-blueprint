@@ -9,6 +9,7 @@ import argparse
 import os
 import re
 import shlex
+import shutil
 import sys
 import time
 from pathlib import Path, PureWindowsPath
@@ -20,6 +21,8 @@ REFERENCE_COPY = PureWindowsPath(r"C:\00repos\access2web-datos")
 SHARED_FOLDER = PureWindowsPath(r"C:\00repos\datos")
 DB_ATTACH_SAVE_PWD = 131072
 DB_OPEN_SNAPSHOT = 4
+# DAO rejects a longer SourceTableName with error 3001 «Argumento no válido».
+MAX_SOURCE_TABLE_NAME = 64
 PG_TABLES = """
 SELECT n.nspname, c.relname,
   EXISTS (SELECT 1 FROM pg_index p WHERE p.indrelid = c.oid AND p.indisprimary),
@@ -31,6 +34,10 @@ SELECT n.nspname, c.relname,
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relkind IN ('r', 'p') AND n.nspname = ANY(%s)
 """
+
+
+class LinkError(Exception):
+    """A table of a backend could not be linked; names the table."""
 
 
 class UsageError(Exception):
@@ -94,11 +101,63 @@ def classify(connect: str) -> tuple[str, str]:
     return "untouched", kind or "MS Access"
 
 
+def source_name(schema: str, table: str) -> str:
+    """SourceTableName of a link: schema-qualified unless that passes 64 characters."""
+    source = f"{schema}.{table}"
+    return source if len(source) <= MAX_SOURCE_TABLE_NAME else table
+
+
+def folder_connect(connect: str, targets: list, pg_tables: dict) -> tuple[str, list[str]]:
+    """The Connect of every link in the folder, and the long names it cannot reach unambiguously.
+
+    A table-only SourceTableName is found through search_path. Access reuses one ODBC connection
+    for links to the same server, so every link must carry the same search_path.
+    """
+    long = sorted({(s, t) for s, t in targets if source_name(s, t) == t})
+    if not long:
+        return connect, []
+    path = sorted({s for s, _ in long})
+    ambiguous = [
+        f"problem: {t}: in more than one schema of the search_path ({', '.join(path)})"
+        for _, t in long
+        if sum((schema, t) in pg_tables for schema in path) > 1
+    ]
+    setting = "SET search_path TO " + ", ".join(quote(schema) for schema in path)
+    return connect + f"ConnSettings={{{setting}}};", ambiguous
+
+
+def path_schemas(connect: str) -> list[str]:
+    """search_path schemas of a stored Connect; psqlODBC keeps ConnSettings as A6={...}."""
+    found = re.search(r"search_path TO ([^}]*)", connect)
+    if not found:
+        return []
+    return [part.strip().strip('"').replace('""', '"') for part in found.group(1).split(",")]
+
+
+def odbc_target(connect: str, source: str, pg_tables: dict | None = None) -> tuple[str, str]:
+    """(schema, table) of an ODBC link; a table-only source is the first match in search_path.
+
+    Access may store a qualified SourceTableName cut at 64 characters; the table is then the
+    only one of its schema that starts with what is left.
+    """
+    if "." in source:
+        schema, _, table = source.partition(".")
+        if len(source) == MAX_SOURCE_TABLE_NAME and (schema, table) not in (pg_tables or {}):
+            longer = [t for s, t in (pg_tables or {}) if s == schema and t.startswith(table)]
+            table = longer[0] if len(longer) == 1 else table
+        return schema, table
+    schemas = path_schemas(connect)
+    found = [schema for schema in schemas if (schema, source) in (pg_tables or {})]
+    return (found or schemas or [""])[0], source
+
+
 def _find(names, key: str) -> str | None:
     return next((n for n in names if n.lower() == key.lower()), None)
 
 
-def resolve(backend: str, table: str, catalogs: dict, prefix: str = "") -> tuple[str, str, str]:
+def resolve(
+    backend: str, table: str, catalogs: dict, prefix: str = "", pg_tables: dict | None = None
+) -> tuple[str, str, str]:
     """Follow links to the owner: ('link' | 'odbc', schema, table), ('untouched', kind, '')
     or ('problem', reason, ''). catalogs: {backend: {table: (connect, source_table)}}."""
     owner, name, seen = _find(catalogs, backend), table, set()
@@ -114,7 +173,7 @@ def resolve(backend: str, table: str, catalogs: dict, prefix: str = "") -> tuple
         if kind == "local":
             return "link", prefix + default_schema(owner), found
         if kind == "odbc":
-            schema, _, target = source.partition(".")
+            schema, target = odbc_target(connect, source, pg_tables)
             return ("odbc" if len(seen) == 1 else "link"), schema, target
         if kind == "untouched":
             if len(seen) == 1:
@@ -160,7 +219,7 @@ def plan_backend(backend: str, catalogs: dict, prefix: str, pg_tables: dict):
     """(lines, problems, links) where links are (name, schema, table, unique_columns)."""
     lines, problems, links = [f"== {backend}.accdb"], [], []
     for name in sorted(catalogs[backend], key=str.lower):
-        kind, schema, table = resolve(backend, name, catalogs, prefix)
+        kind, schema, table = resolve(backend, name, catalogs, prefix, pg_tables)
         if kind == "problem":
             problems.append(f"problem: {backend}: {name}: {schema}")
             continue
@@ -180,6 +239,18 @@ def plan_backend(backend: str, catalogs: dict, prefix: str, pg_tables: dict):
 
 
 def apply_backend(dao, path: Path, password: str, connect: str, links: list) -> None:
+    """Convert a copy next to the backend; the backend is replaced only if every link was made."""
+    working = path.with_name(path.stem + ".convert-tmp.accdb")
+    shutil.copyfile(path, working)
+    try:
+        convert(dao, working, password, connect, links)
+    except BaseException:
+        working.unlink(missing_ok=True)
+        raise
+    os.replace(working, path)
+
+
+def convert(dao, path: Path, password: str, connect: str, links: list) -> None:
     db = open_db(dao, path, password, write=True)
     try:
         replaced = {name.lower() for name, *_ in links}
@@ -188,13 +259,19 @@ def apply_backend(dao, path: Path, password: str, connect: str, links: list) -> 
             if rel.Table.lower() in replaced or rel.ForeignTable.lower() in replaced:
                 db.Relations.Delete(relation)
         for name, schema, table, unique in links:
-            db.TableDefs.Delete(name)
-            source = f"{schema}.{table}"
-            db.TableDefs.Append(db.CreateTableDef(name, DB_ATTACH_SAVE_PWD, source, connect))
-            indexes = db.TableDefs(name).Indexes
-            if unique and not any(i.Primary or i.Unique for i in indexes):
-                columns = ", ".join(f"[{c}]" for c in unique)
-                db.Execute(f"CREATE UNIQUE INDEX [PrimaryKey] ON [{name}] ({columns}) WITH PRIMARY")
+            source = source_name(schema, table)
+            try:
+                db.TableDefs.Delete(name)
+                tabledef = db.CreateTableDef(name, DB_ATTACH_SAVE_PWD, source, connect)
+                db.TableDefs.Append(tabledef)
+                indexes = db.TableDefs(name).Indexes
+                if unique and not any(i.Primary or i.Unique for i in indexes):
+                    columns = ", ".join(f"[{c}]" for c in unique)
+                    db.Execute(
+                        f"CREATE UNIQUE INDEX [PrimaryKey] ON [{name}] ({columns}) WITH PRIMARY"
+                    )
+            except Exception as error:  # noqa: BLE001 - COM errors do not name the table
+                raise LinkError(f"{name} -> {schema}.{table}: {error}") from None
     finally:
         db.Close()
 
@@ -208,14 +285,14 @@ def compact(dao, path: Path, password: str) -> int:
     return path.stat().st_size
 
 
-def verify_backend(dao, path: Path, password: str, pg) -> tuple[list[str], list[str]]:
+def verify_backend(dao, path: Path, password: str, pg, pg_tables: dict) -> tuple[list, list]:
     lines, mismatches = [], []
     db = open_db(dao, path, password)
     try:
         for t in db.TableDefs:
             if not t.Connect.upper().startswith("ODBC;"):
                 continue
-            schema, _, table = t.SourceTableName.partition(".")
+            schema, table = odbc_target(t.Connect, t.SourceTableName, pg_tables)
             records = db.OpenRecordset(f"SELECT COUNT(*) FROM [{t.Name}]", DB_OPEN_SNAPSHOT)
             shim = records.Fields(0).Value
             records.Close()
@@ -229,7 +306,7 @@ def verify_backend(dao, path: Path, password: str, pg) -> tuple[list[str], list[
     return lines, mismatches
 
 
-def apply_all(dao, pg, plans: list, password: str, connect: str, out: list, err: list) -> None:
+def apply_all(dao, pg, pg_tables, plans, password: str, connect: str, out: list, err: list):
     import pywintypes
 
     applied = {}
@@ -243,11 +320,11 @@ def apply_all(dao, pg, plans: list, password: str, connect: str, out: list, err:
             size = path.stat().st_size
             apply_backend(dao, path, password, connect, links)
             applied[path] = size
-        except pywintypes.com_error as error:
+        except (pywintypes.com_error, LinkError, OSError) as error:
             err.append(f"error: {path.name}: {error}")
     for path, _, _ in plans:
         try:
-            lines, mismatches = verify_backend(dao, path, password, pg)
+            lines, mismatches = verify_backend(dao, path, password, pg, pg_tables)
             out += lines
             err += mismatches
             if path in applied and not mismatches:
@@ -291,7 +368,9 @@ def run(args: argparse.Namespace) -> int:
     with pg:
         prefix = args.schema_prefix
         targets = [resolve(b, t, catalogs, prefix) for b in catalogs for t in catalogs[b]]
-        schemas = sorted({s for kind, s, _ in targets if kind in ("link", "odbc")})
+        schemas = {s for kind, s, _ in targets if kind in ("link", "odbc")}
+        schemas |= {s for b in catalogs for c, _ in catalogs[b].values() for s in path_schemas(c)}
+        schemas = sorted(schemas)
         pg_tables = {(r[0], r[1]): (r[2], r[3]) for r in pg.execute(PG_TABLES, (schemas,))}
         for path in backends:
             lines, problems, links = plan_backend(path.stem, catalogs, prefix, pg_tables)
@@ -299,8 +378,13 @@ def run(args: argparse.Namespace) -> int:
             err += problems
             plans.append((path, problems, links))
         err += closure(catalogs)
-        if args.apply:
-            apply_all(dao, pg, plans, password, connect, out, err)
+        links = [(schema, table) for _, _, plan in plans for _, schema, table, _ in plan]
+        connect, ambiguous = folder_connect(connect, links, pg_tables)
+        err += ambiguous
+        if args.apply and ambiguous:
+            err.append("skipped: every backend: the search_path would be ambiguous")
+        elif args.apply:
+            apply_all(dao, pg, pg_tables, plans, password, connect, out, err)
     for line in out:
         print(mask(line, *secrets))
     for line in err:
