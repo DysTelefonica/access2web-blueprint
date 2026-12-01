@@ -2,8 +2,11 @@
 
 import datetime
 import decimal
+import hashlib
 import importlib.util
+import json
 import os
+import secrets
 import subprocess
 import sys
 import uuid
@@ -13,6 +16,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "pg-ensayo" / "load_legacy.py"
+DDL_SCRIPT = ROOT / "scripts" / "pg-ensayo" / "erd_to_ddl.py"
+FIXTURE_ERD = ROOT / "tests" / "fixtures" / "pg_ensayo" / "erd_load_sample.json"
+PGENSAYO_ENV = Path.home() / ".a2w" / "pgensayo.env"
+ACE = "Microsoft Access Driver (*.mdb, *.accdb)"
+ACCDB_PASSWORD = "t4-" + secrets.token_hex(6)
 
 
 def _module(path: Path, name: str):
@@ -33,6 +41,77 @@ def _run(*args: str, env: dict | None = None) -> subprocess.CompletedProcess:
         check=False,
         env=dict(os.environ) | (env or {}),
     )
+
+
+def _dsn() -> str:
+    for line in PGENSAYO_ENV.read_text(encoding="utf-8").splitlines():
+        if line.startswith("PGENSAYO_PASSWORD="):
+            password = line.split("=", 1)[1].strip()
+            return (
+                f"host=127.0.0.1 port=25432 dbname=a2w_ensayo user=a2w_ensayo password={password}"
+            )
+    raise LookupError("PGENSAYO_PASSWORD")
+
+
+def _pg_or_skip():
+    psycopg = pytest.importorskip("psycopg")
+    if not PGENSAYO_ENV.is_file():
+        pytest.skip("no .a2w/pgensayo.env in the home directory")
+    try:
+        return psycopg.connect(_dsn(), autocommit=True, connect_timeout=5)
+    except psycopg.OperationalError:
+        pytest.skip("a2w-pgensayo-postgres is not reachable on 127.0.0.1:25432")
+
+
+def _build_accdb(path: Path) -> None:
+    """Create the fixture backend: two related tables, AutoNumber, Yes/No, Date, Memo, OLE."""
+    pyodbc = pytest.importorskip("pyodbc")
+    client = pytest.importorskip("win32com.client")
+    if ACE not in pyodbc.drivers():
+        pytest.skip("the Access ODBC driver is not installed")
+    try:
+        catalog = client.Dispatch("ADOX.Catalog")
+        catalog.Create(
+            f"Provider=Microsoft.ACE.OLEDB.12.0;Data Source={path};"
+            f"Jet OLEDB:Database Password={ACCDB_PASSWORD};Jet OLEDB:Engine Type=6"
+        )
+        catalog.ActiveConnection.Close()
+    except Exception as error:  # noqa: BLE001 - any COM failure means ACE OLEDB is unusable here
+        pytest.skip(f"ACE OLEDB cannot create a database: {error}")
+    connection = pyodbc.connect(
+        f"Driver={{{ACE}}};DBQ={path};PWD={ACCDB_PASSWORD}", autocommit=True
+    )
+    connection.execute(
+        "CREATE TABLE TbPadre (IDPadre COUNTER CONSTRAINT PrimaryKey PRIMARY KEY,"
+        " Nombre TEXT(50), Activo YESNO, Alta DATETIME, Notas MEMO, Foto LONGBINARY)"
+    )
+    connection.execute(
+        "CREATE TABLE TbHijo (IDHijo COUNTER CONSTRAINT PrimaryKey PRIMARY KEY,"
+        " IDPadre LONG, Detalle TEXT(50))"
+    )
+    connection.execute("CREATE TABLE TbVacia (IDVacia COUNTER CONSTRAINT PrimaryKey PRIMARY KEY)")
+    insert = "INSERT INTO TbPadre (Nombre, Activo, Alta, Notas, Foto) VALUES (?, ?, ?, ?, ?)"
+    connection.execute(
+        insert, "Uno", True, datetime.datetime(2024, 2, 29, 13, 45, 10), "ñ" * 300, b"\x00\x01"
+    )
+    connection.execute(insert, "Dos", False, None, None, None)
+    connection.execute(insert, "Tres", True, datetime.datetime(1999, 12, 31), "", None)
+    connection.execute("DELETE FROM TbPadre WHERE IDPadre = 2")
+    for padre, detalle in ((3, "hijo de tres"), (1, "hijo de uno"), (3, "otro")):
+        connection.execute("INSERT INTO TbHijo (IDPadre, Detalle) VALUES (?, ?)", padre, detalle)
+    connection.close()
+
+
+def _apply_ddl(connection, schema: str) -> None:
+    ddl = _module(DDL_SCRIPT, "erd_to_ddl")
+    types = json.loads(ddl.MAPPING.read_text(encoding="utf-8"))["types"]
+    erd = json.loads(FIXTURE_ERD.read_text(encoding="utf-8"))
+    sql, _, _ = ddl.generate(erd, "Prueba_Datos", schema, "none", types)
+    connection.execute(sql)
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 @pytest.mark.parametrize(
@@ -107,3 +186,52 @@ def test_missing_source_or_dsn_variable_exits_2(tmp_path: Path) -> None:
     no_dsn = _run(str(source), "--erd", erd, "--backend", "X", "--dsn-env", "T4_NO_DSN")
     assert no_dsn.returncode == 2
     assert "T4_NO_DSN" in no_dsn.stderr
+
+
+@pytest.mark.integration
+def test_fixture_backend_loads_into_a_throwaway_schema(tmp_path: Path) -> None:
+    source = tmp_path / "Prueba_Datos.accdb"
+    _build_accdb(source)
+    connection = _pg_or_skip()
+    schema = f"t4_check_{secrets.token_hex(4)}_legacy"
+    dsn = _dsn()
+    env = {"T4_DSN": dsn, "T4_ACCDB_PASSWORD": ACCDB_PASSWORD}
+    args = [str(source), "--erd", str(FIXTURE_ERD), "--backend", "Prueba_Datos", "--schema", schema]
+    args += ["--dsn-env", "T4_DSN", "--password-env", "T4_ACCDB_PASSWORD"]
+    before = _sha256(source)
+    try:
+        missing = _run(*args, env=env)
+        assert missing.returncode == 2
+        assert "TbPadre" in missing.stderr
+        _apply_ddl(connection, schema)
+        dry = _run(*args, "--dry-run", env=env)
+        assert dry.returncode == 0, dry.stderr
+        assert "TbPadre: access 2" in dry.stdout
+        assert connection.execute(f'SELECT count(*) FROM "{schema}"."TbPadre"').fetchone()[0] == 0
+        for _ in range(2):
+            loaded = _run(*args, env=env)
+            assert loaded.returncode == 0, loaded.stderr
+        assert "TbPadre: access 2, pg 2" in loaded.stdout
+        assert "TbHijo: access 3, pg 3" in loaded.stdout
+        assert "total: 3 tables, access 5, pg 5" in loaded.stdout
+        assert ACCDB_PASSWORD not in loaded.stdout + loaded.stderr
+        assert dsn.split("password=")[1] not in loaded.stdout + loaded.stderr
+        rows = connection.execute(
+            'SELECT "IDPadre", "Nombre", "Activo", "Alta", "Notas", "Foto"'
+            f' FROM "{schema}"."TbPadre" ORDER BY "IDPadre"'
+        ).fetchall()
+        assert rows == [
+            (1, "Uno", True, datetime.datetime(2024, 2, 29, 13, 45, 10), "ñ" * 300, b"\x00\x01"),
+            (3, "Tres", True, datetime.datetime(1999, 12, 31), "", None),
+        ]
+        assert connection.execute(
+            f'SELECT "IDPadre" FROM "{schema}"."TbHijo" ORDER BY "IDHijo"'
+        ).fetchall() == [(3,), (1,), (3,)]
+        for table, column, expected in (("TbPadre", "IDPadre", 4), ("TbVacia", "IDVacia", 1)):
+            sequence = f"pg_get_serial_sequence('\"{schema}\".\"{table}\"', '{column}')"
+            assert connection.execute(f"SELECT nextval({sequence})").fetchone()[0] == expected
+        assert _sha256(source) == before
+        assert sorted(p.name for p in tmp_path.iterdir()) == ["Prueba_Datos.accdb"]
+    finally:
+        connection.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+        connection.close()

@@ -1,0 +1,52 @@
+{
+  "tables": [
+    {
+      "name": "TbPadre", "linked": false, "connect": null, "source": "", "linkError": null, "validationRule": "", "recordCount": 2,
+      "indexes": [
+        {"name": "PrimaryKey", "primary": true, "unique": true, "fields": ["IDPadre"]}
+      ],
+      "fields": [
+        {"name": "IDPadre", "type": 4, "size": 4, "required": false, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 17, "isComplex": false},
+        {"name": "Nombre", "type": 10, "size": 50, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+        {"name": "Activo", "type": 1, "size": 1, "required": false, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false},
+        {"name": "Alta", "type": 8, "size": 8, "required": false, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false},
+        {"name": "Notas", "type": 12, "size": 0, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false},
+        {"name": "Foto", "type": 11, "size": 0, "required": false, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false}
+      ]
+    },
+    {
+      "name": "TbHijo", "linked": false, "connect": null, "source": "", "linkError": null, "validationRule": "", "recordCount": 3,
+      "indexes": [
+        {"name": "PrimaryKey", "primary": true, "unique": true, "fields": ["IDHijo"]},
+        {"name": "IDPadre", "primary": false, "unique": false, "fields": ["IDPadre"]}
+      ],
+      "fields": [
+        {"name": "IDHijo", "type": 4, "size": 4, "required": false, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 17, "isComplex": false},
+        {"name": "IDPadre", "type": 4, "size": 4, "required": false, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 1, "isComplex": false},
+        {"name": "Detalle", "type": 10, "size": 50, "required": false, "allowZeroLength": true, "defaultValue": "", "validationRule": "", "attributes": 2, "isComplex": false}
+      ]
+    },
+    {
+      "name": "TbVacia", "linked": false, "connect": null, "source": "", "linkError": null, "validationRule": "", "recordCount": 0,
+      "indexes": [
+        {"name": "PrimaryKey", "primary": true, "unique": true, "fields": ["IDVacia"]}
+      ],
+      "fields": [
+        {"name": "IDVacia", "type": 4, "size": 4, "required": false, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 17, "isComplex": false}
+      ]
+    },
+    {
+      "name": "TbExpedientes", "linked": true, "connect": ";DATABASE=Expedientes_datos.accdb", "source": "TbExpedientes", "linkError": null, "validationRule": "", "recordCount": 0,
+      "indexes": [
+      ],
+      "fields": [
+        {"name": "IDExpediente", "type": 4, "size": 4, "required": false, "allowZeroLength": false, "defaultValue": "", "validationRule": "", "attributes": 17, "isComplex": false}
+      ]
+    }
+  ],
+  "relations": [
+    {"name": "TbPadreTbHijo", "table": "TbPadre", "foreignTable": "TbHijo", "attributes": 0, "fields": [{"name": "IDPadre", "foreignName": "IDPadre"}]}
+  ],
+  "queries": [],
+  "forms": []
+}
