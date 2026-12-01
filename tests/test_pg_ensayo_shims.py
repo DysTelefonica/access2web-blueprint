@@ -1,5 +1,6 @@
 """Backends-cascarón: ODBC links to <owner>_legacy (scripts/pg-ensayo/make_shims.py, #1854)."""
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -16,6 +17,8 @@ LOADER = ROOT / "scripts" / "pg-ensayo" / "load_legacy.py"
 DDL_SCRIPT = ROOT / "scripts" / "pg-ensayo" / "erd_to_ddl.py"
 PGENSAYO_ENV = Path.home() / ".a2w" / "pgensayo.env"
 PG_DRIVER = "PostgreSQL Unicode(x64)"
+# Gestion_Riesgos_Datos table whose "<schema>.<table>" passes the 64 characters of SourceTableName.
+LONG_TABLE = "TbValoresPosiblesPlazoCalidadCosteVulnerabilidad"
 ACCDB_PASSWORD = "t5-" + secrets.token_hex(6)
 REF = r"MS Access;DATABASE=C:\00repos\access2web-datos"
 # Shapes taken from the TableDefs of the reference copy of NoConformidades_Datos and its peers.
@@ -68,6 +71,10 @@ def _dsn() -> str:
     raise LookupError("PGENSAYO_PASSWORD")
 
 
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def _resolve(table: str, backend: str = "NoConformidades_Datos", prefix: str = ""):
     return _module(SCRIPT, "make_shims").resolve(backend, table, CATALOGS, prefix)
 
@@ -87,7 +94,7 @@ def _erd(*tables: tuple) -> dict:
 
 
 def _build_backends(folder: Path, dao):
-    """Otra_Datos owns TbOtra; Prueba_Datos has four local tables and a link to TbOtra.
+    """Otra_Datos owns TbOtra; Prueba_Datos has five local tables and a link to TbOtra.
 
     TbGrande holds about 1 MB so that compaction after the conversion must shrink the file.
     """
@@ -111,6 +118,7 @@ def _build_backends(folder: Path, dao):
                 [_field("IDGrande", 4, 17), _field("Texto", 12)],
                 [pk[0] | {"fields": ["IDGrande"]}],
             ),
+            (LONG_TABLE, [_field("IDValor", 4)], [pk[0] | {"fields": ["IDValor"]}]),
         ),
     }
     statements = {
@@ -131,7 +139,9 @@ def _build_backends(folder: Path, dao):
         + ["INSERT INTO TbUnica (Codigo) VALUES ('A')", "INSERT INTO TbUnica (Codigo) VALUES ('B')"]
         + ["INSERT INTO TbLibre (IDPadre, Nota) VALUES (1, 'n')"]
         + ["CREATE TABLE TbGrande (IDGrande COUNTER CONSTRAINT PrimaryKey PRIMARY KEY, Texto MEMO)"]
-        + [f"INSERT INTO TbGrande (Texto) VALUES ('{f'x{i}' * 400}')" for i in range(300)],
+        + [f"INSERT INTO TbGrande (Texto) VALUES ('{f'x{i}' * 400}')" for i in range(300)]
+        + [f"CREATE TABLE {LONG_TABLE} (IDValor LONG CONSTRAINT PrimaryKey PRIMARY KEY)"]
+        + [f"INSERT INTO {LONG_TABLE} (IDValor) VALUES ({i})" for i in (1, 2)],
     }
     for backend, sqls in statements.items():
         db = dao.CreateDatabase(str(folder / f"{backend}.accdb"), locale, 128)
@@ -221,6 +231,57 @@ def test_connect_string_is_dsn_less_with_the_password_braced() -> None:
     )
 
 
+def test_a_source_name_over_64_characters_is_reached_through_the_search_path() -> None:
+    module = _module(SCRIPT, "make_shims")
+    schema = "gestion_riesgos_legacy"
+    assert module.source_name(schema, LONG_TABLE) == LONG_TABLE
+    fits = "T" * (64 - len(schema) - 1)
+    assert module.source_name(schema, fits) == f"{schema}.{fits}"
+    targets = [(schema, LONG_TABLE), ("noconformidades_legacy", "TbNoConformidades")]
+    assert module.folder_connect("ODBC;X;", targets, {(schema, LONG_TABLE): (True, None)}) == (
+        'ODBC;X;ConnSettings={SET search_path TO "gestion_riesgos_legacy"};',
+        [],
+    )
+    assert module.folder_connect("ODBC;X;", targets[1:], {}) == ("ODBC;X;", [])
+
+
+def test_a_long_name_in_two_search_path_schemas_is_a_problem() -> None:
+    module = _module(SCRIPT, "make_shims")
+    other = "t" * 54
+    targets = [("gestion_riesgos_legacy", LONG_TABLE), ("noconformidades_legacy", other)]
+    pg_tables = dict.fromkeys(
+        [("gestion_riesgos_legacy", LONG_TABLE), ("noconformidades_legacy", LONG_TABLE)]
+    )
+    _, problems = module.folder_connect("ODBC;X;", targets, pg_tables)
+    assert problems == [
+        f"problem: {LONG_TABLE}: in more than one schema of the search_path"
+        " (gestion_riesgos_legacy, noconformidades_legacy)"
+    ]
+
+
+def test_a_link_through_the_search_path_resolves_to_its_schema() -> None:
+    stored = (
+        "ODBC;DRIVER={PostgreSQL Unicode(x64)};DATABASE=a2w_ensayo;PWD=***;CA=d;"
+        'A6={SET search_path TO "correos_legacy", "gestion_riesgos_legacy"};A7=100;'
+    )
+    catalogs = {"Gestion_Riesgos_Datos": {LONG_TABLE: (stored, LONG_TABLE)}}
+    pg_tables = {("gestion_riesgos_legacy", LONG_TABLE): (True, None)}
+    resolved = _module(SCRIPT, "make_shims").resolve(
+        "Gestion_Riesgos_Datos", LONG_TABLE, catalogs, "", pg_tables
+    )
+    assert resolved == ("odbc", "gestion_riesgos_legacy", LONG_TABLE)
+
+
+def test_a_source_name_stored_cut_at_64_characters_resolves_to_the_full_table() -> None:
+    cut = f"gestion_riesgos_legacy.{LONG_TABLE}"[:64]
+    catalogs = {"Gestion_Riesgos_Datos": {LONG_TABLE: ("ODBC;DRIVER={x};", cut)}}
+    pg_tables = {("gestion_riesgos_legacy", LONG_TABLE): (True, None)}
+    resolved = _module(SCRIPT, "make_shims").resolve(
+        "Gestion_Riesgos_Datos", LONG_TABLE, catalogs, "", pg_tables
+    )
+    assert resolved == ("odbc", "gestion_riesgos_legacy", LONG_TABLE)
+
+
 @pytest.mark.parametrize(
     "folder",
     [
@@ -295,6 +356,11 @@ def test_shims_link_every_table_to_postgres_and_counts_match(tmp_path: Path) -> 
         assert "[solo lectura por ODBC]" in dry.stdout.split("link: TbLibre")[1].splitlines()[0]
         shim = folder / "Prueba_Datos.accdb"
         before = shim.stat().st_size
+        hashes = {p.name: _sha256(p) for p in folder.iterdir()}
+        failed = _run(SCRIPT, *shims, "--apply", "--driver", "Controlador inexistente", env=env)
+        assert failed.returncode == 1
+        assert "error: Prueba_Datos.accdb:" in failed.stderr
+        assert {p.name: _sha256(p) for p in folder.iterdir()} == hashes
         applied = _run(SCRIPT, *shims, "--apply", env=env)
         assert applied.returncode == 0, applied.stderr
         output = applied.stdout + applied.stderr
@@ -303,6 +369,7 @@ def test_shims_link_every_table_to_postgres_and_counts_match(tmp_path: Path) -> 
             "TbOtraVinculada: shim 2, pg 2",
             "TbOtra: shim 2, pg 2",
             "TbGrande: shim 300, pg 300",
+            f"{LONG_TABLE}: shim 2, pg 2",
             f"compact: Prueba_Datos.accdb: {before} -> {shim.stat().st_size} bytes",
         ):
             assert line in applied.stdout
@@ -319,7 +386,8 @@ def test_shims_link_every_table_to_postgres_and_counts_match(tmp_path: Path) -> 
         try:
             links = {t.Name: t.Connect[:5] for t in db.TableDefs if not t.Name.startswith("MSys")}
             assert links == dict.fromkeys(
-                ("TbPadre", "TbUnica", "TbLibre", "TbGrande", "TbOtraVinculada"), "ODBC;"
+                ("TbPadre", "TbUnica", "TbLibre", "TbGrande", LONG_TABLE, "TbOtraVinculada"),
+                "ODBC;",
             )
             assert db.OpenRecordset("TbUnica", 2).Updatable
             assert not db.OpenRecordset("TbLibre", 2).Updatable
@@ -328,6 +396,7 @@ def test_shims_link_every_table_to_postgres_and_counts_match(tmp_path: Path) -> 
         again = _run(SCRIPT, *shims, env=env)
         assert again.returncode == 0, again.stderr
         assert f"odbc: TbPadre -> {schemas['Prueba_Datos']}.TbPadre" in again.stdout
+        assert f"odbc: {LONG_TABLE} -> {schemas['Prueba_Datos']}.{LONG_TABLE}" in again.stdout
     finally:
         for schema in schemas.values():
             pg.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
