@@ -242,25 +242,49 @@ def test_a_source_name_over_64_characters_is_reached_through_the_search_path() -
     fits = "T" * (64 - len(schema) - 1)
     assert module.source_name(schema, fits) == f"{schema}.{fits}"
     targets = [(schema, LONG_TABLE), ("noconformidades_legacy", "TbNoConformidades")]
-    assert module.folder_connect("ODBC;X;", targets, {(schema, LONG_TABLE): (True, None)}) == (
+    assert module.folder_connect("ODBC;X;", targets) == (
         'ODBC;X;ConnSettings={SET search_path TO "gestion_riesgos_legacy"};',
         [],
     )
-    assert module.folder_connect("ODBC;X;", targets[1:], {}) == ("ODBC;X;", [])
+    assert module.folder_connect("ODBC;X;", targets[1:]) == ("ODBC;X;", [])
 
 
-def test_a_long_name_in_two_search_path_schemas_is_a_problem() -> None:
+def test_a_search_path_with_more_than_one_schema_is_a_plan_problem() -> None:
+    # Measured: psqlODBC finds a table-only link only in the first schema of the search_path.
     module = _module(SCRIPT, "make_shims")
-    other = "t" * 54
-    targets = [("gestion_riesgos_legacy", LONG_TABLE), ("noconformidades_legacy", other)]
-    pg_tables = dict.fromkeys(
-        [("gestion_riesgos_legacy", LONG_TABLE), ("noconformidades_legacy", LONG_TABLE)]
-    )
-    _, problems = module.folder_connect("ODBC;X;", targets, pg_tables)
+    targets = [("gestion_riesgos_legacy", LONG_TABLE), ("noconformidades_legacy", "t" * 54)]
+    _, problems = module.folder_connect("ODBC;X;", targets)
     assert problems == [
-        f"problem: {LONG_TABLE}: in more than one schema of the search_path"
-        " (gestion_riesgos_legacy, noconformidades_legacy)"
+        "problem: the search_path needs 2 schemas (gestion_riesgos_legacy, noconformidades_legacy),"
+        " and psqlODBC finds a table-only link only in the first"
     ]
+
+
+def test_the_search_path_holds_only_the_schemas_of_long_names() -> None:
+    module = _module(SCRIPT, "make_shims")
+    backends = ("agedys", "expedientes", "gestion_riesgos", "hpst", "noconformidades", "registro")
+    targets = [(f"expedientes_{b}_legacy", "tbcorta") for b in backends]
+    assert module.folder_connect("ODBC;X;", targets) == ("ODBC;X;", [])
+    targets.append(("expedientes_gestion_riesgos_legacy", LONG_TABLE))
+    connect, problems = module.folder_connect("ODBC;X;", targets)
+    setting = 'SET search_path TO "expedientes_gestion_riesgos_legacy"'
+    assert connect == f"ODBC;X;ConnSettings={{{setting}}};"
+    assert problems == []
+
+
+def test_a_connect_string_longer_than_access_accepts_is_a_plan_problem() -> None:
+    module = _module(SCRIPT, "make_shims")
+    limit = module.MAX_CONNECT
+    fits = "ODBC;" + "x" * (limit - 5)
+    assert module.folder_connect(fits, []) == (fits, [])
+    too_long = fits + "y"
+    assert module.folder_connect(too_long, []) == (
+        too_long,
+        [
+            f"problem: the connect string of the links has {limit + 1} characters,"
+            f" over the {limit} that Access accepts"
+        ],
+    )
 
 
 def test_a_link_through_the_search_path_resolves_to_its_schema() -> None:

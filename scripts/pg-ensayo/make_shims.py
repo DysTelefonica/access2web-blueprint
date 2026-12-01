@@ -24,6 +24,9 @@ DB_ATTACH_SAVE_PWD = 131072
 DB_OPEN_SNAPSHOT = 4
 # DAO rejects a longer SourceTableName with error 3001 «Argumento no válido».
 MAX_SOURCE_TABLE_NAME = 64
+# psqlODBC 18 completes this script's connect string with 53 more characters, and DAO rejects
+# the result with «Error reservado (-7778)» when it passes 259: measured 206 accepted, 207 not.
+MAX_CONNECT = 200
 PG_TABLES = """
 SELECT n.nspname, c.relname,
   EXISTS (SELECT 1 FROM pg_index p WHERE p.indrelid = c.oid AND p.indisprimary),
@@ -108,23 +111,29 @@ def source_name(schema: str, table: str) -> str:
     return source if len(source) <= MAX_SOURCE_TABLE_NAME else table
 
 
-def folder_connect(connect: str, targets: list, pg_tables: dict) -> tuple[str, list[str]]:
-    """The Connect of every link in the folder, and the long names it cannot reach unambiguously.
+def folder_connect(connect: str, targets: list) -> tuple[str, list[str]]:
+    """The Connect of every link in the folder, and why it cannot be used.
 
     A table-only SourceTableName is found through search_path. Access reuses one ODBC connection
-    for links to the same server, so every link must carry the same search_path.
+    for links to the same server, so every link must carry the same search_path, and psqlODBC
+    looks a table-only name up only in its first schema: one schema at most.
     """
-    long = sorted({(s, t) for s, t in targets if source_name(s, t) == t})
-    if not long:
-        return connect, []
-    path = sorted({s for s, _ in long})
-    ambiguous = [
-        f"problem: {t}: in more than one schema of the search_path ({', '.join(path)})"
-        for _, t in long
-        if sum((schema, t) in pg_tables for schema in path) > 1
-    ]
-    setting = "SET search_path TO " + ", ".join(quote(schema) for schema in path)
-    return connect + f"ConnSettings={{{setting}}};", ambiguous
+    path = sorted({s for s, t in targets if source_name(s, t) == t})
+    problems = []
+    if len(path) > 1:
+        problems.append(
+            f"problem: the search_path needs {len(path)} schemas ({', '.join(path)}),"
+            " and psqlODBC finds a table-only link only in the first"
+        )
+    if path:
+        setting = "SET search_path TO " + ", ".join(quote(schema) for schema in path)
+        connect += f"ConnSettings={{{setting}}};"
+    if len(connect) > MAX_CONNECT:
+        problems.append(
+            f"problem: the connect string of the links has {len(connect)} characters,"
+            f" over the {MAX_CONNECT} that Access accepts"
+        )
+    return connect, problems
 
 
 def path_schemas(connect: str) -> list[str]:
@@ -380,10 +389,10 @@ def run(args: argparse.Namespace) -> int:
             plans.append((path, problems, links))
         err += closure(catalogs)
         links = [(schema, table) for _, _, plan in plans for _, schema, table, _ in plan]
-        connect, ambiguous = folder_connect(connect, links, pg_tables)
-        err += ambiguous
-        if args.apply and ambiguous:
-            err.append("skipped: every backend: the search_path would be ambiguous")
+        connect, unusable = folder_connect(connect, links)
+        err += unusable
+        if args.apply and unusable:
+            err.append("skipped: every backend: the shared connect string is not usable")
         elif args.apply:
             apply_all(dao, pg, pg_tables, plans, password, connect, out, err)
     for line in out:

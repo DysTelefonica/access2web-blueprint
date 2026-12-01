@@ -1,6 +1,7 @@
-"""Rehearsal of one application in its own prefixed schemas (pg-ensayo/ensayo_app.py, #1854)."""
+"""Rehearsal of one application in its own database (pg-ensayo/ensayo_app.py, #1854)."""
 
 import secrets
+import shlex
 import shutil
 from pathlib import Path
 
@@ -46,28 +47,37 @@ class _FakePg:
 
 
 @pytest.mark.parametrize(
-    ("app", "prefijo", "expected"),
-    [("NoConformidades", None, "noconformidades_"), ("AGEDYS_ECO", None, "agedys_eco_")]
-    + [("HPS", "hps_t2_", "hps_t2_")],
+    ("app", "base_datos", "expected"),
+    [("NoConformidades", None, "a2w_noconformidades"), ("AGEDYS_ECO", None, "a2w_agedys_eco")]
+    + [("HPS", "hps_t2", "hps_t2")],
 )
-def test_the_prefix_is_the_lowercase_application_and_an_underscore(app, prefijo, expected) -> None:
-    assert _app().prefix_for(app, prefijo) == expected
+def test_the_database_is_a2w_and_the_lowercase_application(app, base_datos, expected) -> None:
+    assert _app().database_for(app, base_datos) == expected
 
 
-@pytest.mark.parametrize(("app", "prefijo"), [("Gestión", None), ("HPS", "Hps_"), ("HPS", "")])
-def test_a_prefix_outside_ascii_lowercase_digits_and_underscore_is_refused(app, prefijo) -> None:
+@pytest.mark.parametrize(
+    ("app", "base_datos"),
+    [("Gestión", None), ("Expedientes-2", None), ("HPS", "Hps"), ("HPS", ""), ("HPS", "h" * 64)],
+)
+def test_a_database_outside_ascii_lowercase_digits_and_underscore_is_refused(
+    app, base_datos
+) -> None:
     module = _app()
-    with pytest.raises(module.UsageError, match=r"\[a-z0-9_\]"):
-        module.prefix_for(app, prefijo)
+    with pytest.raises(module.UsageError, match=r"\[a-z0-9_\]\{1,63\}"):
+        module.database_for(app, base_datos)
 
 
-def test_the_schema_is_the_prefix_before_the_owner_legacy_schema() -> None:
-    app = _app()
-    assert app.schema_for("hps_", "HPST") == "hps_hpst_legacy"
-    assert app.schema_for("agedys_eco_", "AGEDYS_DATOS") == "agedys_eco_agedys_legacy"
-    assert len(app.schema_for("p" * 40 + "_", "NoConformidades_Datos")) == 63
-    with pytest.raises(app.UsageError, match="over 63 bytes"):
-        app.schema_for("p" * 41 + "_", "NoConformidades_Datos")
+def test_the_tools_get_the_dsn_with_only_the_database_changed() -> None:
+    dsn = "host=127.0.0.1 port=25432 dbname=a2w_ensayo user=a2w_ensayo password='s3c r;t'"
+    rewritten = _app().dsn_for(dsn, "a2w_hps")
+    keys = dict(item.split("=", 1) for item in shlex.split(rewritten))
+    assert keys == {
+        "host": "127.0.0.1",
+        "port": "25432",
+        "dbname": "a2w_hps",
+        "user": "a2w_ensayo",
+        "password": "s3c r;t",
+    }
 
 
 @pytest.mark.parametrize(
@@ -185,7 +195,10 @@ def test_summary_reports_a_password_in_any_output_without_printing_it() -> None:
 
 @pytest.fixture
 def reference_copy(tmp_path: Path):
-    """A fake reference copy: Prueba_Datos links TbOtra of Otra_Datos; erd.json per backend."""
+    """A fake reference copy: Prueba_Datos links TbOtra of Otra_Datos; erd.json per backend.
+
+    The rehearsal creates the throwaway database t6_<hex>; teardown drops only it.
+    """
     client = pytest.importorskip("win32com.client")
     pyodbc = pytest.importorskip("pyodbc")
     psycopg = pytest.importorskip("psycopg")
@@ -201,29 +214,32 @@ def reference_copy(tmp_path: Path):
         pytest.skip("a2w-pgensayo-postgres is not reachable on 127.0.0.1:25432")
     reference, erd_dir = tmp_path / "ref", tmp_path / "erd"
     reference.mkdir()
-    prefix = f"t6_{secrets.token_hex(4)}_"
+    database = f"t6_{secrets.token_hex(4)}"
     try:
         _build_backends(reference, dao)
         for erd in reference.glob("*.erd.json"):
             (erd_dir / erd.name.split(".")[0]).mkdir(parents=True)
             erd.rename(erd_dir / erd.name.split(".")[0] / "erd.json")
-        yield dao, reference, erd_dir, prefix
+        yield dao, pg, reference, erd_dir, database
     finally:
-        for backend in ("otra", "prueba"):
-            pg.execute(f'DROP SCHEMA IF EXISTS "{prefix}{backend}_legacy" CASCADE')
+        pg.execute(f'DROP DATABASE IF EXISTS "{database}" WITH (FORCE)')
         pg.close()
 
 
 @pytest.mark.integration
-def test_an_application_rehearsal_closes_its_links_and_shims_reach_its_own_schemas(
+def test_an_application_rehearsal_closes_its_links_and_shims_reach_its_own_database(
     reference_copy, tmp_path: Path
 ) -> None:
-    dao, reference, erd_dir, prefix = reference_copy
+    dao, pg, reference, erd_dir, database = reference_copy
     env = {"PGENSAYO_DSN": _dsn(), "DYSFLOW_BACKEND_PASSWORD": ACCDB_PASSWORD}
-    args = ["Prueba", "--backends", "Prueba_Datos", "--prefijo", prefix]
+    args = ["Prueba", "--backends", "Prueba_Datos", "--base-datos", database]
     args += ["--referencia", str(reference), "--erd-dir", str(erd_dir)]
-    result = _run(SCRIPT, *args, "--carpeta-base", str(tmp_path / "datos"), env=env)
+    args += ["--carpeta-base", str(tmp_path / "datos")]
+    query = "SELECT count(*) FROM pg_database WHERE datname = %s"
+    assert pg.execute(query, (database,)).fetchone() == (0,)
+    result = _run(SCRIPT, *args, env=env)
     assert result.returncode == 0, result.stderr
+    assert pg.execute(query, (database,)).fetchone() == (1,)
     folder = tmp_path / "datos" / "Prueba-pg"
     assert sorted(p.name for p in folder.iterdir()) == ["Otra_Datos.accdb", "Prueba_Datos.accdb"]
     for line in (
@@ -236,18 +252,35 @@ def test_an_application_rehearsal_closes_its_links_and_shims_reach_its_own_schem
     output = result.stdout + result.stderr
     assert ACCDB_PASSWORD not in output
     assert _dsn().split("password=")[1] not in output
+    again = _run(SCRIPT, *args, env=env)
+    assert again.returncode == 2
+    assert "use --recargar" in again.stderr
+    # The fixture's own session is in a2w_ensayo: only sessions in this database block a reload.
+    reloaded = _run(SCRIPT, *args, "--recargar", env=env)
+    assert reloaded.returncode == 0, reloaded.stderr
+    psycopg = pytest.importorskip("psycopg")
+    dsn = _app().dsn_for(_dsn(), database)
+    with psycopg.connect(dsn, autocommit=True, application_name="t6_holder") as holder:
+        pid = holder.info.backend_pid
+        refused = _run(SCRIPT, *args, "--recargar", env=env)
+    assert refused.returncode == 2
+    assert f"pid {pid} (t6_holder, 127.0.0.1)" in refused.stderr
+    # Last: ACE keeps its ODBC connection open, which would block a later --recargar.
     db = dao.OpenDatabase(str(folder / "Prueba_Datos.accdb"), False, True, f";PWD={ACCDB_PASSWORD}")
     try:
         links = {t.Name: t.SourceTableName for t in db.TableDefs if not t.Name.startswith("MSys")}
-        assert links["TbOtraVinculada"] == f"{prefix}otra_legacy.tbotra"
-        assert links["TbPadre"] == f"{prefix}prueba_legacy.tbpadre"
-        assert f'search_path TO "{prefix}prueba_legacy"' in db.TableDefs(LONG_TABLE).Connect
+        assert links["TbOtraVinculada"] == "otra_legacy.tbotra"
+        assert links["TbPadre"] == "prueba_legacy.tbpadre"
+        # Booleans only: a failing assert must not print the Connect, which holds the password.
+        connect = db.TableDefs(LONG_TABLE).Connect
+        in_database = f"DATABASE={database};" in connect
+        assert in_database
+        # Unprefixed, prueba_legacy.<LONG_TABLE> fits in 64 characters: no search_path.
+        has_path = "search_path" in connect
+        assert not has_path
         for table, rows in (("TbPadre", 3), ("TbOtraVinculada", 2)):
             records = db.OpenRecordset(f"SELECT COUNT(*) FROM [{table}]", 4)
             assert records.Fields(0).Value == rows
             records.Close()
     finally:
         db.Close()
-    again = _run(SCRIPT, *args, "--carpeta-base", str(tmp_path / "datos"), env=env)
-    assert again.returncode == 2
-    assert "use --recargar" in again.stderr

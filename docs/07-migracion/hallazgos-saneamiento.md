@@ -17,7 +17,7 @@ Campos de cada entrada: Id, fecha, origen, qué pasa, a quién afecta, regla o r
 
 Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirve para recertificar lo que esté certificado si esa prueba no ha pasado, igual que si se descubre algo nuevo».
 
-- **Los criterios de certificación están versionados.** La versión 1 recoge los hallazgos H1 a H18, a 2026-12-01. La versión 2 (2026-12-01) añade H19 y la actualización de H10. Cada hallazgo nuevo que añade o cambia una comprobación abre la versión siguiente, con su fecha.
+- **Los criterios de certificación están versionados.** La versión 1 recoge los hallazgos H1 a H18, a 2026-12-01. La versión 2 (2026-12-01) añade H19 y la actualización de H10. La versión 3 (2026-12-01) añade H20. Cada hallazgo nuevo que añade o cambia una comprobación abre la versión siguiente, con su fecha.
 - **Cada hallazgo declara si obliga a recertificar**, en uno de estos tres valores:
   - «sí, D1 completa», cuando cambian el esquema, los cascarones o el DDL;
   - «sí, solo el check X», cuando es una verificación que las pasadas anteriores no podían ver;
@@ -49,6 +49,7 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 | H17 | Contraseña de PostgreSQL guardada en cada vínculo | B3 | abierto | no |
 | H18 | Herramientas de la flota | B1, B6 | en curso | no |
 | H19 | El ensayo compartido mezcla las evidencias de las aplicaciones que escriben en los mismos esquemas | D1 | resuelto en herramienta | no |
+| H20 | La cadena de conexión de los vínculos tiene un límite de longitud | D1 | resuelto en herramienta | no |
 
 ## Hallazgos
 
@@ -280,11 +281,23 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 - **Origen:** coordinación de [HPS#78](https://github.com/DysTelefonica/HPS/issues/78#issuecomment-7313003647) y [HPS_SOLICITUDES#62](https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/62#issuecomment-7313004650), y las cinco certificaciones en paralelo.
 - **Qué pasa:** con un solo juego de esquemas `<propietario>_legacy`, las aplicaciones que escriben en el mismo backend (HPS y Solicitudes HPS en `hpst` y `solicitudes_hps`; AGEDYS ECO y AGEDYS Técnico en `agedys`) mezclan sus datos y sus evidencias, y tienen que turnarse porque cada certificación termina recargando el ensayo (H15).
 - **A quién afecta:** toda la flota.
-- **Regla o remedio:** cada aplicación se certifica contra su propia copia de los esquemas, `<prefijo><propietario>_legacy`, con su carpeta de cascarones, que monta `scripts/pg-ensayo/ensayo_app.py` (decisión del propietario, 2026-12-01). Así no hacen falta turnos.
+- **Regla o remedio:** una base de datos por aplicación: cada aplicación se certifica contra su propia base, `a2w_<app>`, con los esquemas `<propietario>_legacy` de siempre y su carpeta de cascarones, que monta `scripts/pg-ensayo/ensayo_app.py` (decisión del propietario, 2026-12-01). Así no hacen falta turnos, y `--recargar` solo cuenta las sesiones conectadas a esa base. La primera versión usaba un prefijo en los esquemas, `<prefijo><propietario>_legacy`, y se sustituyó por H20.
 - **Check de la matriz:** D1.
 - **Estado:** resuelto en herramienta.
 - **Obliga a recertificar:** no.
 - **Evidencia:** [comentario en HPS#78](https://github.com/DysTelefonica/HPS/issues/78#issuecomment-7313003647); [comentario en HPS_SOLICITUDES#62](https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/62#issuecomment-7313004650); `scripts/pg-ensayo/README.md`, sección «Ensayo por aplicación».
+
+### H20. La cadena de conexión de los vínculos tiene un límite de longitud
+
+- **Fecha:** 2026-12-01.
+- **Origen:** ensayo por aplicación de Expedientes (11 backends, prefijo `expedientes_`) y de Condor (12 backends, prefijo `condor_`), 2026-12-01.
+- **Qué pasa:** DAO rechaza el primer vínculo de cada backend con «Error reservado (-7778)». Con el prefijo, más tablas pasan de los 64 caracteres de H2 y el `search_path` necesita cinco esquemas en Expedientes y tres en Condor: la cadena tiene 344 y 253 caracteres. psqlODBC 18 le añade 53 caracteres al guardarla, y DAO acepta 206 y rechaza 207, medido con un vínculo por proceso, porque Access reutiliza la primera conexión del proceso. Además, psqlODBC busca un vínculo con solo el nombre de la tabla únicamente en el primer esquema del `search_path` (medido: con dos esquemas, la tabla del segundo falla con el error 3146), así que un `search_path` con varios esquemas tampoco sirve aunque quepa. Un prefijo más corto no basta: con `ex_`, Expedientes sigue necesitando cuatro esquemas.
+- **A quién afecta:** toda aplicación cuyos backends tengan tablas de nombre largo en más de un esquema.
+- **Regla o remedio:** una base de datos por aplicación (H19), con los nombres de esquema sin prefijo: así el `search_path` necesita como mucho un esquema, `gestion_riesgos_legacy`, como en el ensayo compartido. `make_shims.py` da como `problem:` del plan un `search_path` de más de un esquema y una cadena de más de 200 caracteres, y entonces `--apply` no modifica ningún backend. Con una base por aplicación, Expedientes (11 backends), Condor (12), Lanzadera (2) y Seguridad (3) se convierten y verifican sin diferencias.
+- **Check de la matriz:** D1.
+- **Estado:** resuelto en herramienta.
+- **Obliga a recertificar:** no.
+- **Evidencia:** `scripts/pg-ensayo/README.md`; `tests/test_pg_ensayo_shims.py`; `tests/test_pg_ensayo_app.py`.
 
 ## Pendiente de decidir
 
