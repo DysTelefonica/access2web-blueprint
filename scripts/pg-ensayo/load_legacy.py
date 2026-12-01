@@ -2,10 +2,12 @@
 
 The source is copied to a fresh temporary directory and only the copy is opened, read-only
 (docs/07-migracion/fase-0/copia-referencia.md). The tables must already exist (erd_to_ddl.py).
-Usage: scripts/pg-ensayo/README.md. Exit 1 on a row-count mismatch, 2 on usage or I/O errors.
+Usage: scripts/pg-ensayo/README.md. Exit 1 on a row-count or value mismatch (or on U+0000 with
+--strict-nul), 2 on usage or I/O errors.
 """
 
 import argparse
+import collections
 import datetime
 import json
 import os
@@ -16,21 +18,30 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from erd_to_ddl import DB_AUTO_INCR_FIELD, default_schema, quote  # noqa: E402
+from erd_to_ddl import DB_AUTO_INCR_FIELD, TEXT_TYPES, default_schema, quote  # noqa: E402
 
 ACE_DRIVER = "Microsoft Access Driver (*.mdb, *.accdb)"
 DB_BOOLEAN, DB_DATE, DB_BINARY, DB_GUID, DB_VARBINARY = 1, 8, 11, 15, 17
 FETCH_ROWS = 1000
+NUL_SAMPLE_ROWS = 20
 
 
 class UsageError(Exception):
     """Exit 2: wrong arguments, unreadable source or unreachable target."""
 
 
-def convert(value, access_type: int):
-    """Turn a value read through the Access ODBC driver into the target column's type."""
+def convert(value, access_type: int, nuls: collections.Counter | None = None, key=None):
+    """Turn a value read through the Access ODBC driver into the target column's type.
+
+    Access text and memo may hold U+0000, which PostgreSQL text cannot: it is removed and the
+    value counted in nuls[key].
+    """
     if value is None:
         return None
+    if access_type in TEXT_TYPES and "\x00" in value:
+        if nuls is not None:
+            nuls[key] += 1
+        return value.replace("\x00", "")
     if access_type == DB_BOOLEAN:
         return bool(value)  # Access stores True as -1.
     if access_type == DB_DATE:
@@ -78,8 +89,36 @@ def access_count(access, table: str) -> int:
     return access.execute(f"SELECT COUNT(*) FROM [{table}]").fetchone()[0]
 
 
-def load_table(access, pg, schema: str, table: dict, errors: list[str]) -> None:
+def primary_key(table: dict) -> list[str]:
+    return next((i["fields"] for i in table["indexes"] if i["primary"]), [])
+
+
+def check_nul_values(pg, schema: str, tables: list[dict], samples: dict) -> list[str]:
+    """Compare each sampled NUL-affected value in PostgreSQL with the Access value minus U+0000."""
+    keys = {t["name"]: primary_key(t) for t in tables}
+    problems = []
+    for (table, field), sample in sorted(samples.items()):
+        target, column = f"{quote(schema)}.{quote(table)}", quote(field)
+        for key_values, expected in sample:
+            if keys[table]:
+                where = " AND ".join(f"{quote(k)} = %s" for k in keys[table])
+                rows = pg.execute(f"SELECT {column} FROM {target} WHERE {where}", key_values)
+                found = [r[0] for r in rows] == [expected]
+            else:
+                found = (
+                    pg.execute(
+                        f"SELECT count(*) FROM {target} WHERE {column} = %s", (expected,)
+                    ).fetchone()[0]
+                    > 0
+                )
+            if not found:
+                problems.append(f"value mismatch: {table}.{field}: key {list(key_values)}")
+    return problems
+
+
+def load_table(access, pg, schema: str, table: dict, errors: list[str], nuls, samples) -> None:
     fields = table["fields"]
+    positions = [[f["name"] for f in fields].index(name) for name in primary_key(table)]
     names = ", ".join(f"[{f['name']}]" for f in fields)
     columns = ", ".join(quote(f["name"]) for f in fields)
     cursor = access.execute(f"SELECT {names} FROM [{table['name']}]")
@@ -89,12 +128,18 @@ def load_table(access, pg, schema: str, table: dict, errors: list[str]) -> None:
         with pg.cursor().copy(f"COPY {target} ({columns}) FROM STDIN") as copy:
             while rows := cursor.fetchmany(FETCH_ROWS):
                 for row in rows:
-                    converted = []
+                    converted, stripped = [], []
                     for field, value in zip(fields, row, strict=True):
+                        key = (table["name"], field["name"])
+                        before = nuls[key]
                         try:
-                            converted.append(convert(value, field["type"]))
+                            converted.append(convert(value, field["type"], nuls, key))
                         except ValueError as error:
                             raise ValueError(f"{table['name']}.{field['name']}: {error}") from None
+                        if nuls[key] != before and len(samples[key]) < NUL_SAMPLE_ROWS:
+                            stripped.append((key, converted[-1]))
+                    for key, value in stripped:
+                        samples[key].append((tuple(converted[p] for p in positions), value))
                     copy.write_row(converted)
     except Exception as error:  # noqa: BLE001 - every failure is reported and the table rolled back
         pg.execute("ROLLBACK TO SAVEPOINT load_table")
@@ -132,6 +177,8 @@ def run(args: argparse.Namespace) -> int:
     except psycopg.Error as error:
         raise UsageError(f"cannot connect through {args.dsn_env}: {type(error).__name__}") from None
     errors: list[str] = []
+    nuls: collections.Counter = collections.Counter()
+    samples: dict = collections.defaultdict(list)
     with tempfile.TemporaryDirectory(prefix="a2w-load-") as workdir, pg:
         access = open_copy(args.accdb, Path(workdir), os.environ.get(args.password_env, ""))
         try:
@@ -154,7 +201,8 @@ def run(args: argparse.Namespace) -> int:
                     targets = ", ".join(f"{quote(schema)}.{quote(t['name'])}" for t in tables)
                     pg.execute(f"TRUNCATE {targets}")
                 for table in tables:
-                    load_table(access, pg, schema, table, errors)
+                    load_table(access, pg, schema, table, errors, nuls, samples)
+                errors += check_nul_values(pg, schema, tables, samples)
                 for table in tables:
                     target = f"{quote(schema)}.{quote(table['name'])}"
                     pg_rows = pg.execute(f"SELECT count(*) FROM {target}").fetchone()[0]
@@ -162,6 +210,11 @@ def run(args: argparse.Namespace) -> int:
         finally:
             access.close()
         lines, code = report(counts)
+        nul_fields = [(f"{t}.{f}", n) for (t, f), n in sorted(nuls.items())]
+        if args.strict_nul:
+            errors += [f"error: --strict-nul: {k} = {n} valores con NUL" for k, n in nul_fields]
+        else:
+            lines += [f"NUL eliminados: {k} = {n} valores" for k, n in nul_fields]
         code = 1 if errors else code
         if code or args.dry_run:
             pg.rollback()
@@ -185,6 +238,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dsn-env", default="PGENSAYO_DSN")
     parser.add_argument("--password-env", default="DYSFLOW_BACKEND_PASSWORD")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--strict-nul", action="store_true")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
