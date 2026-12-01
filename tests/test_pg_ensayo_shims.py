@@ -1,7 +1,9 @@
 """Backends-cascarón: ODBC links to <owner>_legacy (scripts/pg-ensayo/make_shims.py, #1854)."""
 
 import importlib.util
+import json
 import os
+import secrets
 import subprocess
 import sys
 from pathlib import Path
@@ -10,6 +12,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "pg-ensayo" / "make_shims.py"
+LOADER = ROOT / "scripts" / "pg-ensayo" / "load_legacy.py"
+DDL_SCRIPT = ROOT / "scripts" / "pg-ensayo" / "erd_to_ddl.py"
+PGENSAYO_ENV = Path.home() / ".a2w" / "pgensayo.env"
+PG_DRIVER = "PostgreSQL Unicode(x64)"
+ACCDB_PASSWORD = "t5-" + secrets.token_hex(6)
 REF = r"MS Access;DATABASE=C:\00repos\access2web-datos"
 # Shapes taken from the TableDefs of the reference copy of NoConformidades_Datos and its peers.
 CATALOGS = {
@@ -51,8 +58,90 @@ def _run(script: Path, *args: str, env: dict | None = None) -> subprocess.Comple
     )
 
 
+def _dsn() -> str:
+    for line in PGENSAYO_ENV.read_text(encoding="utf-8").splitlines():
+        if line.startswith("PGENSAYO_PASSWORD="):
+            password = line.split("=", 1)[1].strip()
+            return (
+                f"host=127.0.0.1 port=25432 dbname=a2w_ensayo user=a2w_ensayo password={password}"
+            )
+    raise LookupError("PGENSAYO_PASSWORD")
+
+
 def _resolve(table: str, backend: str = "NoConformidades_Datos", prefix: str = ""):
     return _module(SCRIPT, "make_shims").resolve(backend, table, CATALOGS, prefix)
+
+
+def _field(name: str, type_: int, attributes: int = 1) -> dict:
+    size = 4 if type_ == 4 else 20
+    return {"name": name, "type": type_, "size": size, "required": False, "defaultValue": ""} | {
+        "attributes": attributes
+    }
+
+
+def _erd(*tables: tuple) -> dict:
+    entries = []
+    for name, fields, indexes in tables:
+        entries.append({"name": name, "linked": False, "fields": fields, "indexes": indexes})
+    return {"tables": entries, "relations": []}
+
+
+def _build_backends(folder: Path, dao):
+    """Otra_Datos owns TbOtra; Prueba_Datos has four local tables and a link to TbOtra.
+
+    TbGrande holds about 1 MB so that compaction after the conversion must shrink the file.
+    """
+    locale = f";LANGID=0x0409;CP=1252;COUNTRY=0;pwd={ACCDB_PASSWORD}"
+    pk = [{"name": "PrimaryKey", "primary": True, "unique": True, "fields": ["IDPadre"]}]
+    unique = [{"name": "Codigo", "primary": False, "unique": True, "fields": ["Codigo"]}]
+    erds = {
+        "Otra_Datos": _erd(
+            (
+                "TbOtra",
+                [_field("IDOtra", 4, 17), _field("Texto", 10)],
+                [pk[0] | {"fields": ["IDOtra"]}],
+            )
+        ),
+        "Prueba_Datos": _erd(
+            ("TbPadre", [_field("IDPadre", 4, 17), _field("Nombre", 10)], pk),
+            ("TbUnica", [_field("Codigo", 10)], unique),
+            ("TbLibre", [_field("IDPadre", 4), _field("Nota", 10)], []),
+            (
+                "TbGrande",
+                [_field("IDGrande", 4, 17), _field("Texto", 12)],
+                [pk[0] | {"fields": ["IDGrande"]}],
+            ),
+        ),
+    }
+    statements = {
+        "Otra_Datos": [
+            "CREATE TABLE TbOtra (IDOtra COUNTER CONSTRAINT PrimaryKey PRIMARY KEY,"
+            " Texto TEXT(20))",
+            "INSERT INTO TbOtra (Texto) VALUES ('a')",
+            "INSERT INTO TbOtra (Texto) VALUES ('b')",
+        ],
+        "Prueba_Datos": [
+            "CREATE TABLE TbPadre (IDPadre COUNTER CONSTRAINT PrimaryKey PRIMARY KEY,"
+            " Nombre TEXT(20))",
+            "CREATE TABLE TbUnica (Codigo TEXT(20) CONSTRAINT Codigo UNIQUE)",
+            "CREATE TABLE TbLibre (IDPadre LONG CONSTRAINT FkPadre REFERENCES TbPadre (IDPadre),"
+            " Nota TEXT(20))",
+        ]
+        + [f"INSERT INTO TbPadre (Nombre) VALUES ('{n}')" for n in ("uno", "dos", "tres")]
+        + ["INSERT INTO TbUnica (Codigo) VALUES ('A')", "INSERT INTO TbUnica (Codigo) VALUES ('B')"]
+        + ["INSERT INTO TbLibre (IDPadre, Nota) VALUES (1, 'n')"]
+        + ["CREATE TABLE TbGrande (IDGrande COUNTER CONSTRAINT PrimaryKey PRIMARY KEY, Texto MEMO)"]
+        + [f"INSERT INTO TbGrande (Texto) VALUES ('{f'x{i}' * 400}')" for i in range(300)],
+    }
+    for backend, sqls in statements.items():
+        db = dao.CreateDatabase(str(folder / f"{backend}.accdb"), locale, 128)
+        for sql in sqls:
+            db.Execute(sql)
+        if backend == "Prueba_Datos":
+            connect = f";DATABASE={folder / 'Otra_Datos.accdb'};PWD={ACCDB_PASSWORD}"
+            db.TableDefs.Append(db.CreateTableDef("TbOtraVinculada", 0, "TbOtra", connect))
+        db.Close()
+        (folder / f"{backend}.erd.json").write_text(json.dumps(erds[backend]), encoding="utf-8")
 
 
 @pytest.mark.parametrize(
@@ -99,7 +188,7 @@ def test_dry_run_plan_marks_pseudo_index_read_only_and_missing_targets() -> None
         ("expedientes_legacy", "TbExpedientes"): (False, ["IDExpediente"]),
         ("gestion_riesgos_legacy", "TbProyectos"): (False, None),
     }
-    lines, problems = module.plan_backend("Expedientes_datos", CATALOGS, "", pg_tables)
+    lines, problems, links = module.plan_backend("Expedientes_datos", CATALOGS, "", pg_tables)
     assert lines == [
         "== Expedientes_datos.accdb",
         "link: TbExpedientes -> expedientes_legacy.TbExpedientes [pseudo-index IDExpediente]",
@@ -110,11 +199,26 @@ def test_dry_run_plan_marks_pseudo_index_read_only_and_missing_targets() -> None
         f"problem: Expedientes_datos: TbComunicados: {missing.format('AGEDYS_DATOS.accdb')}",
         f"problem: Expedientes_datos: TbUsuarios_HPS: {missing.format('HPST.accdb')}",
     ]
-    _, problems = module.plan_backend("Gestion_Riesgos_Datos", CATALOGS, "", {})
+    assert links == [
+        ("TbExpedientes", "expedientes_legacy", "TbExpedientes", ["IDExpediente"]),
+        ("TbGestionRiesgos", "gestion_riesgos_legacy", "TbProyectos", None),
+    ]
+    _, problems, links = module.plan_backend("Gestion_Riesgos_Datos", CATALOGS, "", {})
     assert problems == [
         "problem: Gestion_Riesgos_Datos: TbProyectos:"
         " gestion_riesgos_legacy.TbProyectos not in PostgreSQL"
     ]
+    assert links == []
+
+
+def test_connect_string_is_dsn_less_with_the_password_braced() -> None:
+    module = _module(SCRIPT, "make_shims")
+    dsn = "host=127.0.0.1 port=25432 dbname=a2w_ensayo user=a2w_ensayo password='s3c;r}t'"
+    connect = module.odbc_connect(dsn, PG_DRIVER)
+    assert connect == (
+        "ODBC;DRIVER={PostgreSQL Unicode(x64)};SERVER=127.0.0.1;PORT=25432;"
+        "DATABASE=a2w_ensayo;UID=a2w_ensayo;PWD={s3c;r}}t};"
+    )
 
 
 @pytest.mark.parametrize(
@@ -145,3 +249,86 @@ def test_folder_with_an_open_backend_lock_is_refused(tmp_path: Path) -> None:
     assert result.returncode == 2
     assert "Prueba_Datos.laccdb" in result.stderr
     assert (tmp_path / "Prueba_Datos.accdb").read_bytes() == b""
+
+
+@pytest.mark.integration
+def test_shims_link_every_table_to_postgres_and_counts_match(tmp_path: Path) -> None:
+    client = pytest.importorskip("win32com.client")
+    pyodbc = pytest.importorskip("pyodbc")
+    psycopg = pytest.importorskip("psycopg")
+    if PG_DRIVER not in pyodbc.drivers() or not PGENSAYO_ENV.is_file():
+        pytest.skip("psqlODBC x64 or .a2w/pgensayo.env is missing on this machine")
+    try:
+        dao = client.Dispatch("DAO.DBEngine.120")
+    except Exception as error:  # noqa: BLE001 - any COM failure means ACE DAO is unusable here
+        pytest.skip(f"ACE DAO is not available: {error}")
+    try:
+        pg = psycopg.connect(_dsn(), autocommit=True, connect_timeout=5)
+    except psycopg.OperationalError:
+        pytest.skip("a2w-pgensayo-postgres is not reachable on 127.0.0.1:25432")
+    ddl = _module(DDL_SCRIPT, "erd_to_ddl")
+    prefix = f"t5_check_{secrets.token_hex(4)}_"
+    schemas = {b: prefix + ddl.default_schema(b) for b in ("Otra_Datos", "Prueba_Datos")}
+    env = {"T5_DSN": _dsn(), "T5_ACCDB_PASSWORD": ACCDB_PASSWORD}
+    common = ["--dsn-env", "T5_DSN", "--password-env", "T5_ACCDB_PASSWORD"]
+    folder = tmp_path / "copias"
+    folder.mkdir()
+    types = json.loads(ddl.MAPPING.read_text(encoding="utf-8"))["types"]
+    try:
+        _build_backends(folder, dao)
+        for backend, schema in schemas.items():
+            erd_path = folder / f"{backend}.erd.json"
+            erd = json.loads(erd_path.read_text(encoding="utf-8"))
+            pg.execute(ddl.generate(erd, backend, schema, "none", types)[0])
+            args = [str(folder / f"{backend}.accdb"), "--erd", str(erd_path), "--backend", backend]
+            loaded = _run(LOADER, *args, "--schema", schema, *common, env=env)
+            assert loaded.returncode == 0, loaded.stderr
+            erd_path.unlink()
+        shims = [str(folder), "--schema-prefix", prefix, *common]
+        dry = _run(SCRIPT, *shims, env=env)
+        assert dry.returncode == 0, dry.stderr
+        assert f"link: TbOtraVinculada -> {schemas['Otra_Datos']}.TbOtra" in dry.stdout
+        assert (
+            f"link: TbUnica -> {schemas['Prueba_Datos']}.TbUnica [pseudo-index Codigo]"
+            in dry.stdout
+        )
+        assert "[solo lectura por ODBC]" in dry.stdout.split("link: TbLibre")[1].splitlines()[0]
+        shim = folder / "Prueba_Datos.accdb"
+        before = shim.stat().st_size
+        applied = _run(SCRIPT, *shims, "--apply", env=env)
+        assert applied.returncode == 0, applied.stderr
+        output = applied.stdout + applied.stderr
+        for line in (
+            "TbPadre: shim 3, pg 3",
+            "TbOtraVinculada: shim 2, pg 2",
+            "TbOtra: shim 2, pg 2",
+            "TbGrande: shim 300, pg 300",
+            f"compact: Prueba_Datos.accdb: {before} -> {shim.stat().st_size} bytes",
+        ):
+            assert line in applied.stdout
+        assert shim.stat().st_size < before // 2
+        assert sorted(p.name for p in folder.iterdir()) == [
+            "Otra_Datos.accdb",
+            "Prueba_Datos.accdb",
+        ]
+        with pytest.raises(Exception, match="(?i)contrase|password"):
+            dao.OpenDatabase(str(shim), False, True, ";PWD=")
+        assert ACCDB_PASSWORD not in output
+        assert _dsn().split("password=")[1] not in output
+        db = dao.OpenDatabase(str(shim), False, True, f";PWD={ACCDB_PASSWORD}")
+        try:
+            links = {t.Name: t.Connect[:5] for t in db.TableDefs if not t.Name.startswith("MSys")}
+            assert links == dict.fromkeys(
+                ("TbPadre", "TbUnica", "TbLibre", "TbGrande", "TbOtraVinculada"), "ODBC;"
+            )
+            assert db.OpenRecordset("TbUnica", 2).Updatable
+            assert not db.OpenRecordset("TbLibre", 2).Updatable
+        finally:
+            db.Close()
+        again = _run(SCRIPT, *shims, env=env)
+        assert again.returncode == 0, again.stderr
+        assert f"odbc: TbPadre -> {schemas['Prueba_Datos']}.TbPadre" in again.stdout
+    finally:
+        for schema in schemas.values():
+            pg.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+        pg.close()
