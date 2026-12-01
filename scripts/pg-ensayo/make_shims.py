@@ -1,7 +1,8 @@
 """Turn copies of Access backends into shims: every table becomes an ODBC link to PostgreSQL.
 
-Each table keeps its name and points at the <owner>_legacy schema of the backend that owns it
-(#1854, D92), without chains. Works only on a folder of copies. Usage: scripts/pg-ensayo/README.md.
+Each table keeps its Access name and points at the lowercase table erd_to_ddl.py created in the
+<owner>_legacy schema of the backend that owns it (#1854, D92), without chains. Works only on a
+folder of copies. Usage: scripts/pg-ensayo/README.md.
 Exit 1 on a missing target, a failed link or a count mismatch; 2 on usage or I/O errors.
 """
 
@@ -15,7 +16,7 @@ import time
 from pathlib import Path, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).parent))
-from erd_to_ddl import default_schema, quote  # noqa: E402
+from erd_to_ddl import default_schema, pg_name, quote  # noqa: E402
 
 REFERENCE_COPY = PureWindowsPath(r"C:\00repos\access2web-datos")
 SHARED_FOLDER = PureWindowsPath(r"C:\00repos\datos")
@@ -171,7 +172,7 @@ def resolve(
         connect, source = catalogs[owner][found]
         kind, detail = classify(connect)
         if kind == "local":
-            return "link", prefix + default_schema(owner), found
+            return "link", prefix + default_schema(owner), pg_name(found)
         if kind == "odbc":
             schema, target = odbc_target(connect, source, pg_tables)
             return ("odbc" if len(seen) == 1 else "link"), schema, target

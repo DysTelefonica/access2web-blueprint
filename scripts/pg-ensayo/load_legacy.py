@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from erd_to_ddl import DB_AUTO_INCR_FIELD, TEXT_TYPES, default_schema, quote  # noqa: E402
+from erd_to_ddl import DB_AUTO_INCR_FIELD, TEXT_TYPES, default_schema, pg_name, quote  # noqa: E402
 
 ACE_DRIVER = "Microsoft Access Driver (*.mdb, *.accdb)"
 DB_BOOLEAN, DB_DATE, DB_BINARY, DB_GUID, DB_VARBINARY = 1, 8, 11, 15, 17
@@ -98,10 +98,10 @@ def check_nul_values(pg, schema: str, tables: list[dict], samples: dict) -> list
     keys = {t["name"]: primary_key(t) for t in tables}
     problems = []
     for (table, field), sample in sorted(samples.items()):
-        target, column = f"{quote(schema)}.{quote(table)}", quote(field)
+        target, column = f"{quote(schema)}.{quote(pg_name(table))}", quote(pg_name(field))
         for key_values, expected in sample:
             if keys[table]:
-                where = " AND ".join(f"{quote(k)} = %s" for k in keys[table])
+                where = " AND ".join(f"{quote(pg_name(k))} = %s" for k in keys[table])
                 rows = pg.execute(f"SELECT {column} FROM {target} WHERE {where}", key_values)
                 found = [r[0] for r in rows] == [expected]
             else:
@@ -120,9 +120,9 @@ def load_table(access, pg, schema: str, table: dict, errors: list[str], nuls, sa
     fields = table["fields"]
     positions = [[f["name"] for f in fields].index(name) for name in primary_key(table)]
     names = ", ".join(f"[{f['name']}]" for f in fields)
-    columns = ", ".join(quote(f["name"]) for f in fields)
+    columns = ", ".join(quote(pg_name(f["name"])) for f in fields)
     cursor = access.execute(f"SELECT {names} FROM [{table['name']}]")
-    target = f"{quote(schema)}.{quote(table['name'])}"
+    target = f"{quote(schema)}.{quote(pg_name(table['name']))}"
     pg.execute("SAVEPOINT load_table")
     try:
         with pg.cursor().copy(f"COPY {target} ({columns}) FROM STDIN") as copy:
@@ -147,11 +147,11 @@ def load_table(access, pg, schema: str, table: dict, errors: list[str], nuls, sa
         return
     for field in fields:
         if field["attributes"] & DB_AUTO_INCR_FIELD:
-            column = quote(field["name"])
+            column = quote(pg_name(field["name"]))
             pg.execute(
                 f"SELECT setval(pg_get_serial_sequence(%s, %s), COALESCE(MAX({column}), 1),"
                 f" MAX({column}) IS NOT NULL) FROM {target}",
-                (target, field["name"]),
+                (target, pg_name(field["name"])),
             )
 
 
@@ -189,7 +189,7 @@ def run(args: argparse.Namespace) -> int:
                     (schema,),
                 )
             }
-            missing = [t["name"] for t in tables if t["name"] not in existing]
+            missing = [t["name"] for t in tables if pg_name(t["name"]) not in existing]
             if missing:
                 raise UsageError(f"tables missing in {schema} (apply erd_to_ddl.py): {missing}")
             counts: list[tuple[str, int, int | None]] = []
@@ -198,13 +198,15 @@ def run(args: argparse.Namespace) -> int:
             else:
                 pg.execute("SET LOCAL session_replication_role = replica")
                 if tables:
-                    targets = ", ".join(f"{quote(schema)}.{quote(t['name'])}" for t in tables)
+                    targets = ", ".join(
+                        f"{quote(schema)}.{quote(pg_name(t['name']))}" for t in tables
+                    )
                     pg.execute(f"TRUNCATE {targets}")
                 for table in tables:
                     load_table(access, pg, schema, table, errors, nuls, samples)
                 errors += check_nul_values(pg, schema, tables, samples)
                 for table in tables:
-                    target = f"{quote(schema)}.{quote(table['name'])}"
+                    target = f"{quote(schema)}.{quote(pg_name(table['name']))}"
                     pg_rows = pg.execute(f"SELECT count(*) FROM {target}").fetchone()[0]
                     counts.append((table["name"], access_count(access, table["name"]), pg_rows))
         finally:

@@ -279,7 +279,7 @@ def test_fixture_backend_loads_into_a_throwaway_schema(tmp_path: Path) -> None:
         dry = _run(*args, "--dry-run", env=env)
         assert dry.returncode == 0, dry.stderr
         assert "TbPadre: access 2" in dry.stdout
-        assert connection.execute(f'SELECT count(*) FROM "{schema}"."TbPadre"').fetchone()[0] == 0
+        assert connection.execute(f'SELECT count(*) FROM "{schema}".TbPadre').fetchone()[0] == 0
         for _ in range(2):
             loaded = _run(*args, env=env)
             assert loaded.returncode == 0, loaded.stderr
@@ -289,18 +289,19 @@ def test_fixture_backend_loads_into_a_throwaway_schema(tmp_path: Path) -> None:
         assert ACCDB_PASSWORD not in loaded.stdout + loaded.stderr
         assert dsn.split("password=")[1] not in loaded.stdout + loaded.stderr
         rows = connection.execute(
-            'SELECT "IDPadre", "Nombre", "Activo", "Alta", "Notas", "Foto"'
-            f' FROM "{schema}"."TbPadre" ORDER BY "IDPadre"'
+            # Unquoted, as ACE sends them: the tables and columns are created lowercase.
+            "SELECT IDPadre, Nombre, Activo, Alta, Notas, Foto"
+            f' FROM "{schema}".TbPadre ORDER BY IDPadre'
         ).fetchall()
         assert rows == [
             (1, "Uno", True, datetime.datetime(2024, 2, 29, 13, 45, 10), "ñ" * 300, b"\x00\x01"),
             (3, "Tres", True, datetime.datetime(1999, 12, 31), "", None),
         ]
         assert connection.execute(
-            f'SELECT "IDPadre" FROM "{schema}"."TbHijo" ORDER BY "IDHijo"'
+            f'SELECT IDPadre FROM "{schema}".TbHijo ORDER BY IDHijo'
         ).fetchall() == [(3,), (1,), (3,)]
         for table, column, expected in (("TbPadre", "IDPadre", 4), ("TbVacia", "IDVacia", 1)):
-            sequence = f"pg_get_serial_sequence('\"{schema}\".\"{table}\"', '{column}')"
+            sequence = f"pg_get_serial_sequence('\"{schema}\".{table}', '{column.lower()}')"
             assert connection.execute(f"SELECT nextval({sequence})").fetchone()[0] == expected
         assert _sha256(source) == before
         assert sorted(p.name for p in tmp_path.iterdir()) == ["Prueba_Datos.accdb"]
@@ -319,7 +320,7 @@ def test_nul_in_text_and_memo_is_stripped_reported_and_value_checked(nul_backend
     assert "NUL eliminados: TbPadre.Notas = 1 valores" in loaded.stdout
     assert "Prueba_Datos -> " + schema + ": committed" in loaded.stderr
     assert connection.execute(
-        f'SELECT "Nombre", "Notas" FROM "{schema}"."TbPadre" ORDER BY "IDPadre"'
+        f'SELECT Nombre, Notas FROM "{schema}".TbPadre ORDER BY IDPadre'
     ).fetchall() == [("Uno", "ñ" * 300), ("Tres", "abc")]
 
 
@@ -332,4 +333,4 @@ def test_strict_nul_exits_1_listing_the_fields_and_loads_nothing(nul_backend) ->
     assert "error: --strict-nul: TbPadre.Notas = 1 valores con NUL" in strict.stderr
     assert "NUL eliminados" not in strict.stdout
     assert "Prueba_Datos -> " + schema + ": rolled back" in strict.stderr
-    assert connection.execute(f'SELECT count(*) FROM "{schema}"."TbPadre"').fetchone()[0] == 0
+    assert connection.execute(f'SELECT count(*) FROM "{schema}".TbPadre').fetchone()[0] == 0

@@ -4,9 +4,11 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -19,6 +21,8 @@ PGENSAYO_ENV = Path.home() / ".a2w" / "pgensayo.env"
 PG_DRIVER = "PostgreSQL Unicode(x64)"
 # Gestion_Riesgos_Datos table whose "<schema>.<table>" passes the 64 characters of SourceTableName.
 LONG_TABLE = "TbValoresPosiblesPlazoCalidadCosteVulnerabilidad"
+DB_FAIL_ON_ERROR = 128
+DB_OPEN_SNAPSHOT = 4
 ACCDB_PASSWORD = "t5-" + secrets.token_hex(6)
 REF = r"MS Access;DATABASE=C:\00repos\access2web-datos"
 # Shapes taken from the TableDefs of the reference copy of NoConformidades_Datos and its peers.
@@ -157,10 +161,10 @@ def _build_backends(folder: Path, dao):
 @pytest.mark.parametrize(
     ("table", "expected"),
     [
-        ("TbNoConformidades", ("link", "noconformidades_legacy", "TbNoConformidades")),
-        ("TbExpedientes", ("link", "expedientes_legacy", "TbExpedientes")),
-        ("tbproyectos", ("link", "gestion_riesgos_legacy", "TbProyectos")),
-        ("TbProyectosVia", ("link", "gestion_riesgos_legacy", "TbProyectos")),
+        ("TbNoConformidades", ("link", "noconformidades_legacy", "tbnoconformidades")),
+        ("TbExpedientes", ("link", "expedientes_legacy", "tbexpedientes")),
+        ("tbproyectos", ("link", "gestion_riesgos_legacy", "tbproyectos")),
+        ("TbProyectosVia", ("link", "gestion_riesgos_legacy", "tbproyectos")),
         ("TbYaPg", ("odbc", "noconformidades_legacy", "TbYaPg")),
         ("TbHoja", ("untouched", "Excel 12.0 Xml", "")),
     ],
@@ -195,14 +199,14 @@ def test_a_closed_folder_has_no_closure_lines() -> None:
 def test_dry_run_plan_marks_pseudo_index_read_only_and_missing_targets() -> None:
     module = _module(SCRIPT, "make_shims")
     pg_tables = {
-        ("expedientes_legacy", "TbExpedientes"): (False, ["IDExpediente"]),
-        ("gestion_riesgos_legacy", "TbProyectos"): (False, None),
+        ("expedientes_legacy", "tbexpedientes"): (False, ["idexpediente"]),
+        ("gestion_riesgos_legacy", "tbproyectos"): (False, None),
     }
     lines, problems, links = module.plan_backend("Expedientes_datos", CATALOGS, "", pg_tables)
     assert lines == [
         "== Expedientes_datos.accdb",
-        "link: TbExpedientes -> expedientes_legacy.TbExpedientes [pseudo-index IDExpediente]",
-        "link: TbGestionRiesgos -> gestion_riesgos_legacy.TbProyectos [solo lectura por ODBC]",
+        "link: TbExpedientes -> expedientes_legacy.tbexpedientes [pseudo-index idexpediente]",
+        "link: TbGestionRiesgos -> gestion_riesgos_legacy.tbproyectos [solo lectura por ODBC]",
     ]
     missing = "owner backend {} is not in the folder"
     assert problems == [
@@ -210,13 +214,13 @@ def test_dry_run_plan_marks_pseudo_index_read_only_and_missing_targets() -> None
         f"problem: Expedientes_datos: TbUsuarios_HPS: {missing.format('HPST.accdb')}",
     ]
     assert links == [
-        ("TbExpedientes", "expedientes_legacy", "TbExpedientes", ["IDExpediente"]),
-        ("TbGestionRiesgos", "gestion_riesgos_legacy", "TbProyectos", None),
+        ("TbExpedientes", "expedientes_legacy", "tbexpedientes", ["idexpediente"]),
+        ("TbGestionRiesgos", "gestion_riesgos_legacy", "tbproyectos", None),
     ]
     _, problems, links = module.plan_backend("Gestion_Riesgos_Datos", CATALOGS, "", {})
     assert problems == [
         "problem: Gestion_Riesgos_Datos: TbProyectos:"
-        " gestion_riesgos_legacy.TbProyectos not in PostgreSQL"
+        " gestion_riesgos_legacy.tbproyectos not in PostgreSQL"
     ]
     assert links == []
 
@@ -312,8 +316,9 @@ def test_folder_with_an_open_backend_lock_is_refused(tmp_path: Path) -> None:
     assert (tmp_path / "Prueba_Datos.accdb").read_bytes() == b""
 
 
-@pytest.mark.integration
-def test_shims_link_every_table_to_postgres_and_counts_match(tmp_path: Path) -> None:
+@pytest.fixture
+def loaded_folder(tmp_path: Path):
+    """Otra_Datos and Prueba_Datos built, with their DDL and data in throwaway schemas."""
     client = pytest.importorskip("win32com.client")
     pyodbc = pytest.importorskip("pyodbc")
     psycopg = pytest.importorskip("psycopg")
@@ -346,58 +351,104 @@ def test_shims_link_every_table_to_postgres_and_counts_match(tmp_path: Path) -> 
             assert loaded.returncode == 0, loaded.stderr
             erd_path.unlink()
         shims = [str(folder), "--schema-prefix", prefix, *common]
-        dry = _run(SCRIPT, *shims, env=env)
-        assert dry.returncode == 0, dry.stderr
-        assert f"link: TbOtraVinculada -> {schemas['Otra_Datos']}.TbOtra" in dry.stdout
-        assert (
-            f"link: TbUnica -> {schemas['Prueba_Datos']}.TbUnica [pseudo-index Codigo]"
-            in dry.stdout
-        )
-        assert "[solo lectura por ODBC]" in dry.stdout.split("link: TbLibre")[1].splitlines()[0]
-        shim = folder / "Prueba_Datos.accdb"
-        before = shim.stat().st_size
-        hashes = {p.name: _sha256(p) for p in folder.iterdir()}
-        failed = _run(SCRIPT, *shims, "--apply", "--driver", "Controlador inexistente", env=env)
-        assert failed.returncode == 1
-        assert "error: Prueba_Datos.accdb:" in failed.stderr
-        assert {p.name: _sha256(p) for p in folder.iterdir()} == hashes
-        applied = _run(SCRIPT, *shims, "--apply", env=env)
-        assert applied.returncode == 0, applied.stderr
-        output = applied.stdout + applied.stderr
-        for line in (
-            "TbPadre: shim 3, pg 3",
-            "TbOtraVinculada: shim 2, pg 2",
-            "TbOtra: shim 2, pg 2",
-            "TbGrande: shim 300, pg 300",
-            f"{LONG_TABLE}: shim 2, pg 2",
-            f"compact: Prueba_Datos.accdb: {before} -> {shim.stat().st_size} bytes",
-        ):
-            assert line in applied.stdout
-        assert shim.stat().st_size < before // 2
-        assert sorted(p.name for p in folder.iterdir()) == [
-            "Otra_Datos.accdb",
-            "Prueba_Datos.accdb",
-        ]
-        with pytest.raises(Exception, match="(?i)contrase|password"):
-            dao.OpenDatabase(str(shim), False, True, ";PWD=")
-        assert ACCDB_PASSWORD not in output
-        assert _dsn().split("password=")[1] not in output
-        db = dao.OpenDatabase(str(shim), False, True, f";PWD={ACCDB_PASSWORD}")
-        try:
-            links = {t.Name: t.Connect[:5] for t in db.TableDefs if not t.Name.startswith("MSys")}
-            assert links == dict.fromkeys(
-                ("TbPadre", "TbUnica", "TbLibre", "TbGrande", LONG_TABLE, "TbOtraVinculada"),
-                "ODBC;",
-            )
-            assert db.OpenRecordset("TbUnica", 2).Updatable
-            assert not db.OpenRecordset("TbLibre", 2).Updatable
-        finally:
-            db.Close()
-        again = _run(SCRIPT, *shims, env=env)
-        assert again.returncode == 0, again.stderr
-        assert f"odbc: TbPadre -> {schemas['Prueba_Datos']}.TbPadre" in again.stdout
-        assert f"odbc: {LONG_TABLE} -> {schemas['Prueba_Datos']}.{LONG_TABLE}" in again.stdout
+        yield dao, pg, folder, schemas, env, shims
     finally:
         for schema in schemas.values():
             pg.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
         pg.close()
+
+
+@pytest.mark.integration
+def test_shims_link_every_table_to_postgres_and_counts_match(loaded_folder) -> None:
+    dao, _, folder, schemas, env, shims = loaded_folder
+    dry = _run(SCRIPT, *shims, env=env)
+    assert dry.returncode == 0, dry.stderr
+    assert f"link: TbOtraVinculada -> {schemas['Otra_Datos']}.tbotra" in dry.stdout
+    assert f"link: TbUnica -> {schemas['Prueba_Datos']}.tbunica [pseudo-index codigo]" in dry.stdout
+    assert "[solo lectura por ODBC]" in dry.stdout.split("link: TbLibre")[1].splitlines()[0]
+    shim = folder / "Prueba_Datos.accdb"
+    before = shim.stat().st_size
+    hashes = {p.name: _sha256(p) for p in folder.iterdir()}
+    failed = _run(SCRIPT, *shims, "--apply", "--driver", "Controlador inexistente", env=env)
+    assert failed.returncode == 1
+    assert "error: Prueba_Datos.accdb:" in failed.stderr
+    assert {p.name: _sha256(p) for p in folder.iterdir()} == hashes
+    applied = _run(SCRIPT, *shims, "--apply", env=env)
+    assert applied.returncode == 0, applied.stderr
+    output = applied.stdout + applied.stderr
+    for line in (
+        "TbPadre: shim 3, pg 3",
+        "TbOtraVinculada: shim 2, pg 2",
+        "TbOtra: shim 2, pg 2",
+        "TbGrande: shim 300, pg 300",
+        f"{LONG_TABLE}: shim 2, pg 2",
+        f"compact: Prueba_Datos.accdb: {before} -> {shim.stat().st_size} bytes",
+    ):
+        assert line in applied.stdout
+    assert shim.stat().st_size < before // 2
+    assert sorted(p.name for p in folder.iterdir()) == [
+        "Otra_Datos.accdb",
+        "Prueba_Datos.accdb",
+    ]
+    with pytest.raises(Exception, match="(?i)contrase|password"):
+        dao.OpenDatabase(str(shim), False, True, ";PWD=")
+    assert ACCDB_PASSWORD not in output
+    assert _dsn().split("password=")[1] not in output
+    db = dao.OpenDatabase(str(shim), False, True, f";PWD={ACCDB_PASSWORD}")
+    try:
+        links = {t.Name: t.Connect[:5] for t in db.TableDefs if not t.Name.startswith("MSys")}
+        assert links == dict.fromkeys(
+            ("TbPadre", "TbUnica", "TbLibre", "TbGrande", LONG_TABLE, "TbOtraVinculada"),
+            "ODBC;",
+        )
+        assert db.OpenRecordset("TbUnica", 2).Updatable
+        assert not db.OpenRecordset("TbLibre", 2).Updatable
+    finally:
+        db.Close()
+    again = _run(SCRIPT, *shims, env=env)
+    assert again.returncode == 0, again.stderr
+    assert f"odbc: TbPadre -> {schemas['Prueba_Datos']}.tbpadre" in again.stdout
+    assert f"odbc: {LONG_TABLE} -> {schemas['Prueba_Datos']}.{LONG_TABLE.lower()}" in again.stdout
+
+
+def _container_log_since(since: int) -> str:
+    """PostgreSQL's log, which the container writes to stderr, from `since` (Unix seconds)."""
+    command = ["wsl.exe", "-e", "docker", "logs", "--since", str(since), "a2w-pgensayo-postgres"]
+    result = subprocess.run(command, capture_output=True, encoding="utf-8", timeout=60)
+    assert result.returncode == 0, result.stderr
+    return result.stdout + result.stderr
+
+
+@pytest.mark.integration
+def test_an_update_with_unquoted_set_columns_through_a_shim_is_accepted(loaded_folder) -> None:
+    # ACE sends UPDATE "schema"."table" SET Nombre=... with the SET columns unquoted (#1884).
+    dao, pg, folder, schemas, env, shims = loaded_folder
+    assert _run(SCRIPT, *shims, "--apply", env=env).returncode == 0
+    target = f'"{schemas["Prueba_Datos"]}".tbpadre'
+    marker = f"t7_marker_{secrets.token_hex(4)}"
+    since = int(time.time()) - 2
+    workspace = dao.Workspaces(0)
+    workspace.BeginTrans()
+    shim = str(folder / "Prueba_Datos.accdb")
+    db = workspace.OpenDatabase(shim, False, False, f";PWD={ACCDB_PASSWORD}")
+    try:
+        db.Execute("UPDATE TbPadre SET Nombre = 'cambiado' WHERE IDPadre = 2", DB_FAIL_ON_ERROR)
+        assert db.RecordsAffected == 1
+        records = db.OpenRecordset("SELECT * FROM TbPadre WHERE IDPadre = 2", DB_OPEN_SNAPSHOT)
+        assert records.Fields("Nombre").Value == "cambiado"
+        records.Close()
+        names = [f.Name for f in db.TableDefs("TbPadre").Fields]
+    finally:
+        workspace.Rollback()
+        db.Close()
+    with pytest.raises(Exception, match=marker):
+        pg.execute(f"SELECT {marker}")
+    log = _container_log_since(since)
+    assert f'column "{marker}" does not exist' in log
+    # Access also probes MSysConf on connect; that "relation ... does not exist" is expected.
+    column_missing = re.compile(r'column "[^"]*".* does not exist')
+    missing = [line for line in log.splitlines() if column_missing.search(line)]
+    assert [line for line in missing if marker not in line] == []
+    assert pg.execute(f"SELECT nombre FROM {target} WHERE idpadre = 2").fetchone() == ("dos",)
+    # The link shows PostgreSQL's names: datasheet and export headers become lowercase.
+    assert names == ["idpadre", "nombre"]

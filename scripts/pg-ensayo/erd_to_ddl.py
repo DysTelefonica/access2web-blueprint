@@ -1,14 +1,17 @@
 """Generate the PostgreSQL DDL of a backend's <app>_legacy schema from its erd.json (#1854).
 
-The Access fronts keep working through ODBC links (D92, D93), so every table keeps its exact
-Access name and shape. Usage: scripts/pg-ensayo/README.md. Exit 2 on an Access type the
-versioned mapping does not cover.
+The Access fronts keep working through ODBC links (D92, D93), so every table keeps its Access
+shape, with its name lowercased (pg_name). Usage: scripts/pg-ensayo/README.md. Exit 1 on two
+tables or columns whose names differ only in case; 2 on an Access type the versioned mapping
+does not cover.
 """
 
 import argparse
+import collections
 import hashlib
 import json
 import re
+import string
 import sys
 from pathlib import Path
 
@@ -24,10 +27,38 @@ REL_DELETE_CASCADE = 4096
 MAX_IDENTIFIER_BYTES = 63
 BOOLEAN_LITERALS = {"true": "true", "yes": "true", "-1": "true"}
 BOOLEAN_LITERALS |= {"false": "false", "no": "false", "0": "false"}
+ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 
 
 class DdlError(Exception):
     """The erd.json holds something the legacy shape cannot express."""
+
+
+class NameCollision(DdlError):
+    """Two tables or two columns of a backend share their PostgreSQL name."""
+
+
+def pg_name(name: str) -> str:
+    """PostgreSQL name of an Access table or column: the one an unquoted identifier folds to.
+
+    ACE sends the SET columns of an UPDATE unquoted, so a mixed-case quoted column would not be
+    found. In UTF-8 PostgreSQL folds only the ASCII letters.
+    """
+    return name.translate(ASCII_LOWER)
+
+
+def collisions(tables: list[dict]) -> list[str]:
+    groups = collections.defaultdict(list)
+    for table in tables:
+        groups[("tables", "", pg_name(table["name"]))].append(table["name"])
+        for field in table["fields"]:
+            key = ("columns", table["name"], pg_name(field["name"]))
+            groups[key].append(f"{table['name']}.{field['name']}")
+    return [
+        f"{kind} {', '.join(names)} -> {name}"
+        for (kind, _, name), names in groups.items()
+        if len(names) > 1
+    ]
 
 
 def quote(name: str) -> str:
@@ -45,7 +76,7 @@ def default_schema(backend: str) -> str:
 
 def object_name(*parts: str) -> str:
     """Schema-unique name for an index or constraint, within PostgreSQL's 63-byte limit."""
-    name = "_".join(parts)
+    name = pg_name("_".join(parts))
     if len(name.encode("utf-8")) <= MAX_IDENTIFIER_BYTES:
         return name
     digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:8]
@@ -84,6 +115,9 @@ def generate(erd: dict, backend: str, schema: str, collation: str, types: dict):
     """Return (sql, warnings, summary) for the local tables of one backend."""
     qschema = quote(schema)
     tables = sorted((t for t in erd["tables"] if not t["linked"]), key=lambda t: t["name"])
+    problems = collisions(tables)
+    if problems:
+        raise NameCollision("\n".join(problems))
     local = {t["name"] for t in tables}
     linked = sorted(t["name"] for t in erd["tables"] if t["linked"])
     without_pk = [t["name"] for t in tables if not any(i["primary"] for i in t["indexes"])]
@@ -92,12 +126,12 @@ def generate(erd: dict, backend: str, schema: str, collation: str, types: dict):
     identities = 0
     for table in tables:
         name = table["name"]
-        qtable = f"{qschema}.{quote(name)}"
+        qtable = f"{qschema}.{quote(pg_name(name))}"
         lines = []
         for field in table["fields"]:
             sql_type = column_type(name, field, types)
             identities += "IDENTITY" in sql_type
-            line = f"  {quote(field['name'])} {sql_type}"
+            line = f"  {quote(pg_name(field['name']))} {sql_type}"
             if collation == "ci" and field["type"] in TEXT_TYPES:
                 line += ' COLLATE "public"."ci"'
             if field["required"] and "IDENTITY" not in sql_type:
@@ -114,7 +148,7 @@ def generate(erd: dict, backend: str, schema: str, collation: str, types: dict):
             lines.append(line)
         for index in table["indexes"]:
             if index["primary"]:
-                columns = ", ".join(quote(f) for f in index["fields"])
+                columns = ", ".join(quote(pg_name(f)) for f in index["fields"])
                 pk = quote(object_name(name, index["name"]))
                 lines.append(f"  CONSTRAINT {pk} PRIMARY KEY ({columns})")
         body.append(f"CREATE TABLE IF NOT EXISTS {qtable} (\n" + ",\n".join(lines) + "\n);")
@@ -122,7 +156,7 @@ def generate(erd: dict, backend: str, schema: str, collation: str, types: dict):
             if index["primary"]:
                 continue
             kind = "UNIQUE INDEX" if index["unique"] else "INDEX"
-            columns = ", ".join(quote(f) for f in index["fields"])
+            columns = ", ".join(quote(pg_name(f)) for f in index["fields"])
             iname = quote(object_name(name, index["name"]))
             body.append(f"CREATE {kind} IF NOT EXISTS {iname} ON {qtable} ({columns});")
         body.append("")
@@ -136,10 +170,10 @@ def generate(erd: dict, backend: str, schema: str, collation: str, types: dict):
             body.append(f"-- Relation not emitted (not enforced by Access): {rname}")
             continue
         fk = object_name("fk", rname)
-        child = f"{qschema}.{quote(relation['foreignTable'])}"
-        parent = f"{qschema}.{quote(relation['table'])}"
-        own = ", ".join(quote(f["foreignName"]) for f in relation["fields"])
-        ref = ", ".join(quote(f["name"]) for f in relation["fields"])
+        child = f"{qschema}.{quote(pg_name(relation['foreignTable']))}"
+        parent = f"{qschema}.{quote(pg_name(relation['table']))}"
+        own = ", ".join(quote(pg_name(f["foreignName"])) for f in relation["fields"])
+        ref = ", ".join(quote(pg_name(f["name"])) for f in relation["fields"])
         actions = ""
         if relation["attributes"] & REL_UPDATE_CASCADE:
             actions += " ON UPDATE CASCADE"
@@ -190,6 +224,10 @@ def main(argv: list[str] | None = None) -> int:
     schema = args.schema or default_schema(args.backend)
     try:
         sql, warnings, summary = generate(erd, args.backend, schema, args.collation, types)
+    except NameCollision as error:
+        for line in str(error).splitlines():
+            print(f"error: {line}", file=sys.stderr)
+        return 1
     except DdlError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
