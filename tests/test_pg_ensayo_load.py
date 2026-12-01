@@ -1,5 +1,6 @@
 """Loader Access backend -> <app>_legacy (scripts/pg-ensayo/load_legacy.py, #1854, D92)."""
 
+import collections
 import datetime
 import decimal
 import hashlib
@@ -102,6 +103,39 @@ def _build_accdb(path: Path) -> None:
     connection.close()
 
 
+def _put_nul(path: Path) -> None:
+    """Store U+0000 in a Text and a Memo value, as found in Lanzadera_Datos."""
+    pyodbc = pytest.importorskip("pyodbc")
+    connection = pyodbc.connect(
+        f"Driver={{{ACE}}};DBQ={path};PWD={ACCDB_PASSWORD}", autocommit=True
+    )
+    connection.execute(
+        "UPDATE TbPadre SET Nombre = ?, Notas = ? WHERE IDPadre = 3", "Tr\x00es", "a\x00b\x00c"
+    )
+    assert connection.execute("SELECT Notas FROM TbPadre WHERE IDPadre = 3").fetchone()[0] == (
+        "a\x00b\x00c"
+    )
+    connection.close()
+
+
+@pytest.fixture
+def nul_backend(tmp_path: Path):
+    source = tmp_path / "Prueba_Datos.accdb"
+    _build_accdb(source)
+    _put_nul(source)
+    connection = _pg_or_skip()
+    schema = f"t4_nul_{secrets.token_hex(4)}_legacy"
+    env = {"T4_DSN": _dsn(), "T4_ACCDB_PASSWORD": ACCDB_PASSWORD}
+    args = [str(source), "--erd", str(FIXTURE_ERD), "--backend", "Prueba_Datos", "--schema", schema]
+    args += ["--dsn-env", "T4_DSN", "--password-env", "T4_ACCDB_PASSWORD"]
+    try:
+        _apply_ddl(connection, schema)
+        yield args, env, connection, schema
+    finally:
+        connection.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+        connection.close()
+
+
 def _apply_ddl(connection, schema: str) -> None:
     ddl = _module(DDL_SCRIPT, "erd_to_ddl")
     types = json.loads(ddl.MAPPING.read_text(encoding="utf-8"))["types"]
@@ -139,6 +173,44 @@ def test_access_values_convert_to_the_target_type(value, access_type, expected) 
     converted = _module(SCRIPT, "load_legacy").convert(value, access_type)
     assert converted == expected
     assert type(converted) is type(expected)
+
+
+def test_nul_is_stripped_from_text_and_memo_and_counted_per_field() -> None:
+    convert = _module(SCRIPT, "load_legacy").convert
+    nuls = collections.Counter()
+    assert convert("1.0\x00\x00", 10, nuls, ("TbA", "Version")) == "1.0"
+    assert convert("\x00x", 12, nuls, ("TbA", "Cambio")) == "x"
+    assert convert("y\x00", 12, nuls, ("TbA", "Cambio")) == "y"
+    assert nuls == {("TbA", "Version"): 1, ("TbA", "Cambio"): 2}
+
+
+def test_values_without_nul_or_not_text_are_left_unchanged_and_uncounted() -> None:
+    convert = _module(SCRIPT, "load_legacy").convert
+    nuls = collections.Counter()
+    assert convert("sin nul", 10, nuls, ("TbA", "Nombre")) == "sin nul"
+    assert convert("", 12, nuls, ("TbA", "Notas")) == ""
+    assert convert(bytearray(b"\x00\x01"), 11, nuls, ("TbA", "Foto")) == b"\x00\x01"
+    assert nuls == {}
+
+
+class _FakePg:
+    """Answers the value check's SELECT by primary key with a fixed stored value."""
+
+    def __init__(self, stored: str) -> None:
+        self.stored = stored
+
+    def execute(self, sql: str, params) -> list[tuple]:
+        return [(self.stored,)]
+
+
+def test_value_check_names_each_field_whose_pg_value_differs_from_access_without_nul() -> None:
+    check = _module(SCRIPT, "load_legacy").check_nul_values
+    table = {"name": "TbA", "indexes": [{"primary": True, "fields": ["ID"]}]}
+    samples = {("TbA", "Version"): [((7,), "1.0")]}
+    assert check(_FakePg("1.0"), "x_legacy", [table], samples) == []
+    assert check(_FakePg("1."), "x_legacy", [table], samples) == [
+        "value mismatch: TbA.Version: key [7]"
+    ]
 
 
 def test_unconvertible_value_raises_naming_the_value() -> None:
@@ -235,3 +307,29 @@ def test_fixture_backend_loads_into_a_throwaway_schema(tmp_path: Path) -> None:
     finally:
         connection.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
         connection.close()
+
+
+@pytest.mark.integration
+def test_nul_in_text_and_memo_is_stripped_reported_and_value_checked(nul_backend) -> None:
+    args, env, connection, schema = nul_backend
+    loaded = _run(*args, env=env)
+    assert loaded.returncode == 0, loaded.stderr
+    assert "TbPadre: access 2, pg 2" in loaded.stdout
+    assert "NUL eliminados: TbPadre.Nombre = 1 valores" in loaded.stdout
+    assert "NUL eliminados: TbPadre.Notas = 1 valores" in loaded.stdout
+    assert "Prueba_Datos -> " + schema + ": committed" in loaded.stderr
+    assert connection.execute(
+        f'SELECT "Nombre", "Notas" FROM "{schema}"."TbPadre" ORDER BY "IDPadre"'
+    ).fetchall() == [("Uno", "ñ" * 300), ("Tres", "abc")]
+
+
+@pytest.mark.integration
+def test_strict_nul_exits_1_listing_the_fields_and_loads_nothing(nul_backend) -> None:
+    args, env, connection, schema = nul_backend
+    strict = _run(*args, "--strict-nul", env=env)
+    assert strict.returncode == 1
+    assert "error: --strict-nul: TbPadre.Nombre = 1 valores con NUL" in strict.stderr
+    assert "error: --strict-nul: TbPadre.Notas = 1 valores con NUL" in strict.stderr
+    assert "NUL eliminados" not in strict.stdout
+    assert "Prueba_Datos -> " + schema + ": rolled back" in strict.stderr
+    assert connection.execute(f'SELECT count(*) FROM "{schema}"."TbPadre"').fetchone()[0] == 0

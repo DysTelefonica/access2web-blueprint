@@ -88,6 +88,7 @@ python scripts/pg-ensayo/load_legacy.py <copia>/NoConformidades_Datos.accdb --er
 | `--dsn-env` | `PGENSAYO_DSN` | Variable de entorno con la cadena de conexión de psycopg. En el ensayo local: `host=127.0.0.1 port=25432 dbname=a2w_ensayo user=a2w_ensayo password=<contenido de pgensayo.env>`. |
 | `--password-env` | `DYSFLOW_BACKEND_PASSWORD` | Variable de entorno con la contraseña del `.accdb`. |
 | `--dry-run` | — | Abre la copia, cuenta filas y comprueba que existen las tablas de destino; no escribe nada. |
+| `--strict-nul` | — | Si algún texto o memo contiene el carácter U+0000, termina con código 1 y no carga nada. |
 
 Reglas:
 
@@ -96,6 +97,7 @@ Reglas:
 - Todo el backend se carga en una sola transacción, con `session_replication_role = replica` para que el orden de las claves ajenas no importe (el usuario del ensayo es superusuario del contenedor). Las tablas de destino se vacían primero con `TRUNCATE`, así que la carga se puede repetir. Las filas entran con `COPY`.
 - Con `session_replication_role = replica` PostgreSQL no valida las claves ajenas durante la carga, y el cargador todavía no comprueba las filas huérfanas. Medido el 2026-11-30: 0 huérfanas en las 13 claves ajenas de NoConformidades_Datos.
 - Conversión según el tipo Access del `erd.json`: Sí/No (`-1` en Access) a `boolean`, fechas a `timestamp` sin zona, OLE y binarios a `bytea`, GUID a `uuid`; memo, texto y números pasan tal cual.
+- Un texto o memo de Access puede contener el carácter U+0000, que PostgreSQL no admite en `text` ni en `varchar` (en Lanzadera_Datos, 3 valores de `TbAplicacionesAperturas.VersionAplicacion` y 2 de `TbAplicacionesEdicionesCambios.DescripcionCambio`). El cargador lo elimina del valor, cuenta los valores afectados y escribe `NUL eliminados: Tabla.Campo = N valores` por cada campo. Después compara en PostgreSQL hasta 20 filas afectadas por campo, por clave principal, con el valor de Access sin U+0000; una diferencia se escribe como `value mismatch: Tabla.Campo: key [...]`, se deshace la transacción y el código de salida es 1. El corte de datos real necesitará la misma regla. Con `--strict-nul` el carácter no se elimina: se escribe `error: --strict-nul: Tabla.Campo = N valores con NUL` por campo, se deshace la transacción y el código de salida es 1, para cuando el propietario quiera sanear antes el origen.
 - Las columnas autonuméricas conservan sus identificadores; después, cada secuencia se ajusta al máximo cargado, o a 1 sin consumir si la tabla está vacía.
 - Se escribe una línea por tabla (`Tabla: access N, pg M`) y el total. Si una tabla falla o algún recuento no coincide, se escriben `error: Tabla: …` o `mismatch: Tabla: access N vs pg M` en la salida de error, se deshace la transacción entera y el código de salida es 1. Los errores de uso, de lectura o de conexión, y las tablas de destino ausentes, salen con código 2.
 
