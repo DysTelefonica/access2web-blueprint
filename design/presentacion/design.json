@@ -1,0 +1,14 @@
+{
+  "title": "Access2Web: de dónde a dónde",
+  "brief": "Cuaderno de catorce diapositivas para presentar el proyecto a dirección: qué es, cómo funciona hoy, en qué consiste el saneamiento y por qué llega hasta mayo, cómo se multiplica el trabajo, qué pasa cada mes y qué queda pendiente de decidir. Se proyecta a pantalla completa y se imprime en A4 horizontal con una diapositiva por página.",
+  "feature": "odd/tasks/cronograma-6-meses-lanzadera-expedientes.md",
+  "artboards": [
+    {
+      "file": "01-diapositivas.html",
+      "title": "Access2Web: de dónde a dónde",
+      "tradeoff": "Un cuaderno largo y proyectable, con una diapositiva por idea y la explicación del saneamiento repartida en dos preguntas (qué cambia y por qué llega hasta mayo, y cómo se multiplica el trabajo); a cambio, cada diapositiva tiene que leerse junto con la anterior y no sirve como documento de lectura pausada.",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}
