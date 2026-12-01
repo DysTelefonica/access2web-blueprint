@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"> <meta name="viewport" content="width=device-width, initial-scale=1"> <title>Access2Web: el plan del proyecto · documento de referencia</title>
+<style>
+:root {
+  --color-brand: #0066CC; --color-brand-dark: #003D7A;
+  --color-text-primary: #1A1A1A; --color-text-secondary: #5C5C5C;
+  --color-background: #FFFFFF; --color-surface: #F5F7FA;
+  --color-surface-strong: #E8EEF5; --color-border: #D4DBE3;
+  --color-success: #2E7D32; --color-warning: #ED6C02;
+  --color-danger: #C62828; --color-info: #0277BD;
+  --color-violet: #6A1B9A; --color-grey: #757575;
+  --radius-card: 12px; --radius-chip: 24px; --radius-input: 8px;
+  --shadow-card: 0 1px 3px rgba(0,0,0,.06), 0 4px 12px rgba(0,0,0,.04);
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 24px; --space-6: 32px; --space-7: 48px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--color-text-primary); background: var(--color-surface);
+  line-height: 1.55; -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1180px; margin: 0 auto; padding: var(--space-7) var(--space-5); }
+.hero {
+  background: linear-gradient(135deg, var(--color-brand) 0%, var(--color-brand-dark) 100%);
+  color: #fff; border-radius: var(--radius-card);
+  padding: var(--space-6); margin-bottom: var(--space-5);
+  box-shadow: var(--shadow-card);
+}
+.hero .eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: 12px; opacity: .85; font-weight: 600; }
+.hero h1 { font-size: clamp(22px, 3vw, 30px); line-height: 1.2; margin: var(--space-3) 0; font-weight: 700; }
+.hero p.lead { font-size: 16px; opacity: .95; max-width: 920px; margin: 0 0 var(--space-4); }
+.hero .meta { display: flex; flex-wrap: wrap; gap: var(--space-5); font-size: 13px; opacity: .92; border-top: 1px solid rgba(255,255,255,.25); padding-top: var(--space-4); }
+.hero .meta strong { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; opacity: .8; font-weight: 600; }
+.hero .entradilla { margin: var(--space-4) 0 0; padding-left: var(--space-4); border-left: 3px solid rgba(255,255,255,.45); font-size: 14.5px; }
+.hero .entradilla p { margin: 0 0 var(--space-2); }
+.hero .entradilla p:last-child { margin-bottom: 0; }
+section.card {
+  background: var(--color-background); border: 1px solid var(--color-border);
+  border-radius: var(--radius-card); padding: var(--space-6);
+  margin-bottom: var(--space-5); box-shadow: var(--shadow-card);
+}
+section.card h2 { font-size: 18px; margin: 0 0 var(--space-4); color: var(--color-brand-dark); font-weight: 700; }
+section.card h3 { font-size: 15px; margin: var(--space-4) 0 var(--space-3); color: var(--color-text-primary); font-weight: 700; }
+section.card p { margin: 0 0 var(--space-4); }
+section.card p:last-child { margin-bottom: 0; }
+section.card ul, section.card ol { padding-left: var(--space-5); margin: 0 0 var(--space-4); }
+section.card li { margin-bottom: var(--space-2); }
+.rag-pill { display: inline-block; padding: 3px 10px; border-radius: var(--radius-chip); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.rag-green { background: #E8F5E9; color: var(--color-success); }
+.rag-amber { background: #FFF3E0; color: var(--color-warning); }
+.rag-red { background: #FFEBEE; color: var(--color-danger); }
+.rag-grey { background: var(--color-surface-strong); color: var(--color-text-secondary); }
+.rag-violet { background: #F3E5F5; color: var(--color-violet); }
+.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.data-table th, .data-table td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.data-table th { background: var(--color-surface); color: var(--color-brand-dark); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.data-table tbody tr:hover { background: var(--color-surface); }
+.data-table code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--color-surface-strong); padding: 1px 6px; border-radius: 4px; }
+.gantt { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: var(--space-3); table-layout: fixed; }
+.gantt th, .gantt td { border: 1px solid var(--color-border); padding: 2px 0; text-align: center; min-width: 16px; height: 22px; }
+.gantt td.pr-label { text-align: left; padding: 2px 8px; min-width: 210px; font-weight: 600; font-size: 12px; background: var(--color-surface); color: var(--color-brand-dark); }
+.gantt thead th { background: var(--color-surface-strong); color: var(--color-text-secondary); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; }
+.gantt td.bar-empty { background: #FAFAFA; }
+.gantt td.bar-grey { background: var(--color-grey); color: #fff; font-weight: 600; }
+.gantt td.bar-active { background: var(--color-brand); color: #fff; font-weight: 600; }
+.gantt td.bar-green { background: var(--color-success); color: #fff; font-weight: 600; }
+.gantt td.bar-amber { background: var(--color-warning); color: #fff; font-weight: 600; }
+.gantt td.bar-violet { background: var(--color-violet); color: #fff; font-weight: 600; }
+.gantt td .bar-text { font-size: 10px; letter-spacing: .02em; }
+.blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--space-4); }
+.block { border: 1px solid var(--color-border); border-left: 4px solid var(--color-border); border-radius: 8px; padding: var(--space-4); background: var(--color-background); }
+.block h3 { margin: 0 0 var(--space-2); font-size: 14.5px; }
+.block .sema { margin-bottom: var(--space-3); }
+.block dl { margin: 0; font-size: 13.5px; }
+.block dt { font-weight: 700; color: var(--color-brand-dark); margin-top: var(--space-3); }
+.block dd { margin: var(--space-1) 0 0; }
+.milestones { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3); margin: var(--space-4) 0; }
+.milestone { border: 1px solid var(--color-border); border-left: 4px solid var(--color-brand); border-radius: 8px; padding: var(--space-3) var(--space-4); background: var(--color-background); }
+.milestone .h-code { font-size: 11px; font-weight: 700; color: var(--color-brand); text-transform: uppercase; letter-spacing: .06em; }
+.milestone .h-date { font-size: 15px; font-weight: 700; color: var(--color-brand-dark); margin: 2px 0 4px; }
+.milestone .h-name { font-size: 13.5px; font-weight: 600; margin-bottom: 4px; }
+.milestone .h-gate { font-size: 12px; color: var(--color-text-secondary); }
+.callout { border-left: 4px solid var(--color-info); background: #E3F2FD; padding: var(--space-3) var(--space-4); border-radius: 6px; font-size: 14px; margin: var(--space-3) 0; }
+.callout.warn { border-color: var(--color-warning); background: #FFF8E1; }
+.callout.danger { border-color: var(--color-danger); background: #FFEBEE; }
+.callout.violet { border-color: var(--color-violet); background: #F3E5F5; }
+.callout strong { color: var(--color-brand-dark); }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-5); }
+.mini { font-size: 12.5px; color: var(--color-text-secondary); }
+.footer-note { font-size: 12px; color: var(--color-text-secondary); margin-top: var(--space-5); text-align: center; }
+:focus-visible { outline: 3px solid var(--color-warning); outline-offset: 2px; }
+@media (max-width: 780px) { .split { grid-template-columns: 1fr; } }
+@media print {
+  body { background: #fff; }
+  .page { max-width: none; padding: 0; }
+  section.card, .hero, .block, .milestone { break-inside: avoid; box-shadow: none; }
+  section.card { border: 1px solid #999; }
+  .gantt { font-size: 9px; }
+  a { color: inherit; text-decoration: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<!-- Ficha base del proyecto. Se inyecta en la cabecera de todos los informes publicados.
+     Explica, en lenguaje sencillo y con diagramas: cómo están hoy los datos y cómo se
+     relacionan, en qué consiste el saneamiento, quién hace qué y cuándo, y cómo va a quedar.
+     Fuente única: si cambia el proyecto, se cambia aquí y se reconstruye la vista previa. -->
+<main class="page">
+  <header class="hero">
+    <p class="eyebrow">Access2Web · documento de referencia del proyecto</p> <h1>Access2Web: el plan del proyecto</h1> <p class="lead">Vista pájaro del proyecto: qué es, por dónde va, qué falta y dónde está cada cosa. No es un informe de estado ni un cronograma: es el documento de referencia y el mapa de navegación de la documentación.</p>
+    <div class="meta">
+      <div><strong>Para quién es</strong>Dirección, propietario del producto, responsables técnicos por frente y quien entre al proyecto</div> <div><strong>Corte de datos</strong>25 de noviembre de 2026 · <code>main</code> en <code>a6cecd2a</code></div> <div><strong>Ámbito</strong>Once aplicaciones de Access del catálogo de la Lanzadera, más la Lanzadera web</div>
+    </div>
+    <div class="entradilla">
+      <p>Once aplicaciones de Access pasan a la web sobre un único PostgreSQL, con un esquema por aplicación.</p> <p>El camino es la coexistencia progresiva: corte por aplicación y reversión en un botón.</p> <p>El orden manda: primero se sanea la estructura de datos en Access, después se mueve.</p> <p>El trabajo de fondo está hecho; falta la ejecución, y su cuello de botella es el tiempo del propietario.</p>
+    </div>
+  </header>
+  <section class="card">
+    <h2>Cómo se mantiene este documento</h2> <p>Este es el <strong>documento de referencia del proyecto</strong>: la respuesta a «qué es esto, por dónde va, qué falta y dónde está cada cosa». No es una instantánea con fecha de corte; se actualiza con el proyecto.</p>
+    <table class="data-table">
+      <thead><tr><th scope="col">Quién</th><th scope="col">Qué actualiza</th></tr></thead>
+      <tbody>
+        <tr><td>Propietario del producto</td><td>El contenido y las decisiones: el alcance, el orden de los pasos y los puntos abiertos.</td></tr> <tr><td>Responsable técnico de cada frente</td><td>El estado y las cifras de su frente, con la evidencia medida.</td></tr> <tr><td>El agente</td><td>Prepara la actualización, la verifica contra las fuentes y la publica.</td></tr>
+      </tbody>
+    </table>
+    <p class="mini"><strong>Cuándo:</strong> al cierre de cada mes, junto con el plan de los seis meses, y en cuanto cambie una decisión de la épica. <strong>De dónde salen los datos:</strong> la épica de coexistencia, el plan de aplicación del saneamiento, el cierre de la fase 0, el catálogo de accionables y el propio repositorio; toda cifra se comprueba contra su fuente y lo que no esté medido va como «a confirmar». <strong>Qué no sustituye:</strong> la épica sigue siendo la fuente de verdad de las decisiones y el plan de aplicación, la del procedimiento de cambio.</p> <p class="mini">Documento vivo del proyecto · corte de datos: 25 de noviembre de 2026 · el plan de los seis meses que lo acompaña está en <code>design/cronograma-6-meses/01-cronograma-corporativo.html</code>.</p>
+  </section>
+  <section class="card" id="que-es">
+    <h2>Qué es este proyecto</h2> <p>Access2Web migra las herramientas de gestión de la compañía desde Access y Visual Basic hacia aplicaciones web, sobre un único PostgreSQL con un esquema por aplicación (decisión 3, D14). El alcance son once aplicaciones: las nueve del grupo general del catálogo de la Lanzadera más Seguridad y HPS; AGEDYS Técnico y ECO se sustituyen por una sola web, APGEDYS (decisión 13). La Lanzadera, el catálogo por el que se abren las demás, también migra y va primera.</p> <p>Se migra por dos razones: Access obliga a guardar el dato y la lógica en el mismo sitio, con vínculos entre <code>.accdb</code> y SQL no portable; y el negocio necesita que cada aplicación tenga su versión web sin esperar a las demás.</p> <p>La estrategia es la <strong>coexistencia progresiva</strong> en lugar del corte único: cada aplicación se sustituye por su versión web cuando está lista (decisión 1). La Lanzadera Access sigue abriendo las que no se apagan, la web contiene solo las ya migradas, y ninguna lanza las de la otra (decisión 4).</p> <p>El corte es por aplicación: se deshabilita su botón en Access y se habilita en la web, y la reversión es rehabilitarlo, porque los datos son los mismos (decisión 5). Para eso, la web trabaja sobre las tablas con forma legacy en PostgreSQL: una sola fuente de verdad, sin esquema web propio (decisión 10, D92).</p> <p>La Lanzadera va primera porque alberga el control de permisos del resto y tiene a todos los usuarios: ninguna web puede coexistir sin compartir esa identidad (decisión 12). Con claridad: la coexistencia progresiva es una <strong>propuesta en exploración</strong>, no la estrategia aprobada; dirección mantiene el corte único y decide con el ensayo de la fase 3 (decisión 18).</p>
+  </section>
+  <section class="card" id="mapa">
+    <h2>El mapa del proyecto en cinco pasos</h2> <p>El orden no es una preferencia: es la condición para que la web no arranque sobre tablas con defectos y el legacy siga funcionando.</p>
+    <table class="data-table">
+      <thead><tr><th scope="col">Paso</th><th scope="col">Fase</th><th scope="col">Objetivo, en una frase</th><th scope="col">Estado real</th></tr></thead>
+      <tbody>
+        <tr><td><strong>1. Sanear</strong></td><td>Fase 1 · Saneamiento en Access</td><td>Mejorar la estructura de datos del legacy, backend a backend.</td><td><span class="rag-pill rag-amber">En curso</span> Habilitada el 15 de noviembre de 2026 (decisión 28). Ninguna propuesta está aplicada.</td></tr> <tr><td><strong>2. Preparar el acceso</strong></td><td>Fase 2 · Unificar el acceso a datos</td><td>Que cada front cambie entre <code>.accdb</code> y PostgreSQL solo por configuración.</td><td><span class="rag-pill rag-grey">Pendiente</span> Faltan los cuatro mecanismos de acceso: <code>getdb()</code>, revinculación, resolutores propios y aperturas directas.</td></tr> <tr><td><strong>3. Ensayar en Citrix</strong></td><td>Fase 3 · Ensayo en Citrix con todos los backends</td><td>Ensayar en preproducción el paso de todos los backends saneados a PostgreSQL.</td><td><span class="rag-pill rag-grey">Pendiente de ejecutar</span> Diseño cerrado el 5 de noviembre de 2026 (decisión 19); faltan las hipótesis.</td></tr> <tr><td><strong>4. Trasladar</strong></td><td>Fase 4 · Traslado único de todos los datos</td><td>Trasladar en producción, de una vez, todos los backends a PostgreSQL.</td><td><span class="rag-pill rag-grey">Pendiente</span> Único paso sin vuelta atrás del plan.</td></tr> <tr><td><strong>5. Pasar a la web</strong></td><td>Fase 5 · Expedientes a web</td><td>Primer corte: Expedientes pasa a la Lanzadera web.</td><td><span class="rag-pill rag-grey">Pendiente</span> Expedientes tiene el núcleo escrito; faltan adaptadores, HTTP y montaje.</td></tr>
+      </tbody>
+    </table>
+    <div class="callout"><strong>La regla del mapa:</strong> primero se sanea, después se mueve. Ningún dato pasa a PostgreSQL ni hay ensayo en Citrix hasta terminar el saneamiento.</div>
+  </section>
+  <section class="card" id="fases">
+    <h2>Las seis fases de la épica</h2>
+    <table class="data-table">
+      <thead><tr><th scope="col">Fase</th><th scope="col">Nombre</th><th scope="col">Estado</th><th scope="col">Entregable de cierre</th></tr></thead>
+      <tbody>
+        <tr><td>0</td><td>Inventario</td><td><span class="rag-pill rag-green">Revisada</span> Cerrada el 6 de noviembre de 2026; validada el 15 de noviembre (decisión 28).</td><td>Todo backend con sus vínculos; toda tabla con clasificación y ficha; todo front con sus patrones de riesgo; R-1 y R-2 con excepciones.</td></tr> <tr><td>1</td><td>Saneamiento en Access</td><td><span class="rag-pill rag-amber">En curso</span> Habilitada el 15 de noviembre de 2026.</td><td>Por cada backend que se migre: grupo (a) resuelto, grupo (b) resuelto o descartado, grupo (c) registrado y las aplicaciones sobre <code>.accdb</code>.</td></tr> <tr><td>2</td><td>Unificar el acceso a datos</td><td><span class="rag-pill rag-grey">Pendiente</span></td><td>Para cada front, el paso de <code>.accdb</code> a PostgreSQL y la vuelta, solo cambiando configuración y fuera de producción.</td></tr> <tr><td>3</td><td>Ensayo en Citrix con todos los backends</td><td><span class="rag-pill rag-grey">Pendiente de ejecutar</span> Diseño revisado el 5 de noviembre de 2026 (decisión 19).</td><td>Informe del ensayo con conversión de tipos, tablas actualizables, funcionamiento de cada aplicación, rendimiento y resultado de las hipótesis.</td></tr> <tr><td>4</td><td>Traslado único de todos los datos</td><td><span class="rag-pill rag-grey">Pendiente</span> Único paso irreversible.</td><td>Plan de traslado, repetición del ensayo con una copia reciente de producción y reapuntado de los consumidores que no migran: Tareas y el envío de correos (AGEDO ya no se usa).</td></tr> <tr><td>5</td><td>Expedientes a web</td><td><span class="rag-pill rag-grey">Pendiente</span></td><td>Expedientes operando en la web sobre los datos compartidos, con la reversión probada.</td></tr>
+      </tbody>
+    </table>
+    <p class="mini">Una fase equivocada no se borra: se marca como descartada con su motivo y su entrada en el registro de cambios de rumbo. Estados: <code>pendiente</code>, <code>en curso</code>, <code>hecha</code>, <code>revisada</code>, <code>descartada</code>.</p>
+  </section>
+  <section class="card" id="estado">
+    <h2>Estado actual en cuatro bloques</h2>
+    <div class="blocks">
+      <div class="block">
+        <h3>Datos y saneamiento</h3> <p class="sema"><span class="rag-pill rag-amber">En curso</span></p>
+        <dl>
+          <dt>Hecho</dt> <dd>Inventario global cerrado y validado el 15 de noviembre de 2026: 535 tablas de backends y 50 de fronts clasificadas, 127 vínculos de 18 backends, 164 propuestas y 182 issues etiquetadas.</dd> <dt>Falta</dt> <dd>Aplicar los cambios en el legacy, que es tarea del propietario: ensayo del bloque A de <code>IDCorreo</code> en copia, bloque A en producción y saneamiento por aplicación.</dd>
+        </dl>
+      </div>
+      <div class="block">
+        <h3>Aplicaciones web</h3> <p class="sema"><span class="rag-pill rag-amber">En curso</span></p>
+        <dl>
+          <dt>Hecho</dt> <dd>Expedientes tiene 166 ficheros de dominio, aplicación, puertos y pruebas, con 63 capacidades documentadas. Siete aplicaciones tienen el estudio de capacidades cerrado y la matriz legacy-web traducida; HPS sigue en curso. La Lanzadera web funciona, con seis baterías de navegador.</dd> <dt>Falta</dt> <dd>Los adaptadores y la capa HTTP de Expedientes están vacíos: faltan la interfaz, el montaje y el borde. Las demás versiones web están especificadas, no iniciadas.</dd>
+        </dl>
+      </div>
+      <div class="block">
+        <h3>Plataforma y CI</h3> <p class="sema"><span class="rag-pill rag-red">Bloqueado</span></p>
+        <dl>
+          <dt>Hecho</dt> <dd>Gobernanza de entrega madura: issue primero, 400 líneas por pull request, pull requests encadenadas, commits convencionales y gates de documentación.</dd> <dt>Falta</dt> <dd>Dos incidencias de CI abiertas desde el 16 de noviembre (#1768 y #1767) bloquean la fusión gobernada; #1783 propone fijar la cabeza revisada. Sin etiquetas de versión no hay camino a producción.</dd>
+        </dl>
+      </div>
+      <div class="block">
+        <h3>Gobierno y documentación</h3> <p class="sema"><span class="rag-pill rag-green">En marcha</span></p>
+        <dl>
+          <dt>Hecho</dt> <dd>Veintinueve decisiones del propietario en la épica, con el registro de cambios de rumbo del 4 y 5 de noviembre de 2026. Decisiones promovidas a <code>docs/decisions/</code>: D14 y D92. Skills y reglas duras en <code>docs/agents-repo-guide.md</code>.</dd> <dt>Falta</dt> <dd>Reclasificar las issues de la migración: las de adaptadores y DDL (#803, #804 y #813) y las de identidad de la Lanzadera web (0001 y 0008) pasan a «requiere ajuste». Falta la documentación de Registro, Seguridad y APGEDYS.</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+  <section class="card" id="aplicaciones">
+    <h2>Las once aplicaciones del alcance</h2> <p>El alcance lo fija el catálogo de la Lanzadera Access: <code>TbAplicaciones</code> con 22 filas, de las que 17 son de producción, 4 despliegues de prueba y 1 aplicación antigua. El propietario marcó once; además, la Lanzadera forma parte del alcance y es la primera en coexistir. Ninguna tiene su cambio aplicado.</p>
+    <table class="data-table">
+      <thead><tr><th scope="col">Aplicación</th><th scope="col">Qué es</th><th scope="col">Saneamiento</th><th scope="col">Versión web</th></tr></thead>
+      <tbody>
+        <tr><td><strong>AGEDYS Técnico</strong></td><td>Gestión técnica de proyectos.</td><td>Pendiente · 9 del grupo (a).</td><td>No iniciada. Destino: APGEDYS (decisión 13).</td></tr> <tr><td><strong>AGEDYS ECO</strong></td><td>Gestión económica de proyectos.</td><td>Pendiente · 11 del grupo (a).</td><td>No iniciada. Destino: APGEDYS (decisión 13).</td></tr> <tr><td><strong>Registro</strong></td><td>Entrada y salida de documentos.</td><td>Pendiente · 6 del grupo (a).</td><td>No iniciada: sin epica.</td></tr> <tr><td><strong>Gestión de Riesgos</strong></td><td>Proyectos, riesgos y publicación de calidad.</td><td>Pendiente · 8 del grupo (a).</td><td>Especificada, no iniciada.</td></tr> <tr><td><strong>No Conformidades</strong></td><td>No conformidades y control de eficacia.</td><td>Pendiente · 8 del grupo (a).</td><td>Especificada, no iniciada.</td></tr> <tr><td><strong>Brass</strong></td><td>Mantenimiento industrial y facturación.</td><td>Pendiente · 6 del grupo (a).</td><td>Especificada, no iniciada.</td></tr> <tr><td><strong>Solicitudes HPS</strong></td><td>Renovaciones de HPS.</td><td>Pendiente · 6 del grupo (a).</td><td>Especificada, no iniciada.</td></tr> <tr><td><strong>Expedientes</strong></td><td>Ciclo de vida del expediente.</td><td>Pendiente · 8 del grupo (a).</td><td>En construcción: 166 ficheros y 63 capacidades; faltan adaptadores, HTTP y montaje.</td></tr> <tr><td><strong>Condor</strong></td><td>Solicitudes internas con workflow.</td><td>Pendiente · 5 del grupo (a).</td><td>Especificada, no iniciada.</td></tr> <tr><td><strong>Seguridad</strong></td><td>Registros de seguridad y nombramientos.</td><td>Pendiente · 9 del grupo (a).</td><td>No iniciada: sin epica.</td></tr> <tr><td><strong>HPS</strong></td><td>Histórico de personal y contratos.</td><td>Pendiente · 6 del grupo (a).</td><td>No iniciada: estudio en curso (#1076).</td></tr>
+      </tbody>
+    </table>
+    <p class="mini">El recuento por aplicación parte de 159 propuestas de ficha; el catálogo global cuenta 164: las 159 más 5 de decisiones y clasificación, con 105 del grupo (a), 50 del (b) y 9 del (c). Orden de paso a la web (decisión 24): Lanzadera web, Expedientes, Condor, Seguridad, HPS con Solicitudes HPS, Riesgos con No Conformidades, Registros, Brass y APGEDYS.</p>
+  </section>
+  <section class="card" id="seis-meses">
+    <h2>Los seis meses de un vistazo</h2> <p>Cada hito tiene mes de cierre, entregable y puerta de calidad: de diciembre de 2026 a mayo de 2027.</p>
+    <div class="milestones">
+      <div class="milestone">
+        <div class="h-code">H1 · diciembre de 2026</div> <div class="h-date">Vía de entrega en verde y arranque del saneamiento</div> <div class="h-name">CI de <code>main</code> en verde y primera versión publicada. El saneamiento arranca por el bloque A: el identificador de la cola de correo (<code>IDCorreo</code>), en el backend y después en cada front. Puerta: ensayo en una copia.</div>
+      </div>
+      <div class="milestone">
+        <div class="h-code">H2 · enero de 2027</div> <div class="h-date">Saneamiento de las primeras aplicaciones</div> <div class="h-name">Lanzadera, Expedientes, Condor y Seguridad, en ese orden. En paralelo se valida Citrix en local, sin mover datos. Puerta: saneadas y publicadas.</div>
+      </div>
+      <div class="milestone">
+        <div class="h-code">H3 · febrero de 2027</div> <div class="h-date">Bloque central saneado y acceso a datos preparado</div> <div class="h-name">HPS con Solicitudes HPS, Gestión de Riesgos con No Conformidades y Registros. Cada aplicación lista para cambiar de motor por configuración. Puerta: cambio probado de ida y vuelta.</div>
+      </div>
+      <div class="milestone">
+        <div class="h-code">H4 · marzo de 2027</div> <div class="h-date">Saneamiento completo</div> <div class="h-name">Brass y APGEDYS, y las tablas sin uso a cuarentena. Con esto termina el saneamiento. Puerta: ningún dato pasa a PostgreSQL antes.</div>
+      </div>
+      <div class="milestone">
+        <div class="h-code">H5 · abril de 2027</div> <div class="h-date">Ensayo en Citrix con todos los datos</div> <div class="h-name">En preproducción, todos los backends sobre PostgreSQL y las aplicaciones Access dentro de Citrix. Puerta: rendimiento aceptable.</div>
+      </div>
+      <div class="milestone">
+        <div class="h-code">H6 · mayo de 2027</div> <div class="h-date">Listos para el traslado</div> <div class="h-name">Plan de traslado aprobado y repetición del ensayo con una copia de producción. Dirección decide entre coexistencia y corte único.</div>
+      </div>
+    </div>
+    <h3>Dónde cae cada cosa</h3>
+    <table class="gantt">
+      <thead>
+        <tr>
+          <th scope="col">Frente y línea de trabajo</th> <th scope="col">Dic 2026</th><th scope="col">Ene 2027</th><th scope="col">Feb 2027</th><th scope="col">Mar 2027</th><th scope="col">Abr 2027</th><th scope="col">May 2027</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td class="pr-label">Fase 1 · Saneamiento</td><td class="bar-active"><span class="bar-text">Bloque A</span></td><td class="bar-active"><span class="bar-text">Bloque B</span></td><td class="bar-active"><span class="bar-text">Bloque B</span></td><td class="bar-active"><span class="bar-text">Cuarentena</span></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">Fase 2 · Acceso a datos</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-active"><span class="bar-text">Configuración</span></td><td class="bar-active"><span class="bar-text">Ida y vuelta</span></td><td class="bar-empty"></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">Fase 3 · Ensayo en Citrix</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-violet"><span class="bar-text">Ensayo</span></td><td class="bar-empty"></td></tr> <tr><td class="pr-label">Fases 4 y 5 · Traslado y corte</td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-empty"></td><td class="bar-grey"><span class="bar-text">previsto</span></td></tr> <tr><td class="pr-label">Banda en paralelo · Web</td><td class="bar-active"><span class="bar-text">Construcción</span></td><td class="bar-active"><span class="bar-text">Construcción</span></td><td class="bar-active"><span class="bar-text">Construcción</span></td><td class="bar-active"><span class="bar-text">Construcción</span></td><td class="bar-active"><span class="bar-text">Construcción</span></td><td class="bar-active"><span class="bar-text">Construcción</span></td></tr>
+      </tbody>
+    </table>
+    <div class="callout warn"><strong>Los meses son ventanas de trabajo, no compromisos de entrega.</strong> Si una puerta no se cierra, el hito se desplaza al mes siguiente y se explica por qué; el orden no cambia. <strong>En paralelo durante los seis meses</strong> se sigue construyendo y probando la web de Lanzadera y de Expedientes, sin hitos de uso real hasta que los datos estén saneados y trasladados. Después de mayo quedan el traslado único y las nueve aplicaciones restantes.</div>
+  </section>
+  <section class="card" id="hecho-falta">
+    <h2>Lo que ya está hecho y lo que falta</h2>
+    <div class="split">
+      <div>
+        <h3>Hecho, con su evidencia</h3>
+        <ul>
+          <li>La <strong>épica de coexistencia</strong> con sus veintinueve decisiones y el registro de cambios de rumbo del 4 y 5 de noviembre de 2026.</li> <li>El <strong>inventario global</strong>: 535 tablas de backends y 50 de fronts, 127 vínculos de 18 backends, los patrones de riesgo de trece aplicaciones y el coste por tabla.</li> <li>El <strong>catálogo único de accionables</strong>: 164 propuestas con su coste medido y su issue, más el documento de conflictos.</li> <li>Las <strong>182 issues de la fase 1</strong> con la etiqueta <code>saneamiento:coexistencia</code>.</li> <li>El <strong>plan de aplicación del saneamiento</strong>: orden por bloques, procedimiento de diez pasos, ensayo previo y marcha atrás.</li> <li>Los <strong>estudios de capacidad de siete aplicaciones</strong> y la matriz legacy-web; HPS sigue en curso.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Falta, con su por qué</h3>
+        <ul>
+          <li><strong>Aplicar el bloque A de <code>IDCorreo</code></strong>: está diseñado, no ensayado en copia. Es lo que desbloquea el resto.</li> <li><strong>Aplicar el saneamiento por aplicación</strong>: ninguna de las 164 propuestas está cerrada con su pull request, su versión publicada y su evidencia de datos.</li> <li><strong>El borde de Expedientes</strong>: adaptadores, capa HTTP, interfaz y montaje. El núcleo está probado; la vertical que un usuario toque, no.</li> <li><strong>Las versiones web que faltan</strong>: las nueve aplicaciones del alcance, con AGEDYS Técnico y ECO sustituidas por APGEDYS.</li> <li><strong>La fase 2</strong>: los cuatro mecanismos de acceso a datos por configuración.</li> <li><strong>El camino a producción</strong>: sin etiquetas de versión no hay procedencia de imagen, y dos incidencias de CI bloquean la fusión.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+  <section class="card" id="abiertos">
+    <h2>Los puntos abiertos que bloquean</h2> <p>Los seis puntos del cierre de la fase 0 y las cuatro decisiones del plan de aplicación están unificados: cuando coinciden, hay una fila. El perfil de Automatización del servidor no está documentado.</p>
+    <table class="data-table">
+      <thead><tr><th scope="col">Punto abierto</th><th scope="col">Quién lo tiene</th><th scope="col">Mes</th><th scope="col">Qué bloquea</th></tr></thead>
+      <tbody>
+         <tr><td>Ramas RC1 con UAT pendiente en cinco aplicaciones: el cambio de <code>IDCorreo</code> sale sobre esa versión o en la siguiente.</td><td>Propietario del producto</td><td>Diciembre de 2026</td><td>La duración del bloque A y el arranque del saneamiento.</td></tr>
+        <tr><td>Cola de correo de Solicitudes HPS: la local tiene emisor propio y recordatorios que la común no soporta.</td><td>Propietario del producto</td><td>Diciembre de 2026</td><td>La fase 1 de Solicitudes HPS.</td></tr> <tr><td>Tablas de AGEDO que leen Gestión de Riesgos y AGEDYS Técnico: con la decisión 27 sus datos están congelados.</td><td>Propietario del producto</td><td>Enero de 2027</td><td>La fase 1 de Riesgos y de AGEDYS.</td></tr> <tr><td>Botón <code>ComandoAGEDO</code> de la Lanzadera: sobra con la decisión 27 y no tiene issue.</td><td>Equipo de la Lanzadera</td><td>Enero de 2027</td><td>La fase 1 de la Lanzadera.</td></tr> <tr><td>Aviso de Telegram: solo está en una rama sin desplegar y choca con la retirada de conexiones.</td><td>Propietario del producto</td><td>Enero de 2027</td><td>La fase 1 de la Lanzadera.</td></tr> <tr><td>Propuestas del grupo (b) que se aprueban o descartan.</td><td>Propietario del producto</td><td>De diciembre de 2026 a marzo de 2027</td><td>El cierre del grupo (b) por aplicación.</td></tr> <tr><td>Aplicación de las 164 issues de la fase 1 (decisión 24).</td><td>Equipos por aplicación, con el propietario</td><td>De diciembre de 2026 a marzo de 2027</td><td>El cierre de la fase 1 y cualquier paso a PostgreSQL o Citrix.</td></tr> <tr><td>Hipótesis H-1, H-3 y H-4, y las macros de datos que DAO no expone.</td><td>Responsable técnico por frente</td><td>Abril de 2027</td><td>El ensayo en Citrix de la fase 3.</td></tr> <tr><td>Coexistencia progresiva frente a corte único (decisión 18).</td><td>Dirección</td><td>Mayo de 2027</td><td>La aprobación del plan de traslado.</td></tr>
+      </tbody>
+    </table>
+    <p class="mini">Los demás puntos están en el documento de conflictos del catálogo.</p>
+  </section>
+  <section class="card" id="gobierno">
+    <h2>Cómo se gobierna el proyecto</h2> <h3>El ritmo por mes</h3>
+    <table class="data-table">
+      <thead><tr><th scope="col">Cuándo</th><th scope="col">Qué ocurre</th><th scope="col">Qué sale de ahí</th></tr></thead>
+      <tbody>
+        <tr><td>Durante el mes</td><td>Cada frente avanza en su ventana y cada equipo prepara sus acciones.</td><td>Avance verificable, no partes de actividad.</td></tr> <tr><td>Antes de cerrar el mes</td><td>Ventana de calidad: verde obligatorio de CI, extremo a extremo y gates.</td><td>Nada se fusiona con rojo, ni siquiera si parece trivial.</td></tr>
+         <tr><td>Cierre de mes</td><td>Comité de programa: semáforo, riesgos y decisiones pendientes.</td><td>Decisiones con mes: lo que bloquea un hito se decide aquí.</td></tr>
+        <tr><td>Al cierre de cada hito</td><td>Puerta de hito, con entregable y comprobación.</td><td>Sin hito comprobado no se abre el mes siguiente.</td></tr>
+      </tbody>
+    </table>
+    <h3>Quién decide qué</h3>
+    <table class="data-table">
+      <thead><tr><th scope="col">Rol</th><th scope="col">Decide</th></tr></thead>
+      <tbody>
+        <tr><td>Dirección</td><td>El modelo de coexistencia frente al corte único, los hitos y la fecha del traslado.</td></tr> <tr><td>Propietario del producto</td><td>Las decisiones de la épica, el orden de las acciones y el contenido funcional.</td></tr> <tr><td>Responsable técnico por frente</td><td>El diseño técnico y el reparto de trabajo.</td></tr> <tr><td>Equipos por aplicación</td><td>La implementación dentro del contrato de la capacidad.</td></tr> <tr><td>Calidad y UAT</td><td>El paso de una puerta de calidad. Puede parar un hito.</td></tr>
+      </tbody>
+    </table>
+    <h3>Las reglas que no se negocian</h3>
+    <ul>
+      <li>Issue primero: nada entra sin issue con contexto, aceptación y validación.</li> <li>400 líneas por pull request; si no cabe, se trocea o se encadena.</li> <li>Commits convencionales, con el prefijo de la aplicación, sin atribución a IA.</li> <li>Nada se fusiona con rojo.</li> <li>El agente no fusiona: la fusión es humana.</li> <li>Nada directo a la rama protegida, sin reescribir historia.</li> <li>El color de un semáforo nunca es el único indicador: todo estado lleva texto.</li>
+    </ul>
+  </section>
+  <section class="card" id="mapa-doc">
+    <h2>Mapa documental</h2> <p>Índice del proyecto: qué quiero saber y dónde está.</p>
+    <table class="data-table">
+      <thead><tr><th scope="col">Qué quiero saber</th><th scope="col">Dónde está</th></tr></thead>
+      <tbody>
+        <tr><td>Qué es el proyecto y qué se decidió.</td><td><code>docs/07-migracion/epica-coexistencia-postgresql.md</code>: decisiones, fases, hipótesis y huérfanas.</td></tr> <tr><td>Qué se aplica en el legacy y con qué procedimiento.</td><td><code>docs/07-migracion/fase-1/plan-aplicacion.md</code>: colas de correo y bloques A y B.</td></tr> <tr><td>Los hitos mes a mes, para dirección.</td><td><code>docs/07-migracion/presentacion/cronograma-hitos.html</code>: la regla del orden y los seis hitos.</td></tr> <tr><td>Qué se hizo en la fase 0 y qué quedó abierto.</td><td><code>docs/07-migracion/fase-0/cierre.md</code>: el cierre, su validación y los seis puntos abiertos.</td></tr> <tr><td>Qué aplicaciones existen y cuáles entran.</td><td><code>docs/07-migracion/fase-0/catalogo-aplicaciones.md</code>: las 22 filas de <code>TbAplicaciones</code>.</td></tr> <tr><td>Qué cambios hay que hacer en cada aplicación.</td><td><code>docs/07-migracion/fase-0/catalogo-accionables.md</code>, con <code>-b.md</code> y <code>-conflictos.md</code>.</td></tr> <tr><td>De quién es cada tabla y qué tabla sobra.</td><td><code>docs/07-migracion/fase-0/</code>: <code>mapa-propiedad.md</code>, <code>clasificacion-tablas.md</code>, <code>grafo-dependencias.md</code>.</td></tr> <tr><td>Qué capacidades tiene cada aplicación y su equivalente web.</td><td><code>docs/05-capacidades/capabilities-index.md</code>, <code>matriz-legacy-a-web.md</code>.</td></tr> <tr><td>El plan y la documentación de cada aplicación.</td><td><code>docs/03-aplicaciones/&lt;app&gt;/</code>: <code>epic.md</code> y <code>prd/</code>.</td></tr> <tr><td>Los informes de estado anteriores.</td><td><code>docs/uat/</code>: <code>estado-planificacion-*.html</code> y sus resúmenes.</td></tr> <tr><td>Las reglas del repositorio y las skills.</td><td><code>docs/agents-repo-guide.md</code>, <code>docs/ci-pattern-flow.md</code>, <code>docs/decisions/</code>.</td></tr> <tr><td>El sistema visual de estos documentos.</td><td><code>design/system.md</code>: tokens, componentes, impresión y accesibilidad.</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <section class="card" id="riesgos">
+    <h2>Supuestos, riesgos y fuentes</h2> <h3>Los supuestos del modelo</h3>
+    <ul>
+      <li>La web trabaja sobre las tablas con forma legacy, sin esquema propio (decisión 10, D92), y cada aplicación tiene su esquema en el PostgreSQL común (decisión 3, D14), con los backends de Access vinculados por ODBC.</li> <li>Los cambios los aplica el propietario del producto; el equipo aporta evidencia, SQL y verificación. El traslado ocurre de una vez y es irreversible (decisión 19): mientras convivan, se entra por Citrix (decisión 20).</li>
+    </ul>
+    <h3>Los riesgos principales y su mitigación</h3>
+    <table class="data-table">
+      <thead><tr><th scope="col">Riesgo</th><th scope="col">Impacto</th><th scope="col">Mitigación</th></tr></thead>
+      <tbody>
+        <tr><td>El saneamiento depende de una persona.</td><td><span class="rag-pill rag-red">Alto</span> Sin ella no se aplica nada.</td><td>El equipo prepara cada cambio con su comprobación, para que sea mecánico.</td></tr> <tr><td>La cola de correo la usan las once aplicaciones y su clave el proceso de envío.</td><td><span class="rag-pill rag-red">Alto</span> Un correo que no entra en la cola o se marca mal.</td><td>Ensayo en una copia, con las tareas pausadas y copia de seguridad.</td></tr> <tr><td>Citrix sin validar hasta el ensayo.</td><td><span class="rag-pill rag-amber">Medio</span> Se cae el hito H5.</td><td>Validar la plataforma en local en enero de 2027, sin mover datos.</td></tr>
+       </tbody>
+    </table>
+    <h3>Fuentes y su fecha</h3>
+    <table class="data-table">
+      <thead><tr><th scope="col">Fuente</th><th scope="col">Fecha</th></tr></thead>
+      <tbody>
+        <tr><td><code>docs/07-migracion/epica-coexistencia-postgresql.md</code></td><td>Vigente desde el 4 de noviembre de 2026</td></tr> <tr><td><code>docs/07-migracion/fase-1/plan-aplicacion.md</code></td><td>Propuesta del 24 de noviembre de 2026, sin validar</td></tr> <tr><td><code>docs/07-migracion/presentacion/cronograma-hitos.html</code></td><td>Reunión de dirección del 25 de noviembre de 2026</td></tr> <tr><td><code>docs/07-migracion/fase-0/cierre.md</code></td><td>Cierre del 6 de noviembre; validación el 15 de noviembre de 2026</td></tr> <tr><td><code>docs/07-migracion/fase-0/</code>: <code>catalogo-aplicaciones.md</code>, <code>catalogo-accionables.md</code></td><td>Copia de referencia del 5 de noviembre de 2026</td></tr> <tr><td><code>docs/05-capacidades/capabilities-index.md</code>, <code>matriz-legacy-a-web.md</code></td><td>Siete estudios cerrados; HPS en curso</td></tr> <tr><td><code>docs/agents-repo-guide.md</code></td><td>Vigente a la fecha de corte</td></tr> <tr><td>Repositorio <code>origin/main</code></td><td>Revisión <code>a6cecd2a</code>, 25 de noviembre de 2026</td></tr>
+       </tbody>
+    </table>
+    <div class="callout violet"><strong>Lo que este documento no es.</strong> No es un informe de estado: las cifras son las de la portada. No es un cronograma: el calendario está en el cronograma de hitos y en el documento de seis meses. Es el mapa: lo que no está aquí está en el mapa documental, la parte que hay que mantener al día.</div>
+  </section>
+  <p class="footer-note">Access2Web: el plan del proyecto · corte del 25 de noviembre de 2026 · <code>main</code> en <code>a6cecd2a</code></p>
+</main>
+</body>
+</html>
