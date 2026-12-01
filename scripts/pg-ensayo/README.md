@@ -72,6 +72,33 @@ Reglas:
 - Solo se emiten claves ajenas para las relaciones que Access exige y cuyas dos tablas son locales, con sus cascadas. Las demás se listan como comentario.
 - La salida es determinista y se puede aplicar dos veces: `CREATE ... IF NOT EXISTS`, sin `DROP` y sin tocar otros esquemas. El resumen del backend se escribe en la salida de error.
 
+## Cargador de datos
+
+`load_legacy.py` copia las filas de las tablas locales de un backend a su esquema con forma legacy y compara el recuento de filas de cada tabla. No crea tablas: antes hay que aplicar el DDL de `erd_to_ddl.py` al mismo esquema.
+
+```bash
+python scripts/pg-ensayo/load_legacy.py <copia>/NoConformidades_Datos.accdb --erd <erd.json> --backend NoConformidades_Datos
+```
+
+| Opción | Valor por defecto | Efecto |
+| --- | --- | --- |
+| `--erd` | obligatoria | `erd.json` del backend; fija las tablas locales y el tipo Access de cada campo. |
+| `--backend` | obligatoria | Nombre del backend Access. |
+| `--schema` | el mismo que `erd_to_ddl.py` (`noconformidades_legacy`) | Esquema de destino. |
+| `--dsn-env` | `PGENSAYO_DSN` | Variable de entorno con la cadena de conexión de psycopg. En el ensayo local: `host=127.0.0.1 port=25432 dbname=a2w_ensayo user=a2w_ensayo password=<contenido de pgensayo.env>`. |
+| `--password-env` | `DYSFLOW_BACKEND_PASSWORD` | Variable de entorno con la contraseña del `.accdb`. |
+| `--dry-run` | — | Abre la copia, cuenta filas y comprueba que existen las tablas de destino; no escribe nada. |
+
+Reglas:
+
+- El `.accdb` indicado nunca se abre: se copia a un directorio temporal nuevo y se abre la copia en solo lectura con el controlador ODBC de Access (`ReadOnly=1`). Al terminar se borra solo ese directorio. Se rechazan las rutas UNC, como fija `docs/07-migracion/fase-0/copia-referencia.md`.
+- La contraseña del backend y la cadena de conexión se leen de las variables nombradas; no se imprimen ni pasan por la línea de órdenes de ningún proceso.
+- Todo el backend se carga en una sola transacción, con `session_replication_role = replica` para que el orden de las claves ajenas no importe (el usuario del ensayo es superusuario del contenedor). Las tablas de destino se vacían primero con `TRUNCATE`, así que la carga se puede repetir. Las filas entran con `COPY`.
+- Con `session_replication_role = replica` PostgreSQL no valida las claves ajenas durante la carga, y el cargador todavía no comprueba las filas huérfanas. Medido el 2026-11-30: 0 huérfanas en las 13 claves ajenas de NoConformidades_Datos.
+- Conversión según el tipo Access del `erd.json`: Sí/No (`-1` en Access) a `boolean`, fechas a `timestamp` sin zona, OLE y binarios a `bytea`, GUID a `uuid`; memo, texto y números pasan tal cual.
+- Las columnas autonuméricas conservan sus identificadores; después, cada secuencia se ajusta al máximo cargado, o a 1 sin consumir si la tabla está vacía.
+- Se escribe una línea por tabla (`Tabla: access N, pg M`) y el total. Si una tabla falla o algún recuento no coincide, se escriben `error: Tabla: …` o `mismatch: Tabla: access N vs pg M` en la salida de error, se deshace la transacción entera y el código de salida es 1. Los errores de uso, de lectura o de conexión, y las tablas de destino ausentes, salen con código 2.
+
 ## Pendiente
 
-El cargador de datos y el revinculado del front llegan en las siguientes tareas de `odd/tasks/1854-pg-ensayo-legacy.md`.
+El revinculado del front llega en las siguientes tareas de `odd/tasks/1854-pg-ensayo-legacy.md`.
