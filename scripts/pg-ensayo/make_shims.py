@@ -2,7 +2,7 @@
 
 Each table keeps its name and points at the <owner>_legacy schema of the backend that owns it
 (#1854, D92), without chains. Works only on a folder of copies. Usage: scripts/pg-ensayo/README.md.
-Exit 1 on a missing backend or target; 2 on usage or I/O errors.
+Exit 1 on a missing target, a failed link or a count mismatch; 2 on usage or I/O errors.
 """
 
 import argparse
@@ -14,10 +14,12 @@ import time
 from pathlib import Path, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).parent))
-from erd_to_ddl import default_schema  # noqa: E402
+from erd_to_ddl import default_schema, quote  # noqa: E402
 
 REFERENCE_COPY = PureWindowsPath(r"C:\00repos\access2web-datos")
 SHARED_FOLDER = PureWindowsPath(r"C:\00repos\datos")
+DB_ATTACH_SAVE_PWD = 131072
+DB_OPEN_SNAPSHOT = 4
 PG_TABLES = """
 SELECT n.nspname, c.relname,
   EXISTS (SELECT 1 FROM pg_index p WHERE p.indrelid = c.oid AND p.indisprimary),
@@ -48,6 +50,25 @@ def refusal(folder: str) -> str | None:
     if parts == tuple(p.lower() for p in SHARED_FOLDER.parts):
         return f"the shared folder itself is refused, use a folder of copies: {folder}"
     return None
+
+
+def odbc_value(value: str) -> str:
+    if any(c in value for c in ";{}") or value != value.strip():
+        return "{" + value.replace("}", "}}") + "}"
+    return value
+
+
+def odbc_connect(dsn: str, driver: str) -> str:
+    """DSN-less psqlODBC connect string from a libpq keyword/value connection string."""
+    keys = dict(item.split("=", 1) for item in shlex.split(dsn))
+    pairs = [
+        ("SERVER", keys.get("host", "localhost")),
+        ("PORT", keys.get("port", "5432")),
+        ("DATABASE", keys.get("dbname", "")),
+        ("UID", keys.get("user", "")),
+        ("PWD", keys.get("password", "")),
+    ]
+    return f"ODBC;DRIVER={{{driver}}};" + "".join(f"{k}={odbc_value(v)};" for k, v in pairs)
 
 
 def mask(text: str, *secrets: str) -> str:
@@ -136,8 +157,8 @@ def read_catalog(dao, path: Path, password: str) -> dict:
 
 
 def plan_backend(backend: str, catalogs: dict, prefix: str, pg_tables: dict):
-    """(lines, problems) of the dry-run plan of one backend."""
-    lines, problems = [f"== {backend}.accdb"], []
+    """(lines, problems, links) where links are (name, schema, table, unique_columns)."""
+    lines, problems, links = [f"== {backend}.accdb"], [], []
     for name in sorted(catalogs[backend], key=str.lower):
         kind, schema, table = resolve(backend, name, catalogs, prefix)
         if kind == "problem":
@@ -153,7 +174,87 @@ def plan_backend(backend: str, catalogs: dict, prefix: str, pg_tables: dict):
         note = "" if has_pk else (f" [pseudo-index {', '.join(unique)}]" if unique else "")
         note = note or ("" if has_pk else " [solo lectura por ODBC]")
         lines.append(f"{kind}: {name} -> {schema}.{table}{note}")
-    return lines, problems
+        if kind == "link":
+            links.append((name, schema, table, None if has_pk else unique))
+    return lines, problems, links
+
+
+def apply_backend(dao, path: Path, password: str, connect: str, links: list) -> None:
+    db = open_db(dao, path, password, write=True)
+    try:
+        replaced = {name.lower() for name, *_ in links}
+        for relation in [r.Name for r in db.Relations]:
+            rel = db.Relations(relation)
+            if rel.Table.lower() in replaced or rel.ForeignTable.lower() in replaced:
+                db.Relations.Delete(relation)
+        for name, schema, table, unique in links:
+            db.TableDefs.Delete(name)
+            source = f"{schema}.{table}"
+            db.TableDefs.Append(db.CreateTableDef(name, DB_ATTACH_SAVE_PWD, source, connect))
+            indexes = db.TableDefs(name).Indexes
+            if unique and not any(i.Primary or i.Unique for i in indexes):
+                columns = ", ".join(f"[{c}]" for c in unique)
+                db.Execute(f"CREATE UNIQUE INDEX [PrimaryKey] ON [{name}] ({columns}) WITH PRIMARY")
+    finally:
+        db.Close()
+
+
+def compact(dao, path: Path, password: str) -> int:
+    """Compact into a new file next to the backend and replace it only once that succeeded."""
+    temporary = path.with_name(path.stem + ".compact-tmp.accdb")
+    # An empty destination locale keeps the source's collating order and password.
+    dao.CompactDatabase(str(path), str(temporary), "", 0, f";pwd={password}")
+    os.replace(temporary, path)
+    return path.stat().st_size
+
+
+def verify_backend(dao, path: Path, password: str, pg) -> tuple[list[str], list[str]]:
+    lines, mismatches = [], []
+    db = open_db(dao, path, password)
+    try:
+        for t in db.TableDefs:
+            if not t.Connect.upper().startswith("ODBC;"):
+                continue
+            schema, _, table = t.SourceTableName.partition(".")
+            records = db.OpenRecordset(f"SELECT COUNT(*) FROM [{t.Name}]", DB_OPEN_SNAPSHOT)
+            shim = records.Fields(0).Value
+            records.Close()
+            target = f"{quote(schema)}.{quote(table)}"
+            pg_rows = pg.execute(f"SELECT count(*) FROM {target}").fetchone()[0]
+            lines.append(f"verify: {path.stem}: {t.Name}: shim {shim}, pg {pg_rows}")
+            if shim != pg_rows:
+                mismatches.append(f"mismatch: {path.stem}: {t.Name}: shim {shim} vs pg {pg_rows}")
+    finally:
+        db.Close()
+    return lines, mismatches
+
+
+def apply_all(dao, pg, plans: list, password: str, connect: str, out: list, err: list) -> None:
+    import pywintypes
+
+    applied = {}
+    for path, problems, links in plans:
+        if not links:
+            continue
+        if problems:
+            err.append(f"skipped: {path.name}: not changed, it has {len(problems)} problems")
+            continue
+        try:
+            size = path.stat().st_size
+            apply_backend(dao, path, password, connect, links)
+            applied[path] = size
+        except pywintypes.com_error as error:
+            err.append(f"error: {path.name}: {error}")
+    for path, _, _ in plans:
+        try:
+            lines, mismatches = verify_backend(dao, path, password, pg)
+            out += lines
+            err += mismatches
+            if path in applied and not mismatches:
+                after = compact(dao, path, password)
+                out.append(f"compact: {path.name}: {applied[path]} -> {after} bytes")
+        except (pywintypes.com_error, OSError) as error:
+            err.append(f"error: {path.name}: {error}")
 
 
 def run(args: argparse.Namespace) -> int:
@@ -173,6 +274,7 @@ def run(args: argparse.Namespace) -> int:
     if not dsn:
         raise UsageError(f"environment variable {args.dsn_env} holds no connection string")
     password = os.environ.get(args.password_env, "")
+    connect = odbc_connect(dsn, args.driver)
     secrets = (password, dict(i.split("=", 1) for i in shlex.split(dsn)).get("password", ""))
 
     import psycopg
@@ -185,31 +287,38 @@ def run(args: argparse.Namespace) -> int:
         pg = psycopg.connect(dsn, connect_timeout=10, autocommit=True)
     except (pywintypes.com_error, psycopg.Error) as error:
         raise UsageError(mask(f"cannot open a backend or PostgreSQL: {error}", *secrets)) from None
-    out, err = [], []
+    out, err, plans = [], [], []
     with pg:
         prefix = args.schema_prefix
         targets = [resolve(b, t, catalogs, prefix) for b in catalogs for t in catalogs[b]]
         schemas = sorted({s for kind, s, _ in targets if kind in ("link", "odbc")})
         pg_tables = {(r[0], r[1]): (r[2], r[3]) for r in pg.execute(PG_TABLES, (schemas,))}
         for path in backends:
-            lines, problems = plan_backend(path.stem, catalogs, prefix, pg_tables)
+            lines, problems, links = plan_backend(path.stem, catalogs, prefix, pg_tables)
             out += lines
             err += problems
+            plans.append((path, problems, links))
         err += closure(catalogs)
+        if args.apply:
+            apply_all(dao, pg, plans, password, connect, out, err)
     for line in out:
         print(mask(line, *secrets))
     for line in err:
         print(mask(line, *secrets), file=sys.stderr)
-    print(f"dry run: {len(backends)} backends, {time.monotonic() - started:.1f} s", file=sys.stderr)
+    mode = "apply" if args.apply else "dry run"
+    print(f"{mode}: {len(backends)} backends, {time.monotonic() - started:.1f} s", file=sys.stderr)
     return 1 if err else 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("folder", type=Path)
-    parser.add_argument("--dry-run", action="store_true", help="default: report the plan only")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="default: report the plan only")
+    mode.add_argument("--apply", action="store_true")
     parser.add_argument("--dsn-env", default="PGENSAYO_DSN")
     parser.add_argument("--password-env", default="DYSFLOW_BACKEND_PASSWORD")
+    parser.add_argument("--driver", default="PostgreSQL Unicode(x64)")
     parser.add_argument("--schema-prefix", default="")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")

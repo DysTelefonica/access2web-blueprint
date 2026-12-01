@@ -107,23 +107,30 @@ Reglas:
 
 ```bash
 python scripts/pg-ensayo/make_shims.py C:\00repos\datos\NoConformidades-pg            # plan, sin escribir
+python scripts/pg-ensayo/make_shims.py C:\00repos\datos\NoConformidades-pg --apply
 ```
 
 | Opción | Valor por defecto | Efecto |
 | --- | --- | --- |
 | `--dry-run` | activa | Muestra el plan de cada backend y no escribe nada. |
+| `--apply` | — | Sustituye las tablas por los vínculos y verifica los recuentos. |
 | `--dsn-env` | `PGENSAYO_DSN` | Variable con la cadena de conexión de psycopg, la misma del cargador. |
 | `--password-env` | `DYSFLOW_BACKEND_PASSWORD` | Variable con la contraseña de los `.accdb`. |
+| `--driver` | `PostgreSQL Unicode(x64)` | Controlador ODBC de la cadena sin DSN. |
 | `--schema-prefix` | vacío | Prefijo de los esquemas de destino; lo usan los tests para trabajar en esquemas desechables. |
 
 Reglas:
 
 - Solo trabaja sobre una carpeta de copias. Rechaza, con código 2, las rutas UNC, la copia de referencia (`C:\00repos\access2web-datos` y sus subcarpetas), la carpeta compartida `C:\00repos\datos` (sí admite sus subcarpetas) y cualquier carpeta con un `.laccdb`, porque indica un backend abierto.
 - Propietario de cada tabla: una tabla local de `X` va al esquema de `X`; un vínculo a `Y.accdb` va a la tabla `SourceTableName` del esquema de `Y`, buscando `Y` por nombre de fichero en la misma carpeta, sea cual sea la ruta guardada. Las cadenas de vínculos se siguen hasta la tabla local, así que ningún vínculo apunta a otro cascarón. Los vínculos a ficheros que no son `.accdb` (Excel, texto) se dejan como están y se listan como `untouched`.
-- El plan escribe `link: Tabla -> esquema.tabla` y, si la tabla de PostgreSQL no tiene clave principal, `[pseudo-index columnas]` cuando tiene un índice único (los que `erd_to_ddl.py` crea desde el `erd.json`) o `[solo lectura por ODBC]` cuando no lo tiene. Las tablas que ya son ODBC se listan como `odbc:` y no se tocan.
+- El plan escribe `link: Tabla -> esquema.tabla` y, si la tabla de PostgreSQL no tiene clave principal, `[pseudo-index columnas]` cuando tiene un índice único (los que `erd_to_ddl.py` crea desde el `erd.json`) o `[solo lectura por ODBC]` cuando no lo tiene. Access toma por sí solo el índice único como clave al crear el vínculo; si no lo hiciera, el script crea el pseudoíndice con `CREATE UNIQUE INDEX ... WITH PRIMARY`. Las tablas que ya son ODBC se listan como `odbc:` y no se tocan.
 - Si el propietario de una tabla no está en la carpeta, o su tabla no existe en PostgreSQL, el plan lo escribe como `problem:` y el código de salida es 1. Además, cada backend que los vínculos de la carpeta necesitan y no está en ella sale en una línea `falta en la carpeta: AGEDYS_DATOS.accdb (lo necesitan: Expedientes_datos, Gestion_Riesgos_Datos)`, también con código 1. El script no copia nada: la carpeta se completa a mano con la copia que falte.
+- Con `--apply`, un backend con algún problema no se modifica (`skipped:`); el resto sí.
+- `--apply` borra las relaciones entre las tablas que sustituye, borra cada tabla y crea el vínculo con la cadena sin DSN `ODBC;DRIVER={...};SERVER=...;PORT=...;DATABASE=...;UID=...;PWD=...;` y `dbAttachSavePWD`, para que la copia funcione sin preguntar la contraseña. Por eso el cascarón guarda la contraseña de PostgreSQL y solo sirve para el ensayo: no se copia a ningún sitio compartido.
+- Después reabre cada cascarón en solo lectura y compara, tabla a tabla, `SELECT COUNT(*)` por DAO con `count(*)` en PostgreSQL (`verify: Backend: Tabla: shim N, pg M`). Una diferencia sale como `mismatch:` y con código 1.
 - La contraseña no se imprime nunca: toda salida enmascara `PWD=` y los valores de las dos variables.
+- Cada backend convertido y verificado sin diferencias se compacta con `DBEngine.CompactDatabase` en un fichero nuevo de la misma carpeta (`<backend>.compact-tmp.accdb`), que sustituye al original solo si la compactación termina bien (`compact: Backend.accdb: N -> M bytes`, tamaño antes de convertir y después de compactar). Sin compactar, las páginas de las tablas borradas seguirían guardando sus datos, también los personales. La compactación conserva la contraseña y el orden de intercalación del `.accdb`.
 
 ## Pendiente
 
-La conversión de la carpeta (`--apply`), con la verificación de recuentos y la compactación, y el arnés y los e2e de No Conformidades contra los backends-cascarón llegan en las tareas T5 y T6 de `odd/tasks/1854-pg-ensayo-legacy.md`.
+El arnés y los e2e de No Conformidades contra los backends-cascarón llegan en la tarea T6 de `odd/tasks/1854-pg-ensayo-legacy.md`.
