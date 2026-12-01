@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"> <meta name="viewport" content="width=device-width, initial-scale=1"> <title>Access2Web en dos páginas · el proyecto y los seis meses</title>
+<style>
+:root {
+  --color-brand: #0066CC; --color-brand-dark: #003D7A;
+  --color-text-primary: #1A1A1A; --color-text-secondary: #5C5C5C;
+  --color-background: #FFFFFF; --color-surface: #F5F7FA;
+  --color-surface-strong: #E8EEF5; --color-border: #D4DBE3;
+  --color-success: #2E7D32; --color-warning: #ED6C02;
+  --color-danger: #C62828; --color-info: #0277BD;
+  --color-violet: #6A1B9A; --color-grey: #757575;
+  --radius-card: 10px; --radius-chip: 24px;
+  --shadow-card: 0 1px 3px rgba(0,0,0,.06), 0 4px 12px rgba(0,0,0,.04);
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 24px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--color-text-primary); background: var(--color-surface);
+  line-height: 1.5; -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1120px; margin: 0 auto; padding: 20px; }
+.hero { background: linear-gradient(135deg, var(--color-brand) 0%, var(--color-brand-dark) 100%); color: #fff;
+  border-radius: var(--radius-card); padding: 20px 24px; margin-bottom: 16px; box-shadow: var(--shadow-card); }
+.hero .eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: 11px; opacity: .85; font-weight: 600; }
+.hero h1 { font-size: clamp(21px, 2.6vw, 28px); line-height: 1.2; margin: 5px 0 7px; font-weight: 700; }
+.hero p { margin: 0 0 6px; font-size: 15px; opacity: .95; max-width: 940px; }
+.hero .rule { border-left: 3px solid rgba(255,255,255,.75); padding-left: 11px; }
+.hero .meta { font-size: 11.5px; opacity: .9; border-top: 1px solid rgba(255,255,255,.25); padding-top: 8px; margin-top: 8px; }
+.card { background: var(--color-background); border: 1px solid var(--color-border); border-radius: var(--radius-card);
+  padding: 16px 18px; margin-bottom: 14px; box-shadow: var(--shadow-card); }
+.card > h2 { font-size: 13px; margin: 0 0 10px; color: var(--color-brand-dark); font-weight: 700;
+  text-transform: uppercase; letter-spacing: .05em; }
+.cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.cols3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+.facts { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.fact { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; padding: 8px 10px; }
+.fact .v { font-size: 20px; font-weight: 700; color: var(--color-brand-dark); line-height: 1.15; }
+.fact .l { font-size: 11px; color: var(--color-text-secondary); margin-top: 1px; }
+.fact.good { border-left: 3px solid var(--color-success); }
+.fact.alert { border-left: 3px solid var(--color-danger); }
+table.mini { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+table.mini th, table.mini td { text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
+table.mini th { color: var(--color-brand-dark); font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; }
+table.mini code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; background: var(--color-surface-strong); padding: 1px 5px; border-radius: 4px; }
+.pill { display: inline-block; padding: 2px 8px; border-radius: var(--radius-chip); font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.p-green { background: #E8F5E9; color: var(--color-success); }
+.p-amber { background: #FFF3E0; color: var(--color-warning); }
+.p-red { background: #FFEBEE; color: var(--color-danger); }
+.p-grey { background: var(--color-surface-strong); color: var(--color-text-secondary); }
+.p-violet { background: #F3E5F5; color: var(--color-violet); }
+.steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.step { border: 1px solid var(--color-border); border-top: 3px solid var(--color-brand); border-radius: 8px; padding: 8px 10px; background: var(--color-background); }
+.step b { display: block; font-size: 12.5px; color: var(--color-brand-dark); }
+.step small { display: block; font-size: 11px; color: var(--color-text-secondary); margin-top: 2px; }
+.ask { border-left: 3px solid var(--color-brand); background: var(--color-surface); padding: 7px 10px; border-radius: 6px; margin-bottom: 7px; font-size: 12.5px; }
+.ask b { color: var(--color-brand-dark); }
+ul.tight { margin: 0; padding-left: 17px; font-size: 12.5px; }
+ul.tight li { margin-bottom: 5px; }
+.note { font-size: 11.5px; color: var(--color-text-secondary); }
+.foot { font-size: 11px; color: var(--color-text-secondary); text-align: center; margin-top: 10px; }
+:focus-visible { outline: 3px solid var(--color-warning); outline-offset: 2px; }
+@media print {
+  body { background: #fff; font-size: 9.4px; line-height: 1.34; }
+  .page { max-width: none; padding: 0; }
+  .card, .hero, .step, .fact { break-inside: avoid; box-shadow: none; }
+  .hero { padding: 9px 13px; margin-bottom: 7px; }
+  .hero .eyebrow { font-size: 8px; }
+  .hero h1 { font-size: 17px; margin: 2px 0 4px; }
+  .hero p { font-size: 10px; margin-bottom: 4px; }
+  .hero .meta { font-size: 8px; padding-top: 5px; margin-top: 5px; }
+  .card { padding: 8px 10px; margin-bottom: 7px; }
+  .card > h2 { font-size: 9.4px; margin-bottom: 6px; break-after: avoid; }
+  .cols2, .cols3 { gap: 7px; }
+  .facts { gap: 5px; margin-bottom: 7px; }
+  .fact { padding: 4px 6px; } .fact .v { font-size: 13px; } .fact .l { font-size: 8px; }
+  table.mini { font-size: 8.8px; }
+  table.mini th, table.mini td { padding: 2px 4px; }
+  table.mini th { font-size: 8px; }
+  .step { padding: 5px 7px; } .step b { font-size: 9.4px; } .step small { font-size: 8.2px; }
+  .ask { font-size: 9px; padding: 4px 7px; margin-bottom: 4px; }
+  ul.tight { font-size: 9px; padding-left: 13px; } ul.tight li { margin-bottom: 3px; }
+  .note { font-size: 8.4px; }
+  .pill { font-size: 8px; padding: 1px 6px; }
+  .foot { font-size: 8px; margin-top: 6px; }
+  .page-break { break-before: page; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<!-- Ficha base del proyecto. Se inyecta en la cabecera de todos los informes publicados.
+     Explica, en lenguaje sencillo y con diagramas: cómo están hoy los datos y cómo se
+     relacionan, en qué consiste el saneamiento, quién hace qué y cuándo, y cómo va a quedar.
+     Fuente única: si cambia el proyecto, se cambia aquí y se reconstruye la vista previa. -->
+
+<main class="page">
+  <header class="hero">
+    <p class="eyebrow">Access2Web · monográfico en dos páginas · corte del 25 de noviembre de 2026</p> <h1>Estado, bloqueos y decisiones</h1> <p>La ficha de arriba explica cómo funciona el proyecto. Este documento es lo que hay que decidir: dónde estamos, qué bloquea, los tres caminos posibles y las cuatro decisiones que esperan respuesta.</p> <p class="meta">Documento de referencia: <code>design/plan-proyecto/01-plan-del-proyecto.html</code> · plan vivo de los seis meses: <code>design/cronograma-6-meses/01-cronograma-corporativo.html</code> · los datos salen de la épica, del plan de aplicación y del último informe de avance generado</p>
+  </header>
+<div class="l">bloqueos de CI que impiden entregar</div>
+  
+  <div class="cols2">
+    <section class="card">
+      <h2>Dónde estamos</h2>
+      <table class="mini">
+        <thead><tr><th scope="col">Fase</th><th scope="col">Estado</th><th scope="col">Hecho / total</th></tr></thead>
+        <tbody>
+          <tr><td>0 · Inventario</td><td><span class="pill p-green">Revisada</span></td><td>4 / 4</td></tr> <tr><td>1 · Saneamiento</td><td><span class="pill p-amber">En curso</span></td><td>12 / 190</td></tr> <tr><td>2 · Acceso a datos</td><td><span class="pill p-grey">Pendiente</span></td><td>0 / 5</td></tr> <tr><td>3 · Ensayo en Citrix</td><td><span class="pill p-grey">Pendiente</span></td><td>0 / 7</td></tr> <tr><td>4 · Traslado único</td><td><span class="pill p-grey">Pendiente</span></td><td>0 / 5</td></tr> <tr><td>5 · Expedientes a web</td><td><span class="pill p-grey">Pendiente</span></td><td>0 / 3</td></tr>
+        </tbody>
+      </table>
+      <p class="note" style="margin-top:8px">Lo hecho: inventario de 535 tablas, 18 backends y 13 aplicaciones; 164 acciones catalogadas con su coste medido; plan de aplicación publicado; Lanzadera web funcionando con pruebas de navegador; Expedientes con 166 ficheros de lógica, adaptadores y capa web pendientes.</p>
+    </section>
+  </div>
+  <section class="card">
+    <h2>Lo que bloquea ahora</h2>
+    <div class="cols3">
+      <div>
+        <ul class="tight">
+          <li><strong>CI sin vía de entrega.</strong> Dos incidencias abiertas el 16 de noviembre impiden fusionar por el camino gobernado. Es la primera línea de diciembre.</li> <li><strong>El perfil del servidor.</strong> No está documentado qué perfil de Automatización usa el servidor real: <code>production</code> o <code>production-test</code>.</li>
+        </ul>
+      </div>
+      <div>
+        <ul class="tight">
+          <li><strong>Versiones en prueba.</strong> Cinco aplicaciones tienen una versión pendiente de aceptación; decidir si el saneamiento sale sobre ella o en la siguiente.</li> <li><strong>Cola local de Solicitudes HPS.</strong> Sin decidir si se conserva o se amplía la común.</li>
+        </ul>
+      </div>
+      <div>
+        <ul class="tight">
+          <li><strong>Tablas de AGEDO</strong> y el botón <code>ComandoAGEDO</code> de la Lanzadera.</li> <li><strong>Grupo (b) del saneamiento.</strong> Las propuestas baratas que se aprueban, y las cinco que no se pueden aplicar todavía.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+  <div class="cols2">
+    <section class="card">
+      <h2>Tres caminos posibles</h2>
+      <table class="mini">
+        <thead><tr><th scope="col">Escenario</th><th scope="col">Qué entrega en mayo</th><th scope="col">Coste</th></tr></thead>
+        <tbody>
+          <tr><td><strong>A · Sendero mínimo</strong></td><td>Piloto de dos aplicaciones y plan de la segunda ventana. Sin ensayo.</td><td>18 de las 102 acciones; 84 a la segunda ventana.</td></tr> <tr><td><strong>B · Orden canónico</strong></td><td>Las 102 acciones ejecutadas, acceso por configuración demostrado, ensayo con todos los backends e informe, plan de traslado aprobado.</td><td>102 acciones, repartidas en 1, 30, 34 y 37 por mes.</td></tr> <tr><td><strong>C · Acelerar el mismo orden</strong></td><td>Lo mismo que B, con el corte más temprano y sin margen de repetición del ensayo.</td><td>102 acciones con más carga al inicio: 54 en dos meses.</td></tr>
+        </tbody>
+      </table>
+      <p class="note" style="margin-top:8px"><strong>Recomendación: B</strong>, con un punto de control al cierre de febrero: si para entonces no se han cerrado al menos 40 de las 102 acciones, el alcance restante pasa a una segunda ventana y el periodo se convierte en A desde marzo. <strong>No es admisible</strong> ninguna variante que mueva datos a PostgreSQL o ensaye en Citrix antes de sanear la aplicación correspondiente, ni que anticipe el corte a la web antes del traslado.</p>
+    </section>
+    <section class="card">
+      <h2>Lo que hay que decidir</h2> <div class="ask"><b>1. El orden.</b> Aprobar que el saneamiento completo va antes de cualquier paso a la base de datos nueva o al ensayo en Citrix. Es la decisión que ordena los seis meses. <em>Ventana: diciembre.</em></div> <div class="ask"><b>2. El tiempo de aplicarse los cambios.</b> Los cambios en las bases de datos los aplica una persona, fuera de horario y con los procesos automáticos parados. Confirmar ese tiempo es confirmar el calendario. <em>Ventana: diciembre a marzo.</em></div> <div class="ask"><b>3. Las versiones en prueba.</b> En cinco aplicaciones hay una versión pendiente de aceptación: decidir si el saneamiento sale sobre esa versión o en la siguiente. <em>Ventana: diciembre y enero.</em></div> <div class="ask"><b>4. Qué es éxito en mayo.</b> La coexistencia sigue en exploración y dirección mantiene el corte único: el ensayo de abril es la evidencia para decidir, no una entrega. <em>Ventana: abril y mayo.</em></div> <h2 style="margin-top:14px">Riesgos y respuesta</h2>
+      <ul class="tight">
+        <li><span class="pill p-red">Crítico</span> <strong>CI.</strong> Primera línea de diciembre; si a mitad de mes sigue abierto, se escala a dirección.</li> <li><span class="pill p-amber">Alto</span> <strong>Depende de una persona.</strong> El equipo prepara cada cambio y su comprobación; la aplicación queda en pasos mecánicos.</li> <li><span class="pill p-amber">Alto</span> <strong>La cola de correo.</strong> Ensayo en una copia antes de producción, con los envíos automáticos pausados.</li> <li><span class="pill p-violet">Medio</span> <strong>Un mes no se cierra.</strong> El hito se desplaza y se explica por qué; el orden no cambia.</li>
+      </ul>
+    </section>
+  </div>
+
+  <p class="foot">Access2Web · corte del 25 de noviembre de 2026 (`main` en 478135e0) · monográfico de dos páginas · los datos salen de la épica, del plan de aplicación y del último informe de avance generado</p>
+</main>
+</body>
+</html>

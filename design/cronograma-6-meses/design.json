@@ -1,0 +1,21 @@
+{
+  "title": "Cronograma a seis meses — Lanzadera y Expedientes",
+  "brief": "Documento corporativo para dirección: cronograma de diciembre de 2026 a mayo de 2027 de la migración Access2Web, con hitos fechados, calendario visual por frentes, riesgos y modelo de gobierno. Debe poder enseñarse en una reunión y leerse impreso.",
+  "feature": "odd/tasks/cronograma-6-meses-lanzadera-expedientes.md",
+  "artboards": [
+    {
+      "file": "01-cronograma-corporativo.html",
+      "title": "Cronograma corporativo de seis meses",
+      "tradeoff": "Documento denso con todas las cifras y las referencias: optimizado para leerse de un tirón y para imprimir; a cambio no cabe en una pantalla, así que no sirve como apoyo único durante una reunión.",
+      "width": 1180,
+      "height": 3600
+    },
+    {
+      "file": "02-reunion-30-min.html",
+      "title": "Los seis meses en una página",
+      "tradeoff": "Una sola pantalla con el mensaje, las cifras, los seis hitos, las decisiones y los riesgos: ideal para proyectar en una reunión de 30 minutos, a cambio de no traer la evidencia ni las referencias, que quedan en el documento completo.",
+      "width": 1360,
+      "height": 1478
+    }
+  ]
+}
