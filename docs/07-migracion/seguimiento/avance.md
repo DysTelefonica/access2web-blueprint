@@ -5,7 +5,7 @@
 | Fase | Nombre | Estado | Hechas | Total |
 |---|---|---|---|---|
 | 0 | Inventario | revisada | 4 | 4 |
-| 1 | Saneamiento en Access | en curso | 52 | 230 |
+| 1 | Saneamiento en Access | en curso | 57 | 231 |
 | 2 | Unificar el acceso a datos | pendiente | 0 | 5 |
 | 3 | Ensayo en Citrix con todos los backends | revisada (diseño revisado, pendiente de ejecutar) | 0 | 7 |
 | 4 | Traslado único de todos los datos a PostgreSQL | pendiente | 0 | 5 |
@@ -22,7 +22,7 @@
 
 ## Fase 1. Saneamiento en Access
 
-**Estado:** en curso · **Hechas:** 52/230
+**Estado:** en curso · **Hechas:** 57/231
 
 ### Preparación
 
@@ -211,7 +211,7 @@
 - [ ] [BRASS#11](https://github.com/DysTelefonica/BRASS/issues/11) refactor: revisar que el front no escriba en el share de producción desde desarrollo
 - [ ] [BRASS#12](https://github.com/DysTelefonica/BRASS/issues/12) refactor: poner en cuarentena las 7 tablas huérfanas de Gestion_Brass_Gestion_Datos
 
-### APGEDYS (32/63)
+### APGEDYS (37/64)
 
 - [ ] [AGEDYS#3](https://github.com/DysTelefonica/AGEDYS/issues/3) refactor: retirar el código dormido de aperturas y el vínculo a TbConexionesRegistro
 - [ ] [AGEDYS#4](https://github.com/DysTelefonica/AGEDYS/issues/4) refactor: retirar el código muerto de códigos de compras de expediente
@@ -219,7 +219,7 @@
 - [ ] [AGEDYS#7](https://github.com/DysTelefonica/AGEDYS/issues/7) refactor: declarar clave primaria en las 11 tablas del backend que no la tienen
 - [x] [AGEDYS#8](https://github.com/DysTelefonica/AGEDYS/issues/8) refactor: retirar la credencial literal de las ocho cadenas de apertura del front
 - [ ] [AGEDYS#9](https://github.com/DysTelefonica/AGEDYS/issues/9) refactor: dejar una sola copia de las cinco tablas que el front y el backend tienen con el mismo
-- [ ] [AGEDYS#10](https://github.com/DysTelefonica/AGEDYS/issues/10) refactor: corregir la referencia a TbGTVContratos1 en src/classes/GTVContrato.cls:81
+- [x] [AGEDYS#10](https://github.com/DysTelefonica/AGEDYS/issues/10) refactor: corregir la referencia a TbGTVContratos1 en src/classes/GTVContrato.cls:81
 - [ ] [AGEDYS#11](https://github.com/DysTelefonica/AGEDYS/issues/11) refactor: sustituir el generador Max + 1 (DameID1
 - [ ] [AGEDYS#12](https://github.com/DysTelefonica/AGEDYS/issues/12) refactor: declarar en el backend las relaciones que el front ya exige por SQL
 - [ ] [AGEDYS#13](https://github.com/DysTelefonica/AGEDYS/issues/13) refactor: retirar o reparar las 13 consultas guardadas de depuración
@@ -247,10 +247,11 @@
 - [ ] [AGEDYS#60](https://github.com/DysTelefonica/AGEDYS/issues/60) bug: PresupuestoExpediente y GastoAutorizadoExpediente consultan campos que TbExpedientes ya no tiene (Expediente, Margen)
 - [x] [AGEDYS#61](https://github.com/DysTelefonica/AGEDYS/issues/61) bug: los importes de pedido muestran los centinelas -1 y -99 como si fueran euros
 - [x] [AGEDYS#62](https://github.com/DysTelefonica/AGEDYS/issues/62) bug: DameContratoYPosicionPorDPD no informa p_Error con el DPD vacío
-- [ ] [AGEDYS#66](https://github.com/DysTelefonica/AGEDYS/issues/66) test: fase 1, tanda 3: infraestructura (DameID, DameID1, Dame, log)
-- [ ] [AGEDYS#67](https://github.com/DysTelefonica/AGEDYS/issues/67) bug: varios llamadores usan el "#ERR|…" de DameID como si fuera un ID
-- [ ] [AGEDYS#68](https://github.com/DysTelefonica/AGEDYS/issues/68) bug: CestaAnexoOrdinaria.IDCestaAnexoCalculado pasa un campo vacío a DameID1 y siempre falla
-- [ ] [AGEDYS#70](https://github.com/DysTelefonica/AGEDYS/issues/70) bug: Dame arma la SQL sin tipo: evalúa "20-1" como expresión y rompe con un apóstrofo
+- [x] [AGEDYS#66](https://github.com/DysTelefonica/AGEDYS/issues/66) test: fase 1, tanda 3: infraestructura (DameID, DameID1, Dame, log)
+- [x] [AGEDYS#67](https://github.com/DysTelefonica/AGEDYS/issues/67) bug: varios llamadores usan el "#ERR|…" de DameID como si fuera un ID
+- [x] [AGEDYS#68](https://github.com/DysTelefonica/AGEDYS/issues/68) bug: CestaAnexoOrdinaria.IDCestaAnexoCalculado pasa un campo vacío a DameID1 y siempre falla
+- [x] [AGEDYS#70](https://github.com/DysTelefonica/AGEDYS/issues/70) bug: Dame arma la SQL sin tipo: evalúa "20-1" como expresión y rompe con un apóstrofo
+- [ ] [AGEDYS#72](https://github.com/DysTelefonica/AGEDYS/issues/72) refactor: front sin tablas vinculadas, todo el acceso por getdb() (prerrequisito de #69)
 - [x] [AGEDYS_ECO#10](https://github.com/DysTelefonica/AGEDYS_ECO/issues/10) refactor: retirar el código dormido de aperturas de la Lanzadera
 - [ ] [AGEDYS_ECO#11](https://github.com/DysTelefonica/AGEDYS_ECO/issues/11) refactor: retirar la gestión de códigos de compras de expediente
 - [ ] [AGEDYS_ECO#13](https://github.com/DysTelefonica/AGEDYS_ECO/issues/13) refactor: dejar `TbExpedientesAnualidades` única en `Expedientes_datos`
