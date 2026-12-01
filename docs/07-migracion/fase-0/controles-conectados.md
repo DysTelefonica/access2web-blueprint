@@ -259,7 +259,7 @@ El catálogo suma 51 tablas: las 45 del diseño, cinco que solo aparecen en el S
 | `DateDiff('d', Now(), …)` | `Form_FormPlanificacionesBusqueda.form.txt:1012` | `EXTRACT`/`age()` |
 | `Now()` | `Form_FormPlanificacionesBusqueda.form.txt:1012` | `CURRENT_TIMESTAMP` |
 | `Is Null` / `Is Not Null` | 32 SQL de diseño (21 de Brass, 11 de Registros) | `IS NULL` |
-| `Like '*'` | 6 SQL de diseño (4 de Brass: `Form_FormCalibracionEquipoGestion.form.txt:951`, `Form_FormEquipoAlta.form.txt:60` y dos más; 2 de Registros) | `ILIKE '%'` o quitar el filtro |
+| `Like '*'` | 6 SQL de diseño (4 de Brass: `Form_FormCalibracionEquipoGestion.form.txt:951`, `Form_FormEquipoAlta.form.txt:60` y dos más; 2 de Registros) | `Like '*'` no equivale a «sin filtro»: en Jet `Null Like '*'` no es verdadero y excluye las filas nulas. Se quita solo si va con `Or col Is Null` o si la columna no admite nulos; si va solo sobre una columna que admite nulos, pasa a `Not col Is Null`; nunca `ILIKE '%'` (regla de AGEDYS ECO, ciclo 2026-003) |
 | `Format(CDbl(…), '#,##0.00 €')` | `Form_FormGastoGestion.form.txt:980` y su gemela de runtime (`Form_FormGastoGestion.cls:506`) | `to_char` |
 | `IsNumeric` | las dos anteriores | comprobación previa en el cliente |
 | Concatenación con `&` | `Form_FormRegistrosAntiguosBusqueda.form.txt:2415` | `||` |

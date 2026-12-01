@@ -17,7 +17,7 @@ Seis fichas ya medían estos patrones a mano (HPS, Condor, Gestión de Riesgos, 
 | `OpenRecordset` sin `dbSeeChanges` | Todas las aperturas sin esa opción, editen o no. | Cota superior del anterior: las de solo lectura no fallan. |
 | Literal de fecha con `#` | `#` como delimitador de fecha dentro del SQL. No cuentan las máscaras de número (`"#,##0.00"`). | La sintaxis `#mm/dd/aaaa#` es de Access; PostgreSQL usa `'aaaa-mm-dd'`. Las consultas que pasan tal cual al servidor fallan. |
 | `Date()`, `Now()` o `Time()` en el SQL | Las funciones de fecha de Access escritas dentro del texto del SQL. | El servidor no las conoce (`CURRENT_DATE`, `now()`), y la hora pasa a ser la del servidor, no la del puesto. |
-| `LIKE` con comodines de Access | `LIKE` con `*` o `?` dentro del SQL. | PostgreSQL usa `%` y `_`: el filtro no devuelve nada o devuelve otra cosa. Hay muchos `Like '*'`, que significan «cualquier valor» y se pueden quitar. |
+| `LIKE` con comodines de Access | `LIKE` con `*` o `?` dentro del SQL. | PostgreSQL usa `%` y `_`: el filtro no devuelve nada o devuelve otra cosa. `Like '*'` no equivale a «sin filtro»: en Jet `Null Like '*'` no es verdadero, así que excluye las filas nulas. Para reescribirlo sin cambiar el resultado: si va emparejado con `Or col Is Null`, o la columna no admite nulos, se quita la condición; si va solo, sobre una columna que admite nulos, pasa a `Not col Is Null`; nunca `ILIKE '%'`. |
 | `Seek` o `dbOpenTable` | Su uso en el código. | No existen sobre tablas vinculadas por ODBC. |
 | `Option Compare Database` | Módulos con esa cabecera, sobre el total de módulos. | Compara texto sin distinguir mayúsculas; PostgreSQL sí las distingue por defecto. |
 | SQL que concatena valores (`sql_concatena_valor`) | Líneas con un literal de SQL (con `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `WHERE`, `VALUES` o `SET`) seguido de `&` y una expresión que no es otro literal. | El valor viaja dentro del texto del SQL con la sintaxis de Access (fechas con `#`, booleanos, comillas): el servidor lo lee de otra forma o lo rechaza. Con parámetros, el controlador ODBC convierte el valor. |
@@ -48,6 +48,7 @@ Lectura:
 - **Casi todos los módulos llevan `Option Compare Database`.** La diferencia de mayúsculas no se arregla módulo a módulo: se decide una vez para todos, con la intercalación de la base o comparando en minúsculas en las consultas.
 - **Brass concentra el SQL de Access**: 49 fechas con `#`, 27 funciones de fecha y 122 `LIKE` con `*`. Es la penúltima en el [orden de paso a la web](orden-cortes-web.md), así que tiene margen.
 - **Los recordsets que editan son 562, no 2 720.** Ese es el trabajo real si psqlODBC exige `dbSeeChanges`.
+- **Las columnas `Long` de Access tienen valor por defecto 0.** Si un `INSERT` omite la columna, queda 0, no `Null`. Lo comprobó AGEDYS ECO en su ciclo 2026-003.
 
 ## Generadores `Max + 1`
 
