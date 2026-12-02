@@ -34,7 +34,8 @@ MEASURED = {
     "certificacion": {"estado": "carpeta lista", "evidencia": {"evidencia": CONDOR + "9"}},
     "cola_correo": {"estado": "no", "evidencia": {"issue": CONDOR + "5"}},
     "base_pruebas": {"estado": "pruebas y control",
-                     "evidencia": {"resumen": BLOB + "seguimiento/resumen-saneamiento-2026-12-02.md"}},
+                     "evidencia": {"resumen": BLOB + "seguimiento/"
+                                              "resumen-saneamiento-2026-12-02.md"}},
 }  # fmt: skip
 UNMEASURED = {
     "nombre": "Registro", "hito": None, "frena": "Por empezar.", "citrix": "no aplica",

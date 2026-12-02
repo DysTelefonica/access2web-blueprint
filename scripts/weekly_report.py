@@ -24,7 +24,8 @@ written.
 When ``saneamiento-por-aplicacion.json`` sits next to ``fases.json``, the page adds
 the card «Saneamiento por aplicación» (test harness and backend control, four
 blocks and the mail queue per application, each with its evidence) and the
-snapshot adds its figures under ``saneamiento``. Its dates come only from hito ids of ``fases.json``.
+snapshot adds its figures under ``saneamiento``. Its dates come only from hito ids
+of ``fases.json``.
 
 Exit codes:
     0  report written
@@ -100,7 +101,8 @@ APP_KEYS = {
 BLOCK_MEANINGS = (
     (
         "Base de pruebas y control de backend",
-        "La aplicación tiene pruebas automáticas y elige con qué datos trabaja sin tocar el código.",
+        "La aplicación tiene pruebas automáticas y elige con qué datos trabaja"
+        " sin tocar el código.",
     ),
     ("Fase 0", "La aplicación está inventariada y cada cambio necesario tiene su issue cerrada."),
     ("PostgreSQL (12)", "El código funciona igual con la base actual y con PostgreSQL."),
