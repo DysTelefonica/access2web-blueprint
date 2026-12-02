@@ -117,6 +117,16 @@ def _rows(page: str) -> dict[str, str]:
     return dict(rows)
 
 
+def _delete(path: tuple[object, ...]) -> object:
+    def change(data: dict[str, object]) -> None:
+        target: object = data
+        for key in path[:-1]:
+            target = target[key]  # type: ignore[index]
+        del target[path[-1]]  # type: ignore[attr-defined]
+
+    return change
+
+
 def _set(path: tuple[object, ...], value: object) -> object:
     def change(data: dict[str, object]) -> None:
         target: object = data
@@ -127,6 +137,10 @@ def _set(path: tuple[object, ...], value: object) -> object:
     return change
 
 
+BASE_PRUEBAS_RESUMEN = (
+    "https://github.com/DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/"
+    "seguimiento/resumen-saneamiento-2026-12-02.md"
+)
 SANEAMIENTO = ROOT / "tests" / "fixtures" / "weekly_report" / "saneamiento-por-aplicacion.json"
 AGEDYS = "2026-11"
 IDCORREO = "refactor: dejar de calcular IDCorreo al encolar correos"
@@ -532,6 +546,23 @@ def test_the_saneamiento_card_follows_the_current_hito_with_pills_that_carry_tex
     assert list(rows) == ["AGEDYS ECO", "No Conformidades", "SICA", "Automatización (servidor)"]
     eco = rows["AGEDYS ECO"]
     assert (
+        "<th>Saneamiento: fecha estimada</th><th>Base de pruebas y control de backend</th>"
+        "<th>Fase 0</th>"
+    ) in section
+    assert (
+        '<td><span class="rag-pill rag-green">pruebas y control</span> <a href="'
+        f'{BASE_PRUEBAS_RESUMEN}">resumen</a><span class="motivo">al empezar: sin pruebas ni '
+        "control</span></td>"
+    ) in eco
+    assert '<span class="rag-pill rag-red">sin pruebas ni control</span>' in rows["SICA"]
+    assert '<td><span class="rag-pill rag-grey">sin medir</span></td><td>no aplica' in rows[
+        "Automatización (servidor)"
+    ]
+    assert (
+        "<b>Base de pruebas y control de backend</b> La aplicación tiene pruebas automáticas y "
+        "elige con qué datos trabaja sin tocar el código."
+    ) in section
+    assert (
         '<td><b>2/3</b><span class="rag-pill rag-amber">parcial</span> <a href="https://github.com/'
         'DysTelefonica/access2web-blueprint/blob/main/docs/07-migracion/fase-0/agedys-eco.md">'
         'ficha</a><span class="motivo">ficha · issues 19/19 · cerradas 16/22</span></td>'
@@ -588,6 +619,15 @@ def test_the_saneamiento_dates_come_only_from_the_hitos_of_fases_json(tmp_path: 
         (_set(("aplicaciones", 0, "certificacion", "estado"), "casi"), "AGEDYS ECO: certificacion"),
         (_set(("aplicaciones", 2, "cola_correo", "estado"), "quizá"), "SICA: cola_correo"),
         (
+            _delete(("aplicaciones", 0, "base_pruebas")),
+            "AGEDYS ECO: missing keys ['base_pruebas']",
+        ),
+        (_set(("aplicaciones", 2, "base_pruebas", "estado"), "casi"), "SICA: base_pruebas"),
+        (
+            _set(("aplicaciones", 1, "base_pruebas", "evidencia"), None),
+            "No Conformidades: base_pruebas: missing evidencia",
+        ),
+        (
             _set(("aplicaciones", 0, "fase0", "hecho"), 4),
             "AGEDYS ECO: fase0: hecho 4 is greater than total 3",
         ),
@@ -640,7 +680,9 @@ def test_the_snapshot_keeps_the_figures_of_each_app_one_line_each(tmp_path: Path
         "citrix": {"hecho": 0, "total": 6, "sin_medir": 6},
         "certificacion": "carpeta lista",
         "cola_correo": "sí",
+        "base_pruebas": "pruebas y control",
     }
+    assert rows[3]["base_pruebas"] == "sin medir"
     assert rows[3]["fase0"] == "no aplica"
     assert rows[3]["postgresql"] == {"estado": "sin medir"}
     assert json.dumps(rows[1], ensure_ascii=False) in text
