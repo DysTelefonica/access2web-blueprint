@@ -986,21 +986,21 @@ svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "
       </header>
       <div class="grid2">
         <div>
-          <h3 style="margin:0 0 10px;font-size:23px;color:var(--color-brand-dark)">Bloqueos de integración continua</h3>
+          <h3 style="margin:0 0 10px;font-size:23px;color:var(--color-brand-dark)">Bloqueos: lo que está parado ahora</h3>
           <div class="dec" style="border-left-color:var(--color-danger);margin-bottom:12px">
-            <h3 style="font-size:21px">El verificador de fusión no encuentra el control «pr-gate»</h3> <p><span class="label">Motivo:</span> el arreglo está escrito y verificado en el catálogo, pendiente de llegar aquí; bloquea los merges por el camino gobernado.</p> <p><span class="label">Qué hacemos:</span> incorporar el arreglo verificado y repetir la fusión gobernada.</p>
+            <h3 style="font-size:21px">No se puede incorporar ningún cambio: falta una comprobación</h3> <p><span class="label">Motivo:</span> el arreglo ya está escrito y probado, pero aún no se ha instalado aquí. Mientras tanto, no se puede incorporar ningún cambio al proyecto por la vía habitual.</p> <p><span class="label">Qué hacemos:</span> instalar el arreglo ya probado y volver a incorporar los cambios por la vía habitual.</p>
           </div>
           <div class="dec" style="border-left-color:var(--color-danger)">
-            <h3 style="font-size:21px">El gate de los bloqueos choca con los bloqueos de ejecución</h3> <p><span class="label">Motivo:</span> el gate exige mover todos los bloqueos del directorio cuando cambia un manifiesto, y choca con los de ejecución y de desarrollo.</p> <p><span class="label">Qué hacemos:</span> revisar el alcance del gate para que afecte solo a los bloqueos del directorio.</p>
+            <h3 style="font-size:21px">Dos listas de pendientes se estorban entre sí</h3> <p><span class="label">Motivo:</span> cuando se toca la lista de pendientes del proyecto, el sistema obliga a mover también los pendientes del trabajo diario y de desarrollo, que no deberían moverse.</p> <p><span class="label">Qué hacemos:</span> ajustar el sistema para que solo mueva los pendientes del proyecto.</p>
           </div>
         </div>
         <div>
-          <h3 style="margin:0 0 10px;font-size:23px;color:var(--color-brand-dark)">Riesgos de nivel alto</h3>
+          <h3 style="margin:0 0 10px;font-size:23px;color:var(--color-brand-dark)">Riesgos más graves</h3>
           <div class="dec" style="border-left-color:var(--color-warning);margin-bottom:12px">
-            <h3 style="font-size:21px">El análisis de dependencias nocturno en rojo</h3> <p><span class="label">Motivo:</span> la revisión automática de dependencias de la noche está en rojo y, mientras lo esté, no hay despliegue de producción.</p> <p><span class="label">Qué hacemos:</span> resolver la dependencia señalada antes del cierre de la ventana de diciembre.</p>
+            <h3 style="font-size:21px">La revisión automática de la noche está en rojo</h3> <p><span class="label">Motivo:</span> la revisión que se hace sola cada noche para detectar problemas en las piezas del proyecto está en rojo. Mientras lo esté, no se puede llevar nada a producción.</p> <p><span class="label">Qué hacemos:</span> arreglar el problema detectado antes de que termine el mes de diciembre.</p>
           </div>
           <div class="dec" style="border-left-color:var(--color-warning)">
-            <h3 style="font-size:21px">El arranque local genera una clave que el cifrador rechaza</h3> <p><span class="label">Motivo:</span> el arranque local genera una clave de plataforma que el cifrador rechaza: el entorno local no levanta igual que el de producción.</p> <p><span class="label">Qué hacemos:</span> corregir la generación de la clave para que el arranque local sea equivalente al de producción.</p>
+            <h3 style="font-size:21px">El entorno de pruebas no arranca igual que producción</h3> <p><span class="label">Motivo:</span> al levantar el proyecto en el equipo de pruebas se crea una llave que el sistema de cifrado no acepta: las pruebas no se levantan igual que producción.</p> <p><span class="label">Qué hacemos:</span> corregir la creación de esa llave para que las pruebas y producción arranquen igual.</p>
           </div>
         </div>
       </div>
