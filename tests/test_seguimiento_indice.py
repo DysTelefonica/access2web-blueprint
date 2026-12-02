@@ -161,4 +161,3 @@ def test_cli_writes_the_pages_deterministically_and_converts_the_summary(tmp_pat
     ):
         assert fragment in summary
     assert "<link" not in summary
-
