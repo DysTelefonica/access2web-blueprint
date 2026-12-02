@@ -793,6 +793,8 @@ def render_weekly(report: dict[str, Any]) -> str:
         '<p class="lead">Avance del hito en curso a partir de las tareas del proyecto: '
         "una tarea cerrada cuenta como hecha.</p>",
         "</header>",
+        '<p class="ampliar"><a href="../index.html">Ampliar la vista: índice del seguimiento</a>'
+        ' · <a href="../glosario.html">Glosario: qué significa cada término</a></p>',
         *current_section(report["current"], report["since"]),
         *saneamiento_section(report["saneamiento"], report["hito_defs"]),
         *card("Todos los hitos", summary_table(report["hitos"], report["visible"])),

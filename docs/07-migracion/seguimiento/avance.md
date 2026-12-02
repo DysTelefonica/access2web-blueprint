@@ -5,7 +5,7 @@
 | Fase | Nombre | Estado | Hechas | Total |
 |---|---|---|---|---|
 | 0 | Inventario | revisada | 4 | 4 |
-| 1 | Saneamiento en Access | en curso | 57 | 231 |
+| 1 | Saneamiento en Access | en curso | 60 | 240 |
 | 2 | Unificar el acceso a datos | pendiente | 0 | 5 |
 | 3 | Ensayo en Citrix con todos los backends | revisada (diseño revisado, pendiente de ejecutar) | 0 | 7 |
 | 4 | Traslado único de todos los datos a PostgreSQL | pendiente | 0 | 5 |
@@ -22,7 +22,7 @@
 
 ## Fase 1. Saneamiento en Access
 
-**Estado:** en curso · **Hechas:** 57/231
+**Estado:** en curso · **Hechas:** 60/240
 
 ### Preparación
 
@@ -80,7 +80,7 @@
 - [ ] [Expedientes#293](https://github.com/DysTelefonica/Expedientes/issues/293) refactor: poner en cuarentena las 9 tablas huérfanas de Expedientes_datos
 - [ ] [Expedientes#294](https://github.com/DysTelefonica/Expedientes/issues/294) refactor: poner en cuarentena las 25 tablas que el VBA del front no usa
 
-### Condor (0/8)
+### Condor (0/16)
 
 - [ ] [condor#30](https://github.com/DysTelefonica/condor/issues/30) refactor: declarar TbConfiguracionBackends como configuración propia del front
 - [ ] [condor#31](https://github.com/DysTelefonica/condor/issues/31) refactor: retirar los cuatro abridores externos sin llamadores
@@ -90,6 +90,14 @@
 - [ ] [condor#35](https://github.com/DysTelefonica/condor/issues/35) refactor: decidir el destino de la contraseña del backend
 - [ ] [condor#36](https://github.com/DysTelefonica/condor/issues/36) refactor: poner en cuarentena las 1 tablas huérfanas de condor_datos
 - [ ] [condor#37](https://github.com/DysTelefonica/condor/issues/37) refactor: poner en cuarentena tbSandboxLog en el front
+- [ ] [condor#47](https://github.com/DysTelefonica/condor/issues/47) refactor: pasar el LIKE con asterisco de ValidacionRevisionRepositorio a ALIKE portable
+- [ ] [condor#48](https://github.com/DysTelefonica/condor/issues/48) refactor: construir con SqlFechaIso la fecha de LogCambioRepositorio y de los datos de UAT
+- [ ] [condor#49](https://github.com/DysTelefonica/condor/issues/49) refactor: sacar Now() del SQL de tbLogErrores y tbValidacionRevision
+- [ ] [condor#50](https://github.com/DysTelefonica/condor/issues/50) refactor: comprobar contra PostgreSQL los filtros = True / = False sobre campos Sí/No
+- [ ] [condor#51](https://github.com/DysTelefonica/condor/issues/51) refactor: medir contra PostgreSQL los recordsets que editan sin dbSeeChanges
+- [ ] [condor#52](https://github.com/DysTelefonica/condor/issues/52) refactor: revisar los SQL que concatenan textos largos en UPDATE e INSERT
+- [ ] [condor#53](https://github.com/DysTelefonica/condor/issues/53) refactor: hacer escribible por ODBC tbCorreosEnviados (clave primaria) después de #29
+- [ ] [condor#54](https://github.com/DysTelefonica/condor/issues/54) Saneamiento PostgreSQL de Condor: orden de ataque hasta la certificación (paraguas)
 
 ### Seguridad (0/12)
 
@@ -211,7 +219,7 @@
 - [ ] [BRASS#11](https://github.com/DysTelefonica/BRASS/issues/11) refactor: revisar que el front no escriba en el share de producción desde desarrollo
 - [ ] [BRASS#12](https://github.com/DysTelefonica/BRASS/issues/12) refactor: poner en cuarentena las 7 tablas huérfanas de Gestion_Brass_Gestion_Datos
 
-### APGEDYS (37/64)
+### APGEDYS (40/64)
 
 - [ ] [AGEDYS#3](https://github.com/DysTelefonica/AGEDYS/issues/3) refactor: retirar el código dormido de aperturas y el vínculo a TbConexionesRegistro
 - [ ] [AGEDYS#4](https://github.com/DysTelefonica/AGEDYS/issues/4) refactor: retirar el código muerto de códigos de compras de expediente
@@ -224,15 +232,15 @@
 - [ ] [AGEDYS#12](https://github.com/DysTelefonica/AGEDYS/issues/12) refactor: declarar en el backend las relaciones que el front ya exige por SQL
 - [ ] [AGEDYS#13](https://github.com/DysTelefonica/AGEDYS/issues/13) refactor: retirar o reparar las 13 consultas guardadas de depuración
 - [ ] [AGEDYS#14](https://github.com/DysTelefonica/AGEDYS/issues/14) refactor: registrar el dueño y reubicar las tres tablas que solo consume otro backend
-- [ ] [AGEDYS#15](https://github.com/DysTelefonica/AGEDYS/issues/15) refactor: retirar del front los 67 vínculos que su código no usa (de los 127).
+- [x] [AGEDYS#15](https://github.com/DysTelefonica/AGEDYS/issues/15) refactor: retirar del front los 67 vínculos que su código no usa (de los 127).
 - [ ] [AGEDYS#16](https://github.com/DysTelefonica/AGEDYS/issues/16) refactor: declarar Tabla1
 - [x] [AGEDYS#17](https://github.com/DysTelefonica/AGEDYS/issues/17) refactor: retirar los tres abridores sin llamadores
 - [x] [AGEDYS#18](https://github.com/DysTelefonica/AGEDYS/issues/18) refactor: corregir la condición local/remoto invertida de getdbSalida (:558-563)
 - [ ] [AGEDYS#19](https://github.com/DysTelefonica/AGEDYS/issues/19) refactor: parametrizar y portar las 23 consultas guardadas de TbConsultasDetalle
 - [ ] [AGEDYS#20](https://github.com/DysTelefonica/AGEDYS/issues/20) refactor: normalizar la nomenclatura de las siete tablas de histórico y auxiliares del backend
 - [ ] [AGEDYS#21](https://github.com/DysTelefonica/AGEDYS/issues/21) refactor: poner en cuarentena las 57 tablas huérfanas de AGEDYS_DATOS
-- [ ] [AGEDYS#22](https://github.com/DysTelefonica/AGEDYS/issues/22) refactor: poner en cuarentena Copia de TbRequisitosSTG del front
-- [ ] [AGEDYS#23](https://github.com/DysTelefonica/AGEDYS/issues/23) refactor: poner en cuarentena TbAuxNPedido del front
+- [x] [AGEDYS#22](https://github.com/DysTelefonica/AGEDYS/issues/22) refactor: poner en cuarentena Copia de TbRequisitosSTG del front
+- [x] [AGEDYS#23](https://github.com/DysTelefonica/AGEDYS/issues/23) refactor: poner en cuarentena TbAuxNPedido del front
 - [ ] [AGEDYS#27](https://github.com/DysTelefonica/AGEDYS/issues/27) refactor: dejar un solo getdb() para todo el acceso por DAO directo
 - [ ] [AGEDYS#29](https://github.com/DysTelefonica/AGEDYS/issues/29) refactor: renombrar los módulos con espacios o caracteres no ASCII
 - [x] [AGEDYS#31](https://github.com/DysTelefonica/AGEDYS/issues/31) bug: EnviarCorreo no aplica la limpieza de destinatarios (duplicados y exclusiones)
@@ -278,7 +286,7 @@
 - [x] [AGEDYS_ECO#38](https://github.com/DysTelefonica/AGEDYS_ECO/issues/38) refactor: dejar un solo getdb() para todo el acceso por DAO directo
 - [x] [AGEDYS_ECO#40](https://github.com/DysTelefonica/AGEDYS_ECO/issues/40) test: arnés de pruebas con guarda de vínculos y caracterización de la cola de correo
 
-### Transversal (3/16)
+### Transversal (3/17)
 
 - [ ] [access2web-blueprint#1752](https://github.com/DysTelefonica/access2web-blueprint/issues/1752) refactor: localizar el front de Tareas o declarar el backend como material archivado
 - [ ] [access2web-blueprint#1753](https://github.com/DysTelefonica/access2web-blueprint/issues/1753) refactor: fijar clave primaria en TbAperturas (7 800 filas) y en las otras tres tablas de SICA
@@ -293,6 +301,7 @@
 - [x] [access2web-blueprint#1884](https://github.com/DysTelefonica/access2web-blueprint/issues/1884) fix(platform): ACE envía sin comillas las columnas del SET y PostgreSQL rechaza los UPDATE sobre tablas legacy en mayúsculas (B10)
 - [ ] [Automatizacion#74](https://github.com/DysTelefonica/Automatizacion/issues/74) inventario(coexistencia): apertura de bases, rutas de red, vínculos y SQL hacia el backend (B6-B9)
 - [ ] [Automatizacion#75](https://github.com/DysTelefonica/Automatizacion/issues/75) decisión(coexistencia): destino de Tareas_datos1 en el Windows Server, .accdb local o tabla en PostgreSQL (B10)
+- [ ] [Automatizacion#82](https://github.com/DysTelefonica/Automatizacion/issues/82) Saneamiento PostgreSQL de Automatización: orden de ataque hasta la certificación (paraguas)
 - [ ] [CONTRATOS#1](https://github.com/DysTelefonica/CONTRATOS/issues/1) refactor: dejar de registrar aperturas en la Lanzadera
 - [ ] [CONTRATOS#2](https://github.com/DysTelefonica/CONTRATOS/issues/2) refactor: retirar la cola local de correo y la clase Correo sin uso
 - [ ] [CONTRATOS#3](https://github.com/DysTelefonica/CONTRATOS/issues/3) refactor: poner en cuarentena las 1 tablas huérfanas de GestionContratos_datos

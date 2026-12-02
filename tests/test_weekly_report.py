@@ -420,6 +420,17 @@ def test_the_report_starts_with_the_shared_project_card(tmp_path: Path) -> None:
     assert page.index("a2w-ficha") < page.index("Seguimiento semanal")
 
 
+def test_the_report_links_the_tracking_index_before_the_current_hito(tmp_path: Path) -> None:
+    """Issue #1907: the management view opens the index to widen the view."""
+    result = _run(tmp_path, {"issues": [], "decision:gerencia": []}, "2026-11-25")
+    assert result.returncode == 0, result.stderr
+    page = _page(tmp_path, "2026-11-25")
+    link = '<a href="../index.html">Ampliar la vista: índice del seguimiento</a>'
+    glossary = '<a href="../glosario.html">Glosario: qué significa cada término</a>'
+    assert page.index("</header>") < page.index(link) < page.index(glossary)
+    assert page.index(glossary) < page.index("<section", page.index("</header>"))
+
+
 def test_a_phase_one_group_in_no_hito_fails_naming_it_and_writes_nothing(tmp_path: Path) -> None:
     definition = json.loads(PHASES.read_text(encoding="utf-8"))
     next(h for h in definition["hitos"] if h["id"] == "2027-01")["groups"].remove("Condor")
