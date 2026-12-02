@@ -51,6 +51,7 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 | H19 | El ensayo compartido mezcla las evidencias de las aplicaciones que escriben en los mismos esquemas | D1 | resuelto en herramienta | no |
 | H20 | La cadena de conexión de los vínculos tiene un límite de longitud | D1 | resuelto en herramienta | no |
 | H21 | Los campos Sí/No como boolean rechazan los literales enteros de Access | D1 | resuelto en herramienta | sí, D1 completa |
+| H23 | Transacciones DAO anidadas sobre vínculos ODBC | D1 | decidido | sí, solo D1, si el arnés envuelve en una transacción externa las pruebas de código con transacción propia |
 
 ## Hallazgos
 
@@ -315,6 +316,23 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 - **Estado:** resuelto en herramienta.
 - **Obliga a recertificar:** sí, D1 completa: cada `a2w_<app>` cargada antes de este cambio tiene `boolean` y hay que recargarla (`ensayo_app.py --recargar`) y repetir la D1, revisando el log del servidor (H8).
 - **Evidencia:** `scripts/pg-ensayo/README.md`; `tests/test_pg_ensayo_ddl.py`; `tests/test_pg_ensayo_load.py`.
+
+### H23. Transacciones DAO anidadas sobre vínculos ODBC
+
+- **Fecha:** 2026-12-02.
+- **Origen:** D1 v4 de HPS contra `a2w_hps`, [HPS#78](https://github.com/DysTelefonica/HPS/issues/78); [#1920](https://github.com/DysTelefonica/access2web-blueprint/issues/1920).
+- **Qué pasa:** con vínculos ODBC, ACE solo envía a PostgreSQL la transacción más externa del espacio de trabajo DAO. Un `BeginTrans`/`Rollback` anidado dentro de otro se queda en ACE y su `Rollback` no deshace nada en el servidor; contra Access local el anidamiento sí funciona. Además, psqlODBC envía el `BEGIN` como prefijo de la primera sentencia (`BEGIN;...`), así que una transacción que falla antes de su primera escritura no llega a abrir ninguna transacción en el servidor. En el log del servidor con `log_statement=all`, base `a2w_hps`:
+  - 2026-12-02 19:14-19:21 UTC: 8 pruebas de rollback fallan bajo la transacción externa del sandbox del arnés; cada ejecución muestra una conexión, un solo `BEGIN`, todas las escrituras y un único `ROLLBACK` final, y el `Rollback` interno del coordinador no aparece;
+  - 2026-12-02 19:37-19:40 UTC, ejecución `dysflow-3c89224d`, sin la transacción externa: 15/15 en verde, 10 transacciones del coordinador en el servidor (9 `ROLLBACK` y 1 `COMMIT`) y 0 restos con `id` >= 900000.
+  La auditoría de HPS no encontró transacciones anidadas en su código de producción.
+- **A quién afecta:** toda aplicación con código que abra transacciones DAO, y toda aplicación cuyo arnés envuelva las pruebas en una transacción externa.
+- **Regla o remedio:**
+  - el código de producción no anida transacciones: un `BeginTrans` del llamador que envuelve código con su propio `BeginTrans`/`Rollback` es un defecto contra PostgreSQL;
+  - un sandbox del arnés con transacción externa no puede probar un rollback contra PostgreSQL; las pruebas de código con transacción propia se ejecutan sin él, con identificadores reservados y limpieza explícita al final.
+- **Check de la matriz:** D1.
+- **Estado:** decidido.
+- **Obliga a recertificar:** sí, solo D1, y solo en las aplicaciones cuyo arnés envuelve en una transacción externa de sandbox las pruebas de código con transacciones propias.
+- **Evidencia:** [HPS#78](https://github.com/DysTelefonica/HPS/issues/78); logs del servidor de `a2w_hps` de 2026-12-02 citados arriba. Skills: [team-skills#1916](https://github.com/DysTelefonica/team-skills/issues/1916) propone la regla para `access-cambio-compatible-postgresql`.
 
 ## Pendiente de decidir
 
