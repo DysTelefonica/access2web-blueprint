@@ -66,6 +66,27 @@ These skills are **mandatory** — load them before any work in their scope:
 | `lanzadera-testing-strategy` | Clasificar test nuevo en Categoría 1–5; revisar capa de un test; decidir mock vs. fake; debate sobre `auth_bypass`. | `skills/lanzadera-testing-strategy/SKILL.md` (este repo) |
 | `repository-delivery-governance` | Auditar o cambiar CI/CD, issues, PRs, labels, protección de ramas, permisos de merge, artefactos, despliegue o rollback. | `~/.agents/skills/repository-delivery-governance/SKILL.md` (`DysTelefonica/team-skills`) |
 
+## Skills del saneamiento a PostgreSQL
+
+Se cargan cuando el trabajo toca una aplicación Access que se sanea, se certifica o recibe features
+nuevas. Vienen del catálogo (`DysTelefonica/team-skills`); este repo es de tipo `web` y no las
+propaga, así que se resuelven por nombre en el catálogo.
+
+| Skill | Trigger | Path |
+|---|---|---|
+| `access-saneamiento-postgresql` | sanear una aplicación Access, compatibilidad con PostgreSQL, preparar el legacy para el entorno de destino, legacy en Windows Server con Citrix, backend PostgreSQL de forma legacy por ODBC, certificar contra PostgreSQL, matriz de preparación por aplicación, las 22 comprobaciones | `skills/access-saneamiento-postgresql/SKILL.md` (catálogo `DysTelefonica/team-skills`) |
+| `access-alta-con-id` | alta de una fila con ID calculado antes del alta, `Max + 1`, `DMax + 1`, `DameID`, campo autonumérico `dbAutoIncrField`, comprobación B4 del saneamiento | `skills/access-alta-con-id/SKILL.md` (catálogo `DysTelefonica/team-skills`) |
+| `access-ids-autonumericos` | convertir un campo a autonumérico, tabla numerada con `DameID`, reconstruir una tabla conservando los IDs, `Convertir-CampoAutonumerico` | `skills/access-ids-autonumericos/SKILL.md` (catálogo `DysTelefonica/team-skills`) |
+| `access-sql-fechas-portables` | literal de fecha en el SQL de VBA, `SqlFechaIso`, fechas con `#`, `Date()` o `Now()` dentro del SQL | `skills/access-sql-fechas-portables/SKILL.md` (catálogo `DysTelefonica/team-skills`) |
+
+**Puerta del trabajo nuevo.** Una feature o un fix nuevo no puede romper la certificación D1 de su
+aplicación: tabla nueva con clave primaria e ID autonumérico, altas por `AltaConID`, fechas del SQL
+con `SqlFechaIso`, `ALIKE` en vez de `LIKE` con comodines, `dbSeeChanges` al editar y paso de
+despliegue con su DDL de PostgreSQL; después, recertificación contra la base de ensayo `a2w_<app>`.
+La puerta completa es la skill `access-cambio-compatible-postgresql`
+(`DysTelefonica/team-skills#1902`). Los criterios de certificación y el registro de hallazgos están
+en [`docs/07-migracion/hallazgos-saneamiento.md`](07-migracion/hallazgos-saneamiento.md).
+
 ## Cross-cutting skills
 
 | Skill | Trigger | Origen |
