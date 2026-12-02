@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+/* style-base.css — estado-planificacion-update skill v2.
+Custom properties baseline (not Telefónica brand tokens).
+Visual contract: any HTML referencing this file renders identical to the
+inline style of examples/lanzadera-mvp-2026-08-09.html. */
+:root { --color-brand: #0066CC; --color-brand-dark: #003D7A; --color-text-primary: #1A1A1A; --color-text-secondary: #5C5C5C; --color-background: #FFFFFF; --color-surface: #F5F7FA; --color-surface-strong: #E8EEF5; --color-border: #D4DBE3; --color-success: #2E7D32; --color-warning: #ED6C02; --color-danger: #C62828; --color-info: #0277BD; --color-violet: #6A1B9A; --color-grey: #757575; --radius-card: 12px; --radius-chip: 24px; --radius-input: 8px; --shadow-card: 0 1px 3px rgba(0,0,0,.06), 0 4px 12px rgba(0,0,0,.04); --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--color-text-primary); background: var(--color-surface); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+.page { max-width: 1180px; margin: 0 auto; padding: var(--space-7) var(--space-5) var(--space-7); }
+.hero { background: linear-gradient(135deg, var(--color-brand) 0%, var(--color-brand-dark) 100%); color: #fff; border-radius: var(--radius-card); padding: var(--space-6) var(--space-6); margin-bottom: var(--space-5); box-shadow: var(--shadow-card); }
+.hero .eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: 12px; opacity: .85; font-weight: 600; }
+.hero h1 { font-size: clamp(22px, 3vw, 30px); line-height: 1.2; margin: var(--space-3) 0 var(--space-3); font-weight: 700; }
+.hero p.lead { font-size: 16px; opacity: .95; max-width: 920px; margin: 0; }
+section.card { background: var(--color-background); border: 1px solid var(--color-border); border-radius: var(--radius-card); padding: var(--space-6); margin-bottom: var(--space-5); box-shadow: var(--shadow-card); }
+section.card h2 { font-size: 18px; margin: 0 0 var(--space-4); color: var(--color-brand-dark); font-weight: 700; }
+section.card h3 { font-size: 15px; margin: var(--space-4) 0 var(--space-3); color: var(--color-text-primary); font-weight: 700; }
+section.card p { margin: 0 0 var(--space-4); }
+section.card p:last-child { margin-bottom: 0; }
+section.card ul, section.card ol { padding-left: var(--space-5); margin: 0 0 var(--space-4); }
+section.card li { margin-bottom: var(--space-2); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-4); font-size: 13px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.rag-pill { display: inline-block; padding: 3px 10px; border-radius: var(--radius-chip); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.rag-green { background: #E8F5E9; color: var(--color-success); }
+.rag-amber { background: #FFF3E0; color: var(--color-warning); }
+.rag-red { background: #FFEBEE; color: var(--color-danger); }
+.rag-grey { background: var(--color-surface-strong); color: var(--color-text-secondary); }
+.rag-violet { background: #F3E5F5; color: var(--color-violet); }
+.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.data-table th, .data-table td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.data-table th { background: var(--color-surface); color: var(--color-brand-dark); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.data-table tbody tr:hover { background: var(--color-surface); }
+.data-table code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--color-surface-strong); padding: 1px 6px; border-radius: 4px; }
+.gantt { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: var(--space-3); table-layout: fixed; }
+.gantt th, .gantt td { border: 1px solid var(--color-border); padding: 2px 0; text-align: center; min-width: 16px; height: 22px; }
+.gantt th.pr-label, .gantt td.pr-label { text-align: left; padding: 2px 8px; min-width: 130px; font-weight: 600; font-size: 12px; background: var(--color-surface); color: var(--color-brand-dark); position: sticky; left: 0; z-index: 1; }
+.gantt thead th { background: var(--color-surface-strong); color: var(--color-text-secondary); font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; }
+.gantt thead th.month-boundary { background: var(--color-surface); color: var(--color-brand-dark); font-weight: 700; }
+.gantt td.bar-empty { background: #FAFAFA; }
+.gantt td.bar-grey { background: var(--color-grey); color: #fff; font-weight: 600; }
+.gantt td.bar-planned { background: var(--color-grey); color: #fff; font-weight: 600; }
+.gantt td.bar-active { background: var(--color-brand); color: #fff; font-weight: 600; }
+.gantt td.bar-green { background: var(--color-success); color: #fff; font-weight: 600; }
+.gantt td.bar-amber { background: var(--color-warning); color: #fff; font-weight: 600; }
+.gantt td.bar-red { background: var(--color-danger); color: #fff; font-weight: 600; }
+.gantt td.bar-violet { background: var(--color-violet); color: #fff; font-weight: 600; }
+.gantt td.partial-fill { background: repeating-linear-gradient(45deg, transparent 0 4px, rgba(255,255,255,.35) 4px 8px); }
+.gantt-meta { display: flex; flex-wrap: wrap; gap: var(--space-4); font-size: 12px; color: var(--color-text-secondary); margin-bottom: var(--space-3); }
+.gantt-meta strong { color: var(--color-brand-dark); }
+.footer-note { font-size: 12px; color: var(--color-text-secondary); margin-top: var(--space-5); text-align: center; }
+.commit-sha { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--color-surface-strong); padding: 1px 6px; border-radius: 4px; }
+.commit-list { font-size: 12px; color: var(--color-text-secondary); }
+.callout { border-left: 4px solid var(--color-info); background: #E3F2FD; padding: var(--space-3) var(--space-4); border-radius: 6px; font-size: 14px; margin: var(--space-3) 0; }
+.callout.warn { border-color: var(--color-warning); background: #FFF8E1; }
+.callout.danger { border-color: var(--color-danger); background: #FFEBEE; }
+.callout.violet { border-color: var(--color-violet); background: #F3E5F5; }
+.callout strong { color: var(--color-brand-dark); }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-3); margin: var(--space-3) 0 var(--space-4); }
+.stat-cell { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; padding: var(--space-3) var(--space-4); }
+.stat-cell .label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--color-text-secondary); font-weight: 600; }
+.stat-cell .value { font-size: 22px; font-weight: 700; color: var(--color-brand-dark); margin-top: 2px; }
+.stat-cell .sub { font-size: 11px; color: var(--color-text-secondary); margin-top: 2px; }
+.stack-diagram { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--color-surface-strong); padding: var(--space-3) var(--space-4); border-radius: 6px; white-space: pre; overflow-x: auto; margin: var(--space-3) 0; }
+/* Components of avance.html. Tokens come from docs/uat/assets/style-base.css. */
+.card { background: var(--color-background); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: var(--space-6); margin-bottom: var(--space-5); }
+.card h2 { margin: 0 0 var(--space-4); font-size: 20px; }
+.hero a { color: inherit; }
+.progress-table { font-size: 14px; }
+.progress-table th[scope="row"] { font-weight: 600; color: var(--color-text-primary); white-space: nowrap; }
+.progress-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.progress-table progress { width: 100%; min-width: 160px; height: 14px; appearance: none; border: 0; border-radius: var(--radius-chip); background: var(--color-surface-strong); }
+.progress-table progress::-webkit-progress-bar { background: var(--color-surface-strong); border-radius: var(--radius-chip); }
+.progress-table progress::-webkit-progress-value { background: var(--color-success); border-radius: var(--radius-chip); }
+.progress-table progress::-moz-progress-bar { background: var(--color-success); border-radius: var(--radius-chip); }
+.progress-table tr.detail td { padding-top: 0; border-bottom: 1px solid var(--color-border); }
+.progress-table details summary { cursor: pointer; color: var(--color-brand); font-size: 13px; }
+.progress-table details ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
+.progress-table details li { margin-bottom: var(--space-1); }
+.progress-table details li.done { color: var(--color-text-secondary); text-decoration: line-through; }
+.generated { font-size: 13px; color: var(--color-text-secondary); }
+@media print { body { background: #fff; } .card { box-shadow: none; border: 1px solid var(--color-border); } .progress-table details { display: none; } }
+/* Components of semanal/AAAA-MM-DD.html, inlined at generation with style-base.css and avance.css. */
+.items { margin: 0; padding-left: var(--space-5); }
+.items li { margin-bottom: var(--space-2); }
+.items .rag-pill { margin-right: var(--space-1); }
+.motivo { display: block; font-size: 13px; color: var(--color-text-secondary); }
+.empty { margin: 0; color: var(--color-text-secondary); }
+.delay { margin: var(--space-3) 0 0; color: var(--color-danger); }
+section.card .saneamiento-strip { margin: 0 0 var(--space-2); font-size: 12px; color: var(--color-text-secondary); }
+section.card .saneamiento-blocks { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--space-2); list-style: none; padding: 0; margin: 0 0 var(--space-2); font-size: 11px; color: var(--color-text-secondary); }
+section.card .saneamiento-blocks li { margin: 0; }
+.saneamiento-blocks b { display: block; color: var(--color-brand-dark); }
+.data-table.saneamiento { font-size: 10px; table-layout: auto; }
+.data-table.saneamiento th, .data-table.saneamiento td { padding: 2px var(--space-1); vertical-align: top; white-space: nowrap; }
+.data-table.saneamiento thead th { font-size: 9px; }
+.data-table.saneamiento tbody th { text-transform: none; letter-spacing: 0; font-size: 10px; background: none; color: var(--color-text-primary); }
+.data-table.saneamiento .rag-pill { font-size: 9px; padding: 0 6px; white-space: nowrap; }
+.data-table.saneamiento td > b { margin-right: var(--space-1); }
+.data-table.saneamiento .motivo { font-size: 9px; line-height: 1.25; white-space: normal; }
+.data-table.saneamiento .frena { font-size: 9.5px; white-space: normal; }
+.data-table.saneamiento tbody.servidor th, .data-table.saneamiento tbody.servidor td { border-top: 3px double var(--color-brand-dark); }
+.data-table.saneamiento tbody.servidor th { background: #F3E5F5; color: var(--color-violet); }
+@media print { section.card:has(.saneamiento) { break-before: page; break-inside: avoid; padding: var(--space-3); zoom: .8; } }
+@page { size: A4 landscape; margin: 7mm; }
+/* Ficha base del proyecto — estilos de la cabecera compartida.
+Se inyecta en todos los informes publicados; no depende del CSS de cada informe.
+Explica cómo funciona el proyecto: cómo están hoy los datos y cómo se
+relacionan, cómo va a quedar y qué entra en los seis primeros meses.
+El color nunca es el único portador de estado: cada estado lleva su texto. */
+.a2w-ficha { --ficha-brand: #003D7A; --ficha-brand-mid: #0066CC; --ficha-border: #D4DBE3; --ficha-surface: #F5F7FA; --ficha-strong: #E8EEF5; --ficha-text: #1A1A1A; --ficha-muted: #5C5C5C; --ficha-ok: #2E7D32; --ficha-amber: #ED6C02; --ficha-alert: #C62828; box-sizing: border-box; max-width: 1180px; margin: 0 auto 22px; background: #FFFFFF; border: 1px solid var(--ficha-border); border-left: 5px solid var(--ficha-brand); border-radius: 10px; color: var(--ficha-text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 13px; line-height: 1.5; text-align: left; }
+.a2w-ficha *, .a2w-ficha *::before, .a2w-ficha *::after { box-sizing: border-box; }
+.a2w-ficha__head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; padding: 9px 16px; border-bottom: 1px solid var(--ficha-border); background: var(--ficha-surface); border-radius: 9px 9px 0 0; }
+.a2w-ficha__tag { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ficha-brand); }
+.a2w-ficha__fecha { font-size: 11.5px; color: var(--ficha-muted); }
+.a2w-ficha__lead { padding: 12px 16px 6px; }
+.a2w-ficha__what { margin: 0 0 6px; font-size: 13.5px; }
+.a2w-ficha__rule { margin: 0; padding: 7px 11px; font-size: 13.5px; border-left: 3px solid var(--ficha-brand-mid); background: var(--ficha-surface); border-radius: 5px; }
+.a2w-ficha__panels { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 6px 16px 0; }
+.a2w-ficha__panel { { border: 1px solid var(--ficha-border); border-radius: 8px; padding: 11px 13px; background: var(--color-background, #FFFFFF); } .a2w-ficha__panel--wide { grid-column: 1 / -1; margin-top: 12px; } .a2w-ficha__panel h4 { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ficha-brand); } .a2w-ficha__lead-sm { margin: 0 0 9px; font-size: 12px; color: var(--ficha-muted); } .a2w-ficha__lead-sm code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; background: var(--ficha-strong); padding: 0 4px; border-radius: 3px; } .a2w-ficha__caption { margin: 8px 0 5px; font-size: 11.5px; color: var(--ficha-muted); } .a2w-ficha__stats { display: flex; gap: 8px; } .a2w-ficha__stats span { flex: 1 1 0; background: var(--ficha-surface); border: 1px solid var(--ficha-border); border-radius: 7px; padding: 6px 9px; font-size: 10.5px; color: var(--ficha-muted); } .a2w-ficha__stats b { display: block; font-size: 18px; color: var(--ficha-brand); line-height: 1.1; } .a2w-ficha__hubs { list-style: none; margin: 0; padding: 0; } .a2w-ficha__hubs li { display: grid; grid-template-columns: minmax(0, 1fr) 84px 44px; gap: 8px; align-items: center; padding: 3px 0; border-bottom: 1px dashed var(--ficha-border); font-size: 11.5px; } .a2w-ficha__hubs li:last-child { border-bottom: 0; } .a2w-ficha__hubname { min-width: 0; } .a2w-ficha__hubs b { font-weight: 600; } .a2w-ficha__hubs em { font-style: normal; font-size: 10px; color: var(--ficha-muted); } .a2w-ficha__caption em { font-style: normal; } .a2w-ficha__bar { display: block; height: 8px; background: var(--ficha-strong); border-radius: 4px; overflow: hidden; } .a2w-ficha__bar i { display: block; height: 8px; background: var(--ficha-brand-mid); border-radius: 4px; } .a2w-ficha__count { font-size: 10.5px; color: var(--ficha-muted); text-align: right; } .a2w-ficha__diagram { width: 100%; height: auto; display: block; } .a2w-ficha__six { display: grid; grid-template-columns: 1fr 320px; gap: 16px; align-items: start; } .a2w-ficha__chips { display: flex; flex-wrap: wrap; gap: 5px; } .a2w-ficha__chip { display: inline-block; padding: 3px 9px; border-radius: 12px; font-size: 11.5px; font-weight: 600; background: var(--ficha-surface); border: 1px solid var(--ficha-border); color: var(--ficha-text); } .a2w-ficha__chip.is-web { background: #E3F2FD; border-color: var(--ficha-brand-mid); color: var(--ficha-brand); } .a2w-ficha__chip.is-inline { padding: 1px 7px; font-size: 10.5px; } .a2w-ficha__months { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px 12px; } .a2w-ficha__month { font-size: 11px; color: var(--ficha-muted); border-left: 2px solid var(--ficha-strong); padding-left: 7px; } .a2w-ficha__month b { display: block; font-size: 11.5px; color: var(--ficha-brand); } .a2w-ficha__people { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; } .a2w-ficha__person { border: 1px solid var(--ficha-border); border-radius: 8px; padding: 9px 11px; background: var(--ficha-background, #FFFFFF); } .a2w-ficha__who { display: block; font-size: 12.5px; color: var(--ficha-brand); margin-bottom: 3px; } .a2w-ficha__who b { font-size: 13.5px; } .a2w-ficha__what { display: block; font-size: 11.5px; margin-bottom: 6px; } .a2w-ficha__role { display: inline-block; padding: 1px 8px; border-radius: 12px; font-size: 10.5px; font-weight: 700; } .a2w-ficha__role.is-decide { background: #E3F2FD; color: var(--ficha-brand); } .a2w-ficha__role.is-get { background: #F3E5F5; color: #6A1B9A; } .a2w-ficha__role.is-ok { background: #FFF3E0; color: var(--ficha-amber); } .a2w-ficha__role.is-do { background: #E8F5E9; color: var(--ficha-ok); } .a2w-ficha__glossary { margin: 12px 16px 0; border: 1px solid var(--ficha-border); border-radius: 8px; background: var(--ficha-surface); } .a2w-ficha__glossary summary { cursor: pointer; padding: 7px 12px; font-size: 12px; font-weight: 700; color: var(--ficha-brand); list-style: none; } .a2w-ficha__glossary summary::-webkit-details-marker { display: none; } .a2w-ficha__glossary summary::before { content: "\25B8 "; color: var(--ficha-brand-mid); } .a2w-ficha__glossary[open] summary::before { content: "\25BE "; } .a2w-ficha__terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 5px 18px; padding: 4px 12px 10px; } .a2w-ficha__terms p { margin: 0; font-size: 11.5px; } .a2w-ficha__terms b { color: var(--ficha-brand); } .a2w-ficha__terms code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; background: var(--ficha-strong); padding: 0 4px; border-radius: 3px; } .a2w-ficha__foot { display: flex; flex-wrap: wrap; gap: 4px 18px; justify-content: space-between; padding: 10px 16px 11px; margin-top: 12px; border-top: 1px solid var(--ficha-border); background: var(--ficha-surface); border-radius: 0 0 9px 9px; font-size: 12px; } .a2w-ficha__foot strong { color: var(--ficha-brand); } .a2w-ficha__links a { color: var(--ficha-brand); font-weight: 600; text-decoration: none; border-bottom: 1px solid rgba(0,61,122,.35); } .a2w-ficha__links a:hover { border-bottom-color: var(--ficha-brand); } @media (max-width: 900px) { .a2w-ficha__panels { grid-template-columns: 1fr; } .a2w-ficha__six { grid-template-columns: 1fr; } } @media print { .a2w-ficha { break-inside: avoid; page-break-inside: avoid; border-left-width: 3px; margin-bottom: 8px; } /* En papel la ficha se reparte en dos columnas: los diagramas quedan como apoyo visual y el texto explicativo es el que se lee. */ .a2w-ficha__panels { grid-template-columns: 1fr 1fr; } .a2w-ficha__panel--wide { grid-column: 1 / -1; } .a2w-ficha__six { grid-template-columns: 1fr 240px; } .a2w-ficha__head { padding: 5px 12px; } .a2w-ficha__tag { font-size: 9px; } .a2w-ficha__fecha { font-size: 8.4px; } .a2w-ficha__lead { padding: 5px 12px 2px; } .a2w-ficha__what { font-size: 9.4px; margin-bottom: 3px; } .a2w-ficha__rule { font-size: 9.4px; padding: 4px 8px; } .a2w-ficha__panels { gap: 8px; padding: 2px 12px 0; } .a2w-ficha__panel { padding: 6px 8px; } .a2w-ficha__panel--wide { margin-top: 7px; } .a2w-ficha__lead-sm { font-size: 8.6px; margin-bottom: 4px; } .a2w-ficha__caption { font-size: 8.2px; margin: 4px 0 3px; } .a2w-ficha__hubs li { padding: 1px 0; font-size: 8.6px; } .a2w-ficha__hubs em { font-size: 8.4px; } .a2w-ficha__stats span { font-size: 8px; } .a2w-ficha__stats b { font-size: 12px; } .a2w-ficha__six { gap: 10px; } .a2w-ficha__chips { gap: 3px; } .a2w-ficha__chip { font-size: 8.6px; padding: 1px 6px; } .a2w-ficha__months { gap: 3px 10px; padding: 5px 12px 2px; } .a2w-ficha__month { font-size: 8.2px; } .a2w-ficha__month b { font-size: 8.8px; } .a2w-ficha__people { gap: 6px; } .a2w-ficha__person { padding: 5px 7px; } .a2w-ficha__who { font-size: 9.4px; } .a2w-ficha__who b { font-size: 10px; } .a2w-ficha__what { font-size: 8.4px; margin-bottom: 3px; } .a2w-ficha__role { font-size: 8px; padding: 0 6px; } .a2w-ficha__glossary { margin-top: 6px; } .a2w-ficha__glossary summary { font-size: 9px; padding: 4px 10px; } .a2w-ficha__terms { gap: 2px 12px; padding: 2px 10px 5px; } .a2w-ficha__terms p { font-size: 8.4px; } .a2w-ficha__foot { font-size: 8.6px; padding: 5px 12px; margin-top: 6px; } .a2w-ficha__lead { padding: 7px 12px 3px; } .a2w-ficha__panels { gap: 7px; padding: 3px 12px 0; } .a2w-ficha__panel { padding: 6px 8px; } .a2w-ficha__panel h4 { font-size: 9.5px; margin-bottom: 4px; } .a2w-ficha__lead-sm { font-size: 9px; margin-bottom: 5px; } .a2w-ficha__stats b { font-size: 13px; } .a2w-ficha__stats span { font-size: 8.4px; padding: 4px 6px; } .a2w-ficha__hubs li { font-size: 9px; grid-template-columns: minmax(0, 1fr) 60px 34px; } .a2w-ficha__caption { font-size: 8.6px; } .a2w-ficha__chip { font-size: 9px; padding: 2px 7px; } .a2w-ficha__month { font-size: 8.6px; } .a2w-ficha__month b { font-size: 9px; } .a2w-ficha__what, .a2w-ficha__rule { font-size: 10px; } .a2w-ficha__foot { font-size: 9.5px; padding: 6px 12px; margin-top: 7px; } .a2w-ficha__links a { color: inherit; border-bottom: none; } } details > summary { cursor: pointer; font-weight: 600; }</style>
+<title>Access2Web: Glosario del seguimiento</title>
+</head>
+<body>
+<div class="page">
+<section class="card">
+<h1>Glosario del seguimiento</h1>
+<p>Términos que aparecen en los informes del seguimiento, explicados sin tecnicismos.</p>
+<table class="data-table"><thead><tr><th>Término</th><th>Qué significa</th></tr></thead><tbody><tr><td>Aplicación (o front)</td><td>Cada una de las herramientas Access que usan las personas: Expedientes, No Conformidades, HPS, etc. Es la parte con pantallas y botones.</td></tr><tr><td>Base de datos (o backend)</td><td>El fichero donde la aplicación guarda sus datos. Hoy son ficheros de Access repartidos por la red; en el destino será una única base PostgreSQL.</td></tr><tr><td>PostgreSQL</td><td>El sistema de base de datos de destino. Sustituye a los ficheros de Access y permite que varias personas trabajen a la vez con seguridad.</td></tr><tr><td>Citrix</td><td>El servidor donde se publicarán las aplicaciones. Cada persona las abre desde su equipo, pero se ejecutan en ese servidor, junto a los datos.</td></tr><tr><td>Saneamiento</td><td>Preparar cada aplicación para que funcione igual en Citrix y con PostgreSQL, sin cambiar lo que ve el usuario.</td></tr><tr><td>Arnés de pruebas</td><td>El mecanismo que permite probar una aplicación de forma automática, sin que una persona tenga que pulsar los botones uno a uno.</td></tr><tr><td>Control del backend activo</td><td>La aplicación puede elegir con qué datos trabaja (los reales, los de pruebas o una copia aislada) sin tocar el programa. Así se prueba sin riesgo de estropear los datos reales.</td></tr><tr><td>Pruebas de extremo a extremo</td><td>Pruebas que recorren una tarea completa, como lo haría un usuario: abrir, rellenar, guardar y comprobar el resultado.</td></tr><tr><td>Base de ensayo</td><td>Una copia de los datos cargada en un PostgreSQL de pruebas, con la misma forma que tendrá el definitivo. Cada aplicación tiene la suya.</td></tr><tr><td>Entorno de prueba listo («carpeta lista»)</td><td>La aplicación ya tiene preparada su copia conectada a la base de ensayo; solo falta pasar sus pruebas contra ella.</td></tr><tr><td>Certificación</td><td>La aplicación pasa todas sus pruebas contra la base de ensayo de PostgreSQL. Es la señal de que está lista para el cambio.</td></tr><tr><td>Certificada salvo el correo</td><td>Ha pasado todas las pruebas menos las del envío de correos, que dependen de la cola de correo (ver abajo).</td></tr><tr><td>Cola de correo</td><td>Las aplicaciones no envían los correos directamente: los dejan en una bandeja común y un servidor los envía después. Hoy cada aplicación pone ella misma el número de cada mensaje; con PostgreSQL ese número tiene que darlo la propia base de datos, o dos aplicaciones podrían usar el mismo. Una aplicación está «lista para la cola de correo» cuando ya deja que la base ponga ese número. Cuando lo estén todas las que envían correo (once), se cambia la bandeja común.</td></tr><tr><td>Fase 0</td><td>El inventario inicial: qué aplicaciones hay, qué datos usan y qué hay que corregir en cada una.</td></tr><tr><td>Comprobaciones</td><td>La lista de 22 puntos que se revisan en cada aplicación (fase 0, PostgreSQL, Citrix y certificación).</td></tr><tr><td>Sin medir</td><td>Todavía no se ha comprobado. No significa que esté mal: significa que aún no hay evidencia.</td></tr><tr><td>Hallazgo</td><td>Algo que se descubre al probar contra PostgreSQL y que afecta a varias aplicaciones. Queda registrado con su solución, y se indica si obliga a revisar las ya certificadas.</td></tr><tr><td>Hito</td><td>El mes previsto para que una aplicación termine su saneamiento.</td></tr><tr><td>Versión en curso</td><td>El conjunto de cambios de una aplicación que se está preparando y que aún no ha llegado a los usuarios.</td></tr><tr><td>Producción</td><td>La versión que usan las personas en su trabajo diario, con los datos reales.</td></tr><tr><td>Issue</td><td>Una tarea registrada, con su descripción y su seguimiento.</td></tr><tr><td>PR (petición de cambio)</td><td>Un cambio concreto, revisado y probado antes de incorporarse. Cada PR fusionada es un cambio terminado.</td></tr></tbody></table>
+</section>
+<p class="generated">Página generada desde glosario.md; no se edita a mano.</p>
+</div>
+</body>
+</html>
