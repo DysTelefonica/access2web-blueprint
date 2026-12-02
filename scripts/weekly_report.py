@@ -22,9 +22,10 @@ belong to exactly one milestone; everything is validated before anything is
 written.
 
 When ``saneamiento-por-aplicacion.json`` sits next to ``fases.json``, the page adds
-the card «Saneamiento por aplicación» (four blocks and the mail queue per
-application, each with its evidence) and the snapshot adds its figures under
-``saneamiento``. Its dates come only from hito ids of ``fases.json``.
+the card «Saneamiento por aplicación» (test harness and backend control, four
+blocks and the mail queue per application, each with its evidence) and the
+snapshot adds its figures under ``saneamiento``. Its dates come only from hito ids
+of ``fases.json``.
 
 Exit codes:
     0  report written
@@ -83,11 +84,26 @@ CERTIFICACION_PILL = {
     "pendiente": "rag-red",
     NO_APLICA: "",
 }
+BASE_PRUEBAS_PILL = {
+    "pruebas y control": "rag-green",
+    "solo control": "rag-amber",
+    "sin pruebas ni control": "rag-red",
+    SIN_MEDIR: "rag-grey",
+    NO_APLICA: "",
+}
 COLA_PILL = {"sí": "rag-green", "no": "rag-red", "no escribe": "", NO_APLICA: ""}
 COUNT_KEYS = ("hecho", "total", "pendientes", "parciales", "sin_medir")
 BLOCKS = ("fase0", "postgresql", "citrix")
-APP_KEYS = {"nombre", "servidor", "hito", "hito_previo", *BLOCKS, "certificacion", "cola_correo"}
+APP_KEYS = {
+    "nombre", "servidor", "hito", "hito_previo", "base_pruebas", *BLOCKS, "certificacion",
+    "cola_correo",
+}  # fmt: skip
 BLOCK_MEANINGS = (
+    (
+        "Base de pruebas y control de backend",
+        "La aplicación tiene pruebas automáticas y elige con qué datos trabaja"
+        " sin tocar el código.",
+    ),
     ("Fase 0", "La aplicación está inventariada y cada cambio necesario tiene su issue cerrada."),
     ("PostgreSQL (12)", "El código funciona igual con la base actual y con PostgreSQL."),
     ("Citrix (6)", "Se ejecuta en el servidor Citrix sin rutas de red y con varios usuarios."),
@@ -301,6 +317,10 @@ def app_problems(app: dict[str, Any], hito_ids: set[str]) -> list[str]:
     if missing or unknown:
         return [f"{name}: missing keys {missing}, unknown keys {unknown}"]
     problems = [p for block in BLOCKS for p in block_problems(f"{name}: {block}", app[block])]
+    measured = set(BASE_PRUEBAS_PILL) - {SIN_MEDIR, NO_APLICA}
+    problems += state_problems(
+        f"{name}: base_pruebas", app["base_pruebas"], BASE_PRUEBAS_PILL, measured
+    )
     certified = set(CERTIFICACION_PILL) - {"pendiente", NO_APLICA}
     problems += state_problems(
         f"{name}: certificacion", app["certificacion"], CERTIFICACION_PILL, certified
@@ -345,6 +365,7 @@ def saneamiento_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         {
             "aplicacion": app["nombre"],
+            "base_pruebas": app["base_pruebas"]["estado"],
             **{block: figures(app[block]) for block in BLOCKS},
             "certificacion": app["certificacion"]["estado"],
             "cola_correo": app["cola_correo"]["estado"],
@@ -607,6 +628,7 @@ def date_cell(app: dict[str, Any], hitos: dict[str, dict[str, Any]]) -> str:
 def app_row(app: dict[str, Any], hitos: dict[str, dict[str, Any]]) -> str:
     cells = [
         date_cell(app, hitos),
+        state_cell(app["base_pruebas"], BASE_PRUEBAS_PILL),
         *(count_cell(app[block]) for block in BLOCKS),
         state_cell(app["certificacion"], CERTIFICACION_PILL),
         state_cell(app["cola_correo"], COLA_PILL),
@@ -626,7 +648,8 @@ def saneamiento_section(data: dict[str, Any] | None, hitos: dict[str, dict[str, 
         for key in ("citrix", "certificacion")
     )
     head = "".join(f"<th>{esc(name)}</th>" for name in (
-        "Aplicación", "Saneamiento: fecha estimada", "Fase 0", "PostgreSQL", "Citrix",
+        "Aplicación", "Saneamiento: fecha estimada", "Base de pruebas y control de backend",
+        "Fase 0", "PostgreSQL", "Citrix",
         "Certificación", "Cola de correo", "Qué la frena"))  # fmt: skip
     bodies = [[app_row(app, hitos) for app in apps if bool(app.get("servidor")) is side]
               for side in (False, True)]  # fmt: skip

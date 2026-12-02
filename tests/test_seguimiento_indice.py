@@ -33,12 +33,16 @@ MEASURED = {
     "citrix": {"hecho": 0, "total": 6, "sin_medir": 6},
     "certificacion": {"estado": "carpeta lista", "evidencia": {"evidencia": CONDOR + "9"}},
     "cola_correo": {"estado": "no", "evidencia": {"issue": CONDOR + "5"}},
+    "base_pruebas": {"estado": "pruebas y control",
+                     "evidencia": {"resumen": BLOB + "seguimiento/"
+                                              "resumen-saneamiento-2026-12-02.md"}},
 }  # fmt: skip
 UNMEASURED = {
     "nombre": "Registro", "hito": None, "frena": "Por empezar.", "citrix": "no aplica",
     "fase0": {"hecho": 0, "total": 3, "sin_medir": 3},
     "postgresql": {"hecho": 0, "total": 12, "sin_medir": 12},
     "certificacion": {"estado": "pendiente"}, "cola_correo": {"estado": "no escribe"},
+    "base_pruebas": {"estado": "sin medir"},
 }  # fmt: skip
 RESUMEN_MD = """# Resumen para dirección
 > Foto fija con corte del 2 de diciembre.

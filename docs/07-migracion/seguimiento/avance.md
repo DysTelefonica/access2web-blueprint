@@ -5,7 +5,7 @@
 | Fase | Nombre | Estado | Hechas | Total |
 |---|---|---|---|---|
 | 0 | Inventario | revisada | 4 | 4 |
-| 1 | Saneamiento en Access | en curso | 60 | 240 |
+| 1 | Saneamiento en Access | en curso | 61 | 240 |
 | 2 | Unificar el acceso a datos | pendiente | 0 | 5 |
 | 3 | Ensayo en Citrix con todos los backends | revisada (diseño revisado, pendiente de ejecutar) | 0 | 7 |
 | 4 | Traslado único de todos los datos a PostgreSQL | pendiente | 0 | 5 |
@@ -22,7 +22,7 @@
 
 ## Fase 1. Saneamiento en Access
 
-**Estado:** en curso · **Hechas:** 60/240
+**Estado:** en curso · **Hechas:** 61/240
 
 ### Preparación
 
@@ -130,7 +130,7 @@
 - [ ] [HPS#62](https://github.com/DysTelefonica/HPS/issues/62) refactor: poner en cuarentena las 3 tablas huérfanas de HPST
 - [x] [HPS#65](https://github.com/DysTelefonica/HPS/issues/65) refactor: saneamiento completo de HPS para el backend PostgreSQL (22 comprobaciones)
 
-### Solicitudes HPS (3/23)
+### Solicitudes HPS (4/23)
 
 - [ ] [HPS_SOLICITUDES#1](https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/1) [Bug]: read real HPS data instead of the flattened TbUsuariosEntidades table
 - [ ] [HPS_SOLICITUDES#3](https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/3) refactor: retirar el vínculo roto TbUsuarioSolicitud y la consulta guardada Consulta2 que lo usa
@@ -149,7 +149,7 @@
 - [ ] [HPS_SOLICITUDES#16](https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/16) refactor: poner en cuarentena las 2 tablas huérfanas de Solicitudes_HPS_datos
 - [ ] [HPS_SOLICITUDES#37](https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/37) refactor: saneamiento completo de Solicitudes HPS para el backend PostgreSQL (22 comprobaciones)
 - [ ] [HPS_SOLICITUDES#43](https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/43) fix(saneamiento): B4 DameID (Max + 1) pasa a AltaConID en las siete tablas (#37)
-- [ ] [HPS_SOLICITUDES#44](https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/44) fix(saneamiento): B5 fechas con # y Date()/Now() en el SQL pasan a SqlFechaIso (#37)
+- [x] [HPS_SOLICITUDES#44](https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/44) fix(saneamiento): B5 fechas con # y Date()/Now() en el SQL pasan a SqlFechaIso (#37)
 - [x] [HPS_SOLICITUDES#45](https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/45) fix(saneamiento): B6 LIKE con comodines * y ? pasa a ALIKE '%x%' (#37)
 - [ ] [HPS_SOLICITUDES#46](https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/46) fix(saneamiento): B7 funciones de Access en el SQL y valores concatenados (#37)
 - [ ] [HPS_SOLICITUDES#47](https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/47) fix(saneamiento): B8 dbSeeChanges en los recordsets que editan, condicionada al ensayo de PostgreSQL (#37)
