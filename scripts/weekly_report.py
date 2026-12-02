@@ -23,8 +23,8 @@ written.
 
 When ``saneamiento-por-aplicacion.json`` sits next to ``fases.json``, the page adds
 the card «Saneamiento por aplicación» (test harness and backend control, four
-blocks and the mail queue per application, each with its evidence) and the snapshot adds its figures under
-``saneamiento``. Its dates come only from hito ids of ``fases.json``.
+blocks and the mail queue per application, each with its evidence) and the
+snapshot adds its figures under ``saneamiento``. Its dates come only from hito ids of ``fases.json``.
 
 Exit codes:
     0  report written
