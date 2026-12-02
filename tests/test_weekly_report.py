@@ -576,9 +576,10 @@ def test_the_saneamiento_card_follows_the_current_hito_with_pills_that_carry_tex
         "control</span></td>"
     ) in eco
     assert '<span class="rag-pill rag-red">sin pruebas ni control</span>' in rows["SICA"]
-    assert '<td><span class="rag-pill rag-grey">sin medir</span></td><td>no aplica' in rows[
-        "Automatización (servidor)"
-    ]
+    assert (
+        '<td><span class="rag-pill rag-grey">sin medir</span></td><td>no aplica'
+        in rows["Automatización (servidor)"]
+    )
     assert (
         "<b>Base de pruebas y control de backend</b> La aplicación tiene pruebas automáticas y "
         "elige con qué datos trabaja sin tocar el código."
