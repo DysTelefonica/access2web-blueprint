@@ -1,5 +1,7 @@
 # Resumen del saneamiento para dirección
 
+[Ampliar la vista: índice del seguimiento](index.html) · [Glosario: qué significa cada término](glosario.html)
+
 > Foto fija con corte del 2 de diciembre de 2026 (#1903). La fuente viva es el informe semanal y `saneamiento-por-aplicacion.json`; este documento no se actualiza.
 
 **Para qué es el saneamiento**

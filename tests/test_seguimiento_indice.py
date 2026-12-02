@@ -161,3 +161,11 @@ def test_cli_writes_the_pages_deterministically_and_converts_the_summary(tmp_pat
     ):
         assert fragment in summary
     assert "<link" not in summary
+
+
+def test_real_tracking_files_generate_the_committed_pages(tmp_path: Path) -> None:
+    result = _run(TRACKING, tmp_path)
+    assert result.returncode == 0, result.stderr
+    for name in ("index.html", f"{RESUMEN}.html", "glosario.html"):
+        committed = (TRACKING / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+        assert (tmp_path / name).read_text(encoding="utf-8") == committed, name
