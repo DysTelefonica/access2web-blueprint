@@ -468,6 +468,20 @@ en [`docs/ci-pattern-flow.md`](docs/ci-pattern-flow.md) y no se edita a mano. An
 migración, modelo de datos, adaptadores de PostgreSQL o issues de migración, cargue
 [`skills/coexistence-migration/SKILL.md`](skills/coexistence-migration/SKILL.md).
 
+### Skills del saneamiento a PostgreSQL
+
+Antes de tocar una aplicación Access, cargue las skills del catálogo del saneamiento a PostgreSQL:
+`access-saneamiento-postgresql` (el ciclo y las 22 comprobaciones), `access-alta-con-id` (el alta con
+ID), `access-ids-autonumericos` (el autonumérico del backend) y `access-sql-fechas-portables` (las
+fechas del SQL). Su disparo y su ruta están en
+[`docs/agents-repo-guide.md`](docs/agents-repo-guide.md); este repo es de tipo `web` y no las propaga,
+así que se resuelven por nombre en el catálogo `DysTelefonica/team-skills`.
+
+Puerta: el trabajo nuevo de una aplicación tiene que seguir siendo certificable contra PostgreSQL
+(comprobación D1). Tabla nueva con clave primaria e ID autonumérico, altas por `AltaConID`, fechas
+del SQL con `SqlFechaIso`, `ALIKE` en vez de `LIKE` con comodines, `dbSeeChanges` al editar y paso de
+despliegue con su DDL; después, recertificación contra la base de ensayo `a2w_<app>` antes del merge.
+
 Para el informe semanal (reunión semanal con la gerencia, avance del hito, seguimiento semanal,
 retrasos, bloqueos o riesgos), cargue
 [`skills/a2w-seguimiento-semanal/SKILL.md`](skills/a2w-seguimiento-semanal/SKILL.md): es propia
