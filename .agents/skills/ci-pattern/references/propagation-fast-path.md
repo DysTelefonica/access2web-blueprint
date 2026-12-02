@@ -1,7 +1,8 @@
 # Vía rápida del PR de propagación (#1865)
 
-El PR que abre `scripts/propagate-team-skills.ps1` cambia a veces solo lo que el
-catálogo integra (el slice de `AGENTS.md`, `.team-skills.yaml`, `CLAUDE.md`).
+El PR que abre `scripts/propagate-team-skills.ps1` solo cambia lo que el
+catálogo integra: las skills vendorizadas en `.agents/skills/`, el slice de
+`AGENTS.md`, `.team-skills.yaml`, `CLAUDE.md` y `.governance-manifest.json`.
 Medido el 2026-11-28 en consumers con CI, ese PR tardó 25 min
 (`ardelperal/APAP_WEB#4816`), 7 min (`DysTelefonica/cadete#1316`) y 3 min
 (`DysTelefonica/access2web-blueprint#1778`) para tocar dos ficheros de texto.
@@ -15,33 +16,62 @@ que su check requerido reporte rápido: esto es lo que lo consigue.
 
 ## Qué se considera «solo payload» en el consumer
 
-Una lista **más corta** que la del propagador, a propósito. El propagador puede
-escribir también `.governance-manifest.json`, el documento operativo y
-`.agents/skills/**`, pero esos cambios mueven el canon que mide el propio CI
-(sellos, CLI vendorizada, `docs-gates`); un PR así corre el CI completo. La vía
-rápida solo cubre el PR de dos o tres ficheros de texto:
+La misma lista que usa el propagador para fusionar el PR
+(`Test-PropagationPayloadPath` y `Test-PropagationPrAutoMergeable` de
+`scripts/propagate-team-skills.ps1`). Todo el payload, **incluido el canon**:
+un PR del bot que solo trae rutas del payload pasa con CI mínimo también cuando
+cambia `ci-pattern` (S5, decisión del dueño, 2026-12-02). La propagación no
+toca código de producción: solo vendoriza skills en `.agents/` y reescribe las
+líneas propagadas del `AGENTS.md`.
 
 | Ruta | Estado admitido |
 |---|---|
-| `AGENTS.md` (o el `agents_md_path` del consumer) | `modified`, `added` |
-| `.team-skills.yaml` | `modified`, `added` |
-| `CLAUDE.md` | `modified`, `added` |
+| `.agents/skills/**` (incluido `.agents/skills/ci-pattern/**`) | cualquiera |
+| `.team-skills.yaml`, `.governance-manifest.json`, `CLAUDE.md` | alta, cambio, baja |
+| el `agents_md_path` del consumer (`AGENTS.md` por defecto) | alta, cambio, baja |
+| el documento operativo que regenera la ronda, si lo indica | alta, cambio, baja |
+| `skills/**` | solo baja (retirada de la copia legacy v1) |
 
-Cualquier otra ruta, un borrado, un renombrado, un diff vacío, un PR desde un
-fork, una cabeza distinta de la `bot_branch` del registro o una base distinta de
-la `active_branch` dan `payload_only=false` y el CI corre entero. Un error de la
-API también: el clasificador falla cerrado.
+Un renombrado o una copia solo es payload si sus dos rutas lo son. Un
+`AGENTS.md` de la raíz no es payload si el `agents_md_path` del consumer es
+otro. `.github/**` nunca lo es, ni aunque `agents_md_path` apunte allí; tampoco
+una ruta con barra invertida, absoluta o con un segmento `.`, `..`, `.git` o
+vacío.
+
+`payload_only=true` exige además que el evento sea `pull_request`, que la cabeza
+sea la `bot_branch` del registro (o su `-vendored`) en el mismo repositorio, que
+la base sea la `active_branch` y que la lista no esté vacía ni llegue a 3000
+ficheros (la API trunca). Cualquier otra cosa da `false` con el motivo impreso.
+
+## El clasificador: `assets/propagation-scope/classify_propagation.py`
+
+Lo decide un script del canon con pruebas
+(`assets/propagation-scope/tests/test_classify_propagation.py`), no una receta
+en el workflow. El consumer lo ejecuta desde su copia vendorizada,
+`.agents/skills/ci-pattern/assets/propagation-scope/classify_propagation.py`,
+leída de la **BASE** del PR: un PR no puede cambiar el clasificador que lo juzga.
+
+| Situación | Resultado |
+|---|---|
+| PR del bot con solo payload | `payload_only=true`, exit 0 |
+| Cualquier otro PR | `payload_only=false`, exit 0, con el primer motivo |
+| `push`, `merge_group`, `workflow_dispatch`, `schedule` u otro evento | `payload_only=false`, exit 0 |
+| Falta una entrada, o la lista no se puede leer o no es la salida de `gh api .../files` | exit 2, sin salida |
+
+El job corre en **todos** los eventos y siempre publica la marca: un job con
+`if: github.event_name == 'pull_request'` se saltaría en `push` y arrastraría
+el salto a los jobs caros por su `needs`. Con exit 2, o si `gh api` falla, el
+job queda rojo y el agregador también (HR-3).
 
 ## El job: `propagation-scope`
 
 Añádalo al workflow que contiene el agregador `required`. Sustituya
-`BOT_BRANCH` y `ACTIVE_BRANCH` por los valores de su entrada en
-`fleet/registry.json`.
+`BOT_BRANCH`, `ACTIVE_BRANCH` y, si su consumer lo cambia, `AGENTS_MD_PATH`
+por los valores de su entrada en `fleet/registry.json`.
 
 ```yaml
   propagation-scope:
     name: propagation-scope
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
@@ -50,34 +80,33 @@ Añádalo al workflow que contiene el agregador `required`. Sustituya
     outputs:
       payload_only: ${{ steps.scope.outputs.payload_only }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          sparse-checkout: .agents/skills/ci-pattern/assets/propagation-scope
+          persist-credentials: false
       - id: scope
         env:
-          HEAD_REF: ${{ github.head_ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          BASE_REF: ${{ github.base_ref }}
-          REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
           BOT_BRANCH: skill-fleet/<consumer>
           ACTIVE_BRANCH: main
+          AGENTS_MD_PATH: AGENTS.md
         run: |
-          set -u
-          out=false
-          if [ "$HEAD_REF" = "$BOT_BRANCH" ] && [ "$HEAD_REPO" = "$REPO" ] && [ "$BASE_REF" = "$ACTIVE_BRANCH" ]; then
-            if files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv'); then
-              out=$(printf '%s\n' "$files" | awk -F'\t' '
-                $0 == "" { next }
-                { n++ }
-                ($1 != "modified" && $1 != "added") || ($2 != "AGENTS.md" && $2 != ".team-skills.yaml" && $2 != "CLAUDE.md") || $3 != "" { bad = 1 }
-                END { print (n > 0 && !bad) ? "true" : "false" }')
-            fi
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate > "$RUNNER_TEMP/files.json"
+            set -- --files "$RUNNER_TEMP/files.json"
           fi
-          echo "payload_only=$out" >> "$GITHUB_OUTPUT"
-          echo "propagation-scope: payload_only=$out"
+          python3 .agents/skills/ci-pattern/assets/propagation-scope/classify_propagation.py "$@"
 ```
 
-El job no usa `continue-on-error` ni `|| true`: un fallo del propio job deja
-`required` en rojo (HR-3).
+El script lee de Actions `GITHUB_EVENT_NAME`, `GITHUB_HEAD_REF`,
+`GITHUB_BASE_REF`, `GITHUB_REPOSITORY` y `GITHUB_OUTPUT`, y del paso
+`HEAD_REPO`, `BOT_BRANCH`, `ACTIVE_BRANCH`, `AGENTS_MD_PATH` y, si la ronda
+regenera un documento operativo, `OPERATING_DOC_PATH`; cada uno tiene su opción
+(`--help`). El job no usa `continue-on-error` ni `|| true`.
 
 ## Los jobs caros: saltar solo con la marca
 
@@ -145,8 +174,9 @@ PR abierto cuando la base exige checks, aunque el CI tarde un minuto.
 
 ## Verificación
 
-Con el PR de adopción abierto, abra un PR de propagación de prueba que solo toque
-`AGENTS.md` (`-Apply -ConsumerId <id> -NoAutoMerge`) y compruebe: solo corren
+Con el PR de adopción abierto, abra un PR de propagación de prueba
+(`-Apply -ConsumerId <id> -NoAutoMerge`) y compruebe: solo corren
 `propagation-scope`, el agregador y los jobs que usted dejó fuera del carril;
-`required` sale en verde; y un PR que además toque otro fichero corre el CI
-entero.
+`required` sale en verde; un PR que además toque otro fichero corre el CI
+entero; y el `push` a la base tras el merge corre el CI entero con
+`payload_only=false`.

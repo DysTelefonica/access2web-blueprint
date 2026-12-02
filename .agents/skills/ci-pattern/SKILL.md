@@ -974,7 +974,7 @@ mismo directorio) es rojo; el gate nombra el manifiesto, el lock que falta y el 
 - `references/porting-guide.md` — checklist de pre-vuelo de la adopción fase
   por fase; cada gate cita el incidente real de Cadete (2026-09-30/10-01) que
   lo justifica. Exigido por el GATE DE ADOPCIÓN del §1.
-- `references/gate-verdicts.md` — veredicto de cada gate del inventario con su base. `references/propagation-fast-path.md` — vía rápida del PR de propagación (#1865): job `propagation-scope` y `marker_lane` para que `required` salga en verde sin el CI caro cuando el PR solo toca `AGENTS.md`, `.team-skills.yaml` o `CLAUDE.md`.
+- `references/gate-verdicts.md` — veredicto de cada gate del inventario con su base. `references/propagation-fast-path.md` — vía rápida del PR de propagación (#1865): job `propagation-scope` (`assets/propagation-scope/classify_propagation.py`) y `marker_lane` para que `required` salga en verde sin el CI caro cuando el PR del bot solo trae payload, incluido `.agents/skills/**` y el canon de ci-pattern (S5).
 - `references/benchmark-gentle-ai.md` — ideas transferibles y rechazadas de otro CI.
 - `references/incidents.md` — ejemplo destilado de hotfix, post-mortem y release sobre un incidente real de pérdida de datos.
 - `references/release-runbook.md` — el camino de release y de hotfix paso a
