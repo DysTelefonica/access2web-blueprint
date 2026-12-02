@@ -166,6 +166,8 @@ Los hallazgos del saneamiento que afectan a toda la flota, con su regla y su evi
 
 El resumen del saneamiento para dirección, con corte del 2 de diciembre de 2026, está en [seguimiento/resumen-saneamiento-2026-12-02.md](seguimiento/resumen-saneamiento-2026-12-02.md) (#1903).
 
+El [índice del seguimiento](seguimiento/index.html) abre con la vista general de las fases y los informes, y guarda plegado el detalle por aplicación del saneamiento (#1907).
+
 ### Fase 0. Inventario
 
 **Estado:** revisada (2026-11-15). El criterio de terminado se cumple con evidencia: ver el [cierre de la fase 0](fase-0/cierre.md), con lo que queda abierto y en qué fase se resuelve. El propietario validó esa evidencia el 2026-11-15 (decisión 28), con lo que la fase 1 queda habilitada. Validar la evidencia no es aplicarla: hasta que el propietario aplique un cambio en el legacy, el inventario sigue siendo de solo lectura.
