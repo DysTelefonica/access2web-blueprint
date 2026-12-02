@@ -315,9 +315,9 @@ def app_problems(app: dict[str, Any], hito_ids: set[str]) -> list[str]:
     if missing or unknown:
         return [f"{name}: missing keys {missing}, unknown keys {unknown}"]
     problems = [p for block in BLOCKS for p in block_problems(f"{name}: {block}", app[block])]
-    tested = {"pruebas y control", "solo control", "sin pruebas ni control"}
+    measured = set(BASE_PRUEBAS_PILL) - {SIN_MEDIR, NO_APLICA}
     problems += state_problems(
-        f"{name}: base_pruebas", app["base_pruebas"], BASE_PRUEBAS_PILL, tested
+        f"{name}: base_pruebas", app["base_pruebas"], BASE_PRUEBAS_PILL, measured
     )
     certified = set(CERTIFICACION_PILL) - {"pendiente", NO_APLICA}
     problems += state_problems(

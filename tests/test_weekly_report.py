@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -530,6 +531,26 @@ def test_an_invalid_effort_fails_naming_the_hito_and_writes_nothing(
     assert problem in result.stderr
     assert result.stdout == ""
     assert list((tmp_path / "out").iterdir()) == []
+
+
+def test_a_base_pruebas_solo_control_shows_amber_and_requires_evidence(tmp_path: Path) -> None:
+    estado = ("aplicaciones", 1, "base_pruebas", "estado")
+    phases = _with_saneamiento(tmp_path, _set(estado, "solo control"))
+    result = _run(tmp_path, {"issues": []}, "2026-11-25", phases)
+    assert result.returncode == 0, result.stderr
+    cell = _rows(_page(tmp_path, "2026-11-25"))["No Conformidades"]
+    assert '<span class="rag-pill rag-amber">solo control</span>' in cell
+
+    def without_evidence(data: dict[str, Any]) -> None:
+        app = data["aplicaciones"][1]["base_pruebas"]
+        app["estado"] = "solo control"
+        del app["evidencia"]
+
+    other = tmp_path / "other"
+    other.mkdir()
+    result = _run(other, {"issues": []}, "2026-11-25", _with_saneamiento(other, without_evidence))
+    assert result.returncode == 2
+    assert "No Conformidades: base_pruebas: missing evidencia" in result.stderr
 
 
 def test_the_saneamiento_card_follows_the_current_hito_with_pills_that_carry_text(
