@@ -1,0 +1,6 @@
+type: minor
+
+**Qué.** Nuevo asset `assets/propagation-scope/classify_propagation.py`, con pruebas, que sustituye la receta `awk` sin test de `references/propagation-fast-path.md`. El consumer lo ejecuta desde `.agents/skills/ci-pattern/assets/propagation-scope/` de la BASE del PR y publica `payload_only`.
+**Causa.** La receta solo admitía `AGENTS.md`, `.team-skills.yaml` y `CLAUDE.md`, así que el PR de una skill nueva corría el CI entero; su job llevaba `if: github.event_name == 'pull_request'`, que en `push` dejaba sin marca a los jobs caros (R3-005), y fijaba `AGENTS.md` aunque el consumer declarase otro `agents_md_path` (R3-006).
+**Arreglo.** La regla es la del propagador: `.agents/skills/**` (incluido el canon de ci-pattern, S5, decisión del dueño, 2026-12-02), `.team-skills.yaml`, `.governance-manifest.json`, `CLAUDE.md`, el `agents_md_path`, el documento operativo y `skills/**` solo como baja; renombrados con las dos rutas en el payload; nunca `.github/**`. El job corre en todos los eventos y fuera de `pull_request` publica `false` con exit 0; una entrada ilegible sale con 2 sin salida.
+**A partir de ahora.** Un consumer que adoptó la receta la sustituye por el job del documento y quita el `if:` del job `propagation-scope`.
