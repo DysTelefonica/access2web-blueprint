@@ -136,7 +136,6 @@ def test_two_columns_equal_after_lowercasing_exit_1_naming_them(tmp_path: Path) 
 @pytest.mark.parametrize(
     ("type_", "size", "expected"),
     [
-        (1, 1, "boolean"),
         (2, 1, "smallint"),
         (3, 2, "smallint"),
         (4, 4, "integer"),
@@ -227,17 +226,13 @@ def test_access_defaults_are_translated(tmp_path: Path) -> None:
     assert '  "fechaoperacion" timestamp(0) without time zone DEFAULT LOCALTIMESTAMP(0),\n' in out
     assert '  "version" smallint DEFAULT 1,\n' in out
     assert '  "duracionms" integer DEFAULT 0,\n' in out
-    assert '  "cachevalida" boolean DEFAULT true,\n' in out
-    assert '  "exito" boolean DEFAULT false,\n' in out
+    assert '  "cachevalida" smallint NOT NULL DEFAULT -1,\n' in out
+    assert '  "exito" smallint NOT NULL DEFAULT 0,\n' in out
 
 
 @pytest.mark.parametrize(
     ("type_", "size", "access", "expected"),
     [
-        (1, 1, "True", "boolean DEFAULT true"),
-        (1, 1, "-1", "boolean DEFAULT true"),
-        (1, 1, "False", "boolean DEFAULT false"),
-        (1, 1, "0", "boolean DEFAULT false"),
         (7, 8, "2", "double precision DEFAULT 2"),
         (10, 50, '"Pendiente"', "varchar(50) DEFAULT 'Pendiente'"),
         (10, 50, '"O\'Neil"', "varchar(50) DEFAULT 'O''Neil'"),
@@ -248,6 +243,39 @@ def test_access_literal_defaults(
 ) -> None:
     erd = _one_table(_field("F", type_, size=size, default=access))
     assert '  "f" ' + expected + "\n" in _ok(erd, tmp_path, "--collation", "none")
+
+
+@pytest.mark.parametrize(
+    ("access", "expected"),
+    [("True", -1), ("Yes", -1), ("-1", -1), ("False", 0), ("No", 0), ("0", 0), ("", 0)],
+)
+def test_yes_no_is_smallint_not_null_with_minus_one_zero_check(
+    tmp_path: Path, access: str, expected: int
+) -> None:
+    # Access writes integer literals (SET campo=0); a boolean column rejects them.
+    out = _ok(_one_table(_field("Activo", 1, size=1, default=access)), tmp_path)
+    assert f'  "activo" smallint NOT NULL DEFAULT {expected},\n' in out
+    assert '  CONSTRAINT "t_activo_ck" CHECK ("activo" IN (0, -1))\n' in out
+    assert "boolean" not in out
+    assert "not translated" not in out
+
+
+def test_yes_no_check_name_is_truncated_with_a_hash_within_63_bytes(tmp_path: Path) -> None:
+    column = "MotivoCorregirDeficienciasConUnNombreMuyLargoDeAccessYMasCaracteresParaPasarElLimite"
+    out = _ok(_one_table(_field(column, 1, size=1), _field("Otro", 1, size=1)), tmp_path)
+    names = re.findall(r'CONSTRAINT "([^"]+)" CHECK', out)
+    assert len(names) == 2
+    assert len(set(names)) == 2
+    assert all(len(n.encode("utf-8")) <= 63 for n in names)
+    long_name = next(n for n in names if n.startswith("t_motivocorregir"))
+    assert re.fullmatch(r"t_motivocorregir\w*_[0-9a-f]{8}", long_name)
+    assert f'CHECK ("{column.lower()}" IN (0, -1))' in out
+
+
+def test_non_boolean_column_keeps_its_mapping_and_has_no_check(tmp_path: Path) -> None:
+    out = _ok(_one_table(_field("Cuenta", 3, size=2, default="5")), tmp_path)
+    assert '  "cuenta" smallint DEFAULT 5\n' in out
+    assert "CHECK" not in out
 
 
 def test_untranslated_default_is_a_comment_and_a_warning(tmp_path: Path) -> None:

@@ -17,7 +17,7 @@ Campos de cada entrada: Id, fecha, origen, qué pasa, a quién afecta, regla o r
 
 Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirve para recertificar lo que esté certificado si esa prueba no ha pasado, igual que si se descubre algo nuevo».
 
-- **Los criterios de certificación están versionados.** La versión 1 recoge los hallazgos H1 a H18, a 2026-12-01. La versión 2 (2026-12-01) añade H19 y la actualización de H10. La versión 3 (2026-12-01) añade H20. Cada hallazgo nuevo que añade o cambia una comprobación abre la versión siguiente, con su fecha.
+- **Los criterios de certificación están versionados.** La versión 1 recoge los hallazgos H1 a H18, a 2026-12-01. La versión 2 (2026-12-01) añade H19 y la actualización de H10. La versión 3 (2026-12-01) añade H20. La versión 4 (2026-12-02) añade H21. Cada hallazgo nuevo que añade o cambia una comprobación abre la versión siguiente, con su fecha.
 - **Cada hallazgo declara si obliga a recertificar**, en uno de estos tres valores:
   - «sí, D1 completa», cuando cambian el esquema, los cascarones o el DDL;
   - «sí, solo el check X», cuando es una verificación que las pasadas anteriores no podían ver;
@@ -50,6 +50,7 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 | H18 | Herramientas de la flota | B1, B6 | en curso | no |
 | H19 | El ensayo compartido mezcla las evidencias de las aplicaciones que escriben en los mismos esquemas | D1 | resuelto en herramienta | no |
 | H20 | La cadena de conexión de los vínculos tiene un límite de longitud | D1 | resuelto en herramienta | no |
+| H21 | Los campos Sí/No como boolean rechazan los literales enteros de Access | D1 | resuelto en herramienta | sí, D1 completa |
 
 ## Hallazgos
 
@@ -298,6 +299,22 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 - **Estado:** resuelto en herramienta.
 - **Obliga a recertificar:** no.
 - **Evidencia:** `scripts/pg-ensayo/README.md`; `tests/test_pg_ensayo_shims.py`; `tests/test_pg_ensayo_app.py`.
+
+### H21. Los campos Sí/No como boolean rechazan los literales enteros de Access
+
+- **Fecha:** 2026-12-02.
+- **Origen:** pasada exploratoria de Condor contra `a2w_condor`, informe en [condor#54](https://github.com/DysTelefonica/condor/issues/54) (comentario 7339234759); [#1897](https://github.com/DysTelefonica/access2web-blueprint/issues/1897).
+- **Qué pasa:** el generador creaba los campos Sí/No como `boolean`, y Access los escribe con literales enteros (`SET campo=0`, `-1`), que PostgreSQL rechaza. En el log del contenedor, base `a2w_condor`:
+  - 2026-12-01 19:46:49 UTC `column "motivocorregirdeficiencias" is of type boolean but expression is of type integer` en `UPDATE "condor_legacy"."tbdatospcsub" SET motivoCorregirDeficiencias=0, ...`;
+  - 2026-12-02 08:02:28 UTC, igual con `requiereModificacionContrato=0` en `tbdatoscdca`;
+  - 2026-12-02 08:04:14 UTC, igual con `esSuministradorAD=0` en `tbdatoscdca`.
+  ACE reintenta la sentencia por otro camino cuando el servidor la rechaza (como en H7 y H8), así que los átomos siguen en verde aunque el servidor haya dado error.
+- **A quién afecta:** toda aplicación con campos Sí/No en sus backends.
+- **Regla o remedio:** Sí/No es `smallint NOT NULL DEFAULT 0` con `CHECK (campo IN (0, -1))`, y el cargador escribe `-1` para `True` y `0` para `False` (decisión del propietario, 2026-12-02: «smallint con -1/0»). La aplicación web puede tratarlo como booleano en su capa. Riesgo a comprobar en la D1: un filtro `= True` en el SQL de una aplicación; Jet lo traduce a `-1`.
+- **Check de la matriz:** D1.
+- **Estado:** resuelto en herramienta.
+- **Obliga a recertificar:** sí, D1 completa: cada `a2w_<app>` cargada antes de este cambio tiene `boolean` y hay que recargarla (`ensayo_app.py --recargar`) y repetir la D1, revisando el log del servidor (H8).
+- **Evidencia:** `scripts/pg-ensayo/README.md`; `tests/test_pg_ensayo_ddl.py`; `tests/test_pg_ensayo_load.py`.
 
 ## Pendiente de decidir
 

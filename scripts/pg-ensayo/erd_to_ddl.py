@@ -25,8 +25,9 @@ REL_DONT_ENFORCE = 2
 REL_UPDATE_CASCADE = 256
 REL_DELETE_CASCADE = 4096
 MAX_IDENTIFIER_BYTES = 63
-BOOLEAN_LITERALS = {"true": "true", "yes": "true", "-1": "true"}
-BOOLEAN_LITERALS |= {"false": "false", "no": "false", "0": "false"}
+# Yes/No is smallint -1/0, not boolean: Access writes integer literals (SET campo=0).
+BOOLEAN_LITERALS = {"true": "-1", "yes": "-1", "-1": "-1"}
+BOOLEAN_LITERALS |= {"false": "0", "no": "0", "0": "0"}
 ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 
 
@@ -128,14 +129,19 @@ def generate(erd: dict, backend: str, schema: str, collation: str, types: dict):
         name = table["name"]
         qtable = f"{qschema}.{quote(pg_name(name))}"
         lines = []
+        checks = []
         for field in table["fields"]:
+            default_set = False
             sql_type = column_type(name, field, types)
             identities += "IDENTITY" in sql_type
             line = f"  {quote(pg_name(field['name']))} {sql_type}"
             if collation == "ci" and field["type"] in TEXT_TYPES:
                 line += ' COLLATE "public"."ci"'
-            if field["required"] and "IDENTITY" not in sql_type:
+            is_yes_no = field["type"] == DB_BOOLEAN
+            if (field["required"] or is_yes_no) and "IDENTITY" not in sql_type:
                 line += " NOT NULL"
+            if is_yes_no:
+                checks.append(field)
             if str(field["defaultValue"] or "").strip():
                 default = translate_default(field)
                 if default is None:
@@ -145,7 +151,14 @@ def generate(erd: dict, backend: str, schema: str, collation: str, types: dict):
                     warnings.append(f"warning: {name}.{field['name']}: {note}")
                 else:
                     line += f" DEFAULT {default}"
+                    default_set = True
+            if is_yes_no and not default_set:
+                line += " DEFAULT 0"
             lines.append(line)
+        for field in checks:
+            ck = quote(object_name(name, field["name"], "ck"))
+            column = quote(pg_name(field["name"]))
+            lines.append(f"  CONSTRAINT {ck} CHECK ({column} IN (0, -1))")
         for index in table["indexes"]:
             if index["primary"]:
                 columns = ", ".join(quote(pg_name(f)) for f in index["fields"])
