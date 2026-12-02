@@ -37,13 +37,14 @@ def convert(value, access_type: int, nuls: collections.Counter | None = None, ke
     value counted in nuls[key].
     """
     if value is None:
-        return None
+        # Yes/No is never NULL in Access and its column is smallint NOT NULL.
+        return 0 if access_type == DB_BOOLEAN else None
     if access_type in TEXT_TYPES and "\x00" in value:
         if nuls is not None:
             nuls[key] += 1
         return value.replace("\x00", "")
     if access_type == DB_BOOLEAN:
-        return bool(value)  # Access stores True as -1.
+        return -1 if value else 0  # Access stores True as -1, False as 0.
     if access_type == DB_DATE:
         if isinstance(value, datetime.datetime):
             return value.replace(tzinfo=None)

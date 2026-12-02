@@ -1,7 +1,7 @@
 {
-  "status": "provisional until the D-<n> of task T7 (#1854)",
+  "status": "provisional until the D-<n> of task T7 (#1854); Yes/No is smallint -1/0 with a CHECK (#1897)",
   "types": {
-    "1": {"access": "Boolean", "postgres": "boolean"},
+    "1": {"access": "Boolean", "postgres": "smallint"},
     "2": {"access": "Byte", "postgres": "smallint"},
     "3": {"access": "Integer", "postgres": "smallint"},
     "4": {"access": "Long", "postgres": "integer"},

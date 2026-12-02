@@ -151,10 +151,11 @@ def _sha256(path: Path) -> str:
 @pytest.mark.parametrize(
     ("value", "access_type", "expected"),
     [
-        (-1, 1, True),
-        (True, 1, True),
-        (0, 1, False),
-        (None, 1, None),
+        (-1, 1, -1),
+        (True, 1, -1),
+        (0, 1, 0),
+        (False, 1, 0),
+        (None, 1, 0),  # Access Yes/No is never NULL; the column is smallint NOT NULL.
         (datetime.datetime(2024, 2, 29, 13, 45, 10), 8, datetime.datetime(2024, 2, 29, 13, 45, 10)),
         (datetime.date(1999, 12, 31), 8, datetime.datetime(1999, 12, 31)),
         ("ñ" * 300, 12, "ñ" * 300),
@@ -294,8 +295,8 @@ def test_fixture_backend_loads_into_a_throwaway_schema(tmp_path: Path) -> None:
             f' FROM "{schema}".TbPadre ORDER BY IDPadre'
         ).fetchall()
         assert rows == [
-            (1, "Uno", True, datetime.datetime(2024, 2, 29, 13, 45, 10), "ñ" * 300, b"\x00\x01"),
-            (3, "Tres", True, datetime.datetime(1999, 12, 31), "", None),
+            (1, "Uno", -1, datetime.datetime(2024, 2, 29, 13, 45, 10), "ñ" * 300, b"\x00\x01"),
+            (3, "Tres", -1, datetime.datetime(1999, 12, 31), "", None),
         ]
         assert connection.execute(
             f'SELECT IDPadre FROM "{schema}".TbHijo ORDER BY IDHijo'
