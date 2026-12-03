@@ -90,6 +90,14 @@ class PrContractTemplateTests(unittest.TestCase):
         self.assertRegex(self.text, r"(?m)^  pull_request_target:")
         self.assertIsNone(re.search(r"(?m)^  pull_request:", self.text))
 
+    def test_the_public_repo_event_policy_is_documented(self):
+        """#1917: desde el 2026-12-02 GitHub bloquea `pull_request_target` en los repos
+        publicos; la plantilla dice que politica lo permite y donde se documenta."""
+        self.assertIn("#1917", self.text)
+        self.assertIn("restrict_action_events", self.text)
+        self.assertIn("workflow_path", self.text)
+        self.assertIn("references/porting-guide.md", self.text)
+
     def test_the_pr_head_enters_as_data(self):
         """La cabeza del PR se checkoutea aparte y el gate la lee, no la ejecuta."""
         gate = self.text[self.text.index("  pr-contract:"):]

@@ -24,6 +24,13 @@
 # publica sobre la cabeza con `CONTEXT` "<workflow> / <job>"; el nativo es
 # informativo. El espejo usa solo `GITHUB_TOKEN`, nunca el secreto del catalogo.
 #
+# Repos publicos (#1917): desde el 2026-12-02 GitHub bloquea
+# `pull_request_target` en los repos publicos y este workflow termina en
+# `startup_failure`. El consumer publico crea una politica de eventos de Actions
+# (`restrict_action_events` con `pull_request_target`, acotada por la condicion
+# `workflow_path` a sus workflows de gate); el comando esta en
+# `references/porting-guide.md`. Los repos privados no la necesitan.
+#
 # La plantilla deriva de las del patron (`assets/templates/README.md`); el
 # consumer cambia la politica de contrato de PR (`.github/pr-contract.policy.json`).
 
