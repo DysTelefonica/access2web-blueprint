@@ -1,9 +1,11 @@
 {
-  "ci": {"workflow": ".github/workflows/tests.yml", "job": "unit"},
+  "ci": {"workflow": ".github/workflows/tests.yml", "job": "unit-shard"},
   "local": {"entrypoint": "testing/run-unit-suites.sh"},
   "exclusions": [
     {"command": "python3 -m pip install --quiet --require-hashes -r testing/ci-tools.txt", "side": "ci",
      "reason": "provisión de entorno (#663, #1610): instala ruff, vulture e import-linter desde testing/ci-tools.txt con hashes (HR-26); ese fichero fija la versión que comprueba la suite local. No es un check; la suite local falla cerrada si falta alguna herramienta o su versión (HR-3)"},
+    {"command": "bash testing/run-unit-suites.sh --shard*", "side": "ci",
+     "reason": "reparto en shards (#1912): cada job `unit shard I/N` ejecuta una parte del mismo punto de entrada local con `--shard`; la corrida local sin argumentos ejecuta la unión de todos los shards, así que no hay comando local equivalente (HR-4). El veredicto del agregador (`--verdict`) vive en el job `unit` y no se compara aquí"},
     {"command": "npm install*", "side": "ci",
      "reason": "provisión de entorno (#714): instala dependency-cruiser y typescript pineados para las reglas de imports TypeScript de docs-architecture. No es un check; la suite local falla cerrada si faltan (HR-3)"},
     {"command": "bash scripts/install-actionlint.sh", "side": "ci",
