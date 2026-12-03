@@ -111,6 +111,16 @@ El ERD del backend se midió sobre la copia `C:\00repos\datos\HPST.accdb`, cuyos
 
 El SQL de las 8 consultas guardadas no se pudo leer: la tabla de sistema `MSysQueries` devuelve «no tiene permiso para READ». El front no nombra ninguna consulta guardada por su nombre (cero coincidencias de `Consulta1`…`Consulta7` y `ConsultaDatosRealesNoCacheados` en `src/`), de modo que su uso, si lo hay, es de otro consumidor.
 
+### Cambios de esquema durante la coexistencia
+
+Cambios en el backend posteriores a la medición. Todos son aditivos, como exige la coexistencia: la columna admite nulos y no cambia nada de lo que ya existe.
+
+| Fecha | Cambio | Issue y migración | Dónde está aplicado |
+|---|---|---|---|
+| 2026-12-03 | Columna `ReferenciaBaja` en `TbUsuarios` y `TbUsuariosHistoricos`: texto de hasta 10 caracteres, admite nulos, sin valor por defecto ni índice. Formato `NNN-NNNNNN`, que valida el front; hasta 25 bajas comparten referencia | [HPS#80](https://github.com/DysTelefonica/HPS/issues/80); `db/migrations/2026-12-03_add_ReferenciaBaja.sql` (rama `feat/80-referencia-baja`) | Copia local de Access (lectura con DAO); `a2w_hps`, esquema `hpst_legacy` (lectura con `psql`, `character varying(10)`, admite nulos), con los vínculos del cascarón refrescados; backends Access de pruebas y de producción, aplicados por el propietario y sin comprobar desde la sesión |
+
+Las dos tablas tienen que tener siempre las mismas columnas, porque el paso de un usuario al histórico y su vuelta copian todas sus columnas. En el paso a PostgreSQL, la columna llega al regenerar el DDL desde el backend actual con `extract-erd.ps1` o al aplicar la migración de HPS, que ya nombra el esquema `hpst_legacy`. Los vínculos ODBC del cascarón no ven la columna hasta que se refrescan (`RefreshLink`).
+
 ## Veredicto de propiedad por tabla
 
 Referencias medidas en el código de producción del front (ficheros de test excluidos). Es el coste de cambio de la fase 1 para cada tabla.
