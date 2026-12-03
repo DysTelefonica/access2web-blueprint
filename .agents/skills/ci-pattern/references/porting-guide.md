@@ -923,6 +923,55 @@ Cierre: `ci-pattern adoption check --phase 4 <repo>` = 0 — con el binding
 en verde y el runner online; si el runner se cae, la adopción queda
 bloqueada nombrando `runner.label`.
 
+### Repos públicos: política de eventos de Actions para `pull_request_target` (#1917)
+
+Desde el 2026-12-02 GitHub aplica a los repositorios **públicos** una
+política por defecto que bloquea los workflows disparados por
+`pull_request_target`. Los privados y los internos no se ven afectados. En un
+consumer público, el workflow de contrato de PR y el de `governance-seals`
+terminan en `startup_failure`, el check requerido nunca aparece y el merge
+gobernado queda bloqueado en todas las PR
+(`BLOCKED required check "pr-gate": missing`).
+
+El patrón **mantiene** `pull_request_target` (decisión del dueño,
+2026-12-03): es lo que hace que el gate y su configuración salgan de la base
+y que una PR no pueda reescribir lo que la mide. En `pull_request` correría el
+workflow de la cabeza. Un consumer público crea una política de eventos de
+Actions que permite `pull_request_target` **solo** a sus workflows de gate:
+
+```bash
+gh api --method POST repos/<owner>/<repo>/actions/policies --input - <<'JSON'
+{
+  "name": "Allow pull_request_target for the ci-pattern gates (#1917)",
+  "target": "actions",
+  "enforcement": "active",
+  "conditions": {
+    "workflow_path": {
+      "include": [".github/workflows/pr-contract.yml", ".github/workflows/governance-seals.yml"],
+      "exclude": []
+    }
+  },
+  "rules": [
+    {"type": "restrict_action_events", "parameters": {"allowed_events": ["pull_request_target"]}}
+  ]
+}
+JSON
+```
+
+- `workflow_path.include` lista **cada** workflow del consumer que dispara en
+  `pull_request_target`, con su nombre real en el repositorio
+  (`grep -l pull_request_target .github/workflows/*`).
+- La condición `workflow_path` es obligatoria: `restrict_action_events` es una
+  lista blanca, y sin la condición restringiría los demás eventos (`push`,
+  `pull_request`) de todos los workflows del repositorio.
+- La excepción solo es aceptable mientras esos workflows no ejecuten código de
+  la cabeza de la PR: la cabeza entra como datos y el patrón sale de la base.
+
+Comprobación: `gh api repos/<owner>/<repo>/actions/policies` lista la política
+con `enforcement: active`, y una PR posterior muestra el check requerido en
+`success`. Referencia aplicada: `DysTelefonica/access2web-blueprint`, política
+20421.
+
 ## Fase 5 — Documentación operativa generada en destino
 
 - **G5.1 — Documento GENERADO, nunca escrito a mano.** El consumer recibe su
