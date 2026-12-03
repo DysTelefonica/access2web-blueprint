@@ -23,6 +23,22 @@ from erd_to_ddl import default_schema, quote  # noqa: E402
 from make_shims import mask, refusal  # noqa: E402
 
 DSN_ENV, PASSWORD_ENV = "PGENSAYO_DSN", "DYSFLOW_BACKEND_PASSWORD"
+SECRET_FILE_ENV, SECRET_PASSWORD_KEY, SECRET_PORT_KEY = (
+    "PGENSAYO_SECRET_FILE",
+    "PGENSAYO_PASSWORD",
+    "PGENSAYO_PORT",
+)
+DEFAULT_HOST, DEFAULT_PORT, DEFAULT_USER = "127.0.0.1", "25432", "a2w_ensayo"
+MAX_ROUNDS = 10
+STEP_TIMEOUT = 3600
+MISSING = re.compile(r"^falta en la carpeta: (.+?) \(lo necesitan:", re.MULTILINE)
+OTHER_SESSIONS = """
+SELECT pid, coalesce(nullif(application_name, ''), '?'), coalesce(host(client_addr), 'local')
+FROM pg_stat_activity
+WHERE datname = current_database() AND backend_type = 'client backend'
+  AND pid <> pg_backend_pid()
+ORDER BY pid
+"""
 MAX_ROUNDS = 10
 STEP_TIMEOUT = 3600
 MISSING = re.compile(r"^falta en la carpeta: (.+?) \(lo necesitan:", re.MULTILINE)
@@ -62,6 +78,47 @@ def quote_value(value: str) -> str:
     if value and not any(c in value for c in " '\\"):
         return value
     return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def secret_file_for(environ) -> Path:
+    """pgensayo.env: PGENSAYO_SECRET_FILE, else the one ensayo.sh writes in the user profile."""
+    explicit = environ.get(SECRET_FILE_ENV)
+    if explicit:
+        return Path(explicit)
+    return Path(environ.get("USERPROFILE") or Path.home()) / ".a2w" / "pgensayo.env"
+
+
+def resolve_dsn(environ) -> str:
+    """PGENSAYO_DSN if set; otherwise the rehearsal connection built from pgensayo.env.
+
+    Errors name the variable, the file and the key, never a value.
+    """
+    dsn = environ.get(DSN_ENV)
+    if dsn:
+        return dsn
+    path = secret_file_for(environ)
+    if not path.is_file():
+        raise UsageError(
+            f"environment variable {DSN_ENV} holds no connection string and {path} does not exist"
+        )
+    values = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        key, sep, value = line.strip().partition("=")
+        if sep and not key.startswith("#"):
+            values[key.strip()] = value.strip().strip('"')
+    password = values.get(SECRET_PASSWORD_KEY)
+    if not password:
+        raise UsageError(
+            f"environment variable {DSN_ENV} is unset and {path} holds no {SECRET_PASSWORD_KEY}"
+        )
+    keys = {
+        "host": DEFAULT_HOST,
+        "port": values.get(SECRET_PORT_KEY) or DEFAULT_PORT,
+        "dbname": DEFAULT_USER,
+        "user": DEFAULT_USER,
+        "password": password,
+    }
+    return " ".join(f"{key}={quote_value(value)}" for key, value in keys.items())
 
 
 def ensure_database(pg, database: str) -> None:
@@ -225,9 +282,7 @@ def run(args: argparse.Namespace) -> int:
         raise UsageError(f"refused: a backend is open ({', '.join(locks)})")
     if args.erd_dir is None and not args.dry_run:
         raise UsageError("--erd-dir is required")
-    dsn = os.environ.get(DSN_ENV)
-    if not dsn:
-        raise UsageError(f"environment variable {DSN_ENV} holds no connection string")
+    dsn = resolve_dsn(os.environ)
     keys = dict(item.split("=", 1) for item in shlex.split(dsn) if "=" in item)
     secrets = (os.environ.get(PASSWORD_ENV, ""), keys.get("password", ""))
     names = list(args.backends) + (backends_in(folder) if folder.is_dir() else [])

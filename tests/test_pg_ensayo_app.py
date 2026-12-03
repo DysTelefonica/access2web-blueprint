@@ -284,3 +284,94 @@ def test_an_application_rehearsal_closes_its_links_and_shims_reach_its_own_datab
             records.Close()
     finally:
         db.Close()
+
+
+# --- #1942: the connection comes from pgensayo.env when PGENSAYO_DSN is unset -----------------
+
+SECRET = "Zq9" + "secretoDePrueba42"
+
+
+def _keys(dsn: str) -> dict:
+    return dict(item.split("=", 1) for item in shlex.split(dsn))
+
+
+def test_pgensayo_dsn_wins_over_the_password_file(tmp_path: Path) -> None:
+    secret_file = tmp_path / "pgensayo.env"
+    secret_file.write_text(f"PGENSAYO_PASSWORD={SECRET}\n", encoding="utf-8")
+    env = {
+        "PGENSAYO_DSN": "host=h port=1 dbname=d user=u password=p",
+        "PGENSAYO_SECRET_FILE": str(secret_file),
+    }
+    assert _app().resolve_dsn(env) == "host=h port=1 dbname=d user=u password=p"
+
+
+def test_without_pgensayo_dsn_the_connection_comes_from_the_password_file(
+    tmp_path: Path,
+) -> None:
+    secret_file = tmp_path / "pgensayo.env"
+    secret_file.write_text(f"# generated\nPGENSAYO_PASSWORD={SECRET}\n", encoding="utf-8")
+    keys = _keys(_app().resolve_dsn({"PGENSAYO_SECRET_FILE": str(secret_file)}))
+    assert keys == {
+        "host": "127.0.0.1",
+        "port": "25432",
+        "dbname": "a2w_ensayo",
+        "user": "a2w_ensayo",
+        "password": SECRET,
+    }
+
+
+def test_the_port_of_the_password_file_replaces_the_default(tmp_path: Path) -> None:
+    secret_file = tmp_path / "pgensayo.env"
+    secret_file.write_text(f"PGENSAYO_PASSWORD={SECRET}\nPGENSAYO_PORT=25999\n", encoding="utf-8")
+    assert _keys(_app().resolve_dsn({"PGENSAYO_SECRET_FILE": str(secret_file)}))["port"] == "25999"
+
+
+def test_the_default_password_file_is_in_the_user_profile(tmp_path: Path) -> None:
+    (tmp_path / ".a2w").mkdir()
+    (tmp_path / ".a2w" / "pgensayo.env").write_text(
+        f"PGENSAYO_PASSWORD={SECRET}\n", encoding="utf-8"
+    )
+    assert _keys(_app().resolve_dsn({"USERPROFILE": str(tmp_path)}))["password"] == SECRET
+
+
+def test_without_dsn_or_password_file_the_error_names_both_and_no_secret(
+    tmp_path: Path,
+) -> None:
+    missing = tmp_path / "no-existe.env"
+    app = _app()
+    with pytest.raises(app.UsageError) as error:
+        app.resolve_dsn({"PGENSAYO_SECRET_FILE": str(missing)})
+    assert "PGENSAYO_DSN" in str(error.value)
+    assert str(missing) in str(error.value)
+
+
+def test_a_password_file_without_the_password_key_is_refused_without_its_content(
+    tmp_path: Path,
+) -> None:
+    secret_file = tmp_path / "pgensayo.env"
+    secret_file.write_text(f"OTRA_CLAVE={SECRET}\n", encoding="utf-8")
+    app = _app()
+    with pytest.raises(app.UsageError) as error:
+        app.resolve_dsn({"PGENSAYO_SECRET_FILE": str(secret_file)})
+    assert "PGENSAYO_PASSWORD" in str(error.value)
+    assert SECRET not in str(error.value)
+
+
+def test_the_cli_without_any_connection_exits_2_without_printing_a_secret(
+    tmp_path: Path,
+) -> None:
+    result = _run(
+        SCRIPT,
+        "Prueba",
+        "--backends",
+        "Prueba_Datos",
+        "--carpeta-base",
+        str(tmp_path),
+        "--dry-run",
+        env={
+            "PGENSAYO_DSN": "",
+            "PGENSAYO_SECRET_FILE": str(tmp_path / "no-existe.env"),
+        },
+    )
+    assert result.returncode == 2
+    assert "PGENSAYO_DSN" in result.stderr
