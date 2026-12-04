@@ -151,12 +151,20 @@ H20_PROBLEMS = (
 )
 
 
-def folder_targets(catalogs: dict, prefix: str) -> list[tuple[str, str, str]]:
-    """(backend, schema, table) of every link the folder will hold, whether or not it exists yet."""
+def folder_targets(
+    catalogs: dict, prefix: str, convert: set | None = None
+) -> list[tuple[str, str, str]]:
+    """(backend, schema, table) of every link the folder will hold, whether or not it exists yet.
+
+    With convert (lowercase stems, #1966) only those backends hold links, and only to tables they
+    or another backend of the set own.
+    """
     found = []
     for backend in sorted(catalogs, key=str.lower):
+        if convert is not None and backend.lower() not in convert:
+            continue
         for name in sorted(catalogs[backend], key=str.lower):
-            kind, schema, table = resolve(backend, name, catalogs, prefix)
+            kind, schema, table = resolve(backend, name, catalogs, prefix, None, convert)
             if kind == "link":
                 found.append((backend, schema, table))
     return found
@@ -221,10 +229,19 @@ def _find(names, key: str) -> str | None:
 
 
 def resolve(
-    backend: str, table: str, catalogs: dict, prefix: str = "", pg_tables: dict | None = None
+    backend: str,
+    table: str,
+    catalogs: dict,
+    prefix: str = "",
+    pg_tables: dict | None = None,
+    convert: set | None = None,
 ) -> tuple[str, str, str]:
     """Follow links to the owner: ('link' | 'odbc', schema, table), ('untouched', kind, '')
-    or ('problem', reason, ''). catalogs: {backend: {table: (connect, source_table)}}."""
+    or ('problem', reason, ''). catalogs: {backend: {table: (connect, source_table)}}.
+
+    With convert (lowercase stems, #1966) a table owned by a backend outside the set is
+    ('access', owner, ''): it stays an Access link.
+    """
     owner, name, seen = _find(catalogs, backend), table, set()
     while True:
         found = _find(catalogs[owner], name)
@@ -236,6 +253,8 @@ def resolve(
         connect, source = catalogs[owner][found]
         kind, detail = classify(connect)
         if kind == "local":
+            if convert is not None and owner.lower() not in convert:
+                return "access", owner, ""
             return "link", prefix + default_schema(owner), pg_name(found)
         if kind == "odbc":
             schema, target = odbc_target(connect, source, pg_tables)
@@ -250,10 +269,36 @@ def resolve(
         owner, name = next_owner, source
 
 
-def closure(catalogs: dict) -> list[str]:
-    """One line per backend file the folder's links need but the folder lacks."""
+def _chain_missing(backend: str, catalogs: dict):
+    """(file name) of the first backend a chain of Access links from backend reaches and lacks."""
+    for table in catalogs[backend]:
+        owner, name, seen = backend, table, set()
+        while (owner, name) not in seen:
+            seen.add((owner, name))
+            found = _find(catalogs[owner], name)
+            kind, detail = classify(catalogs[owner][found][0]) if found else ("local", "")
+            if kind != "access":
+                break
+            next_owner = _find(catalogs, PureWindowsPath(detail).stem)
+            if next_owner is None:
+                yield detail
+                break
+            owner, name = next_owner, catalogs[owner][found][1]
+
+
+def closure(catalogs: dict, convert: set | None = None) -> list[str]:
+    """One line per backend file the folder's links need but the folder lacks.
+
+    With convert (lowercase stems, #1966) only the links of those backends count, followed along
+    their chains: the backends they reach stay Access, so what those link to is not needed.
+    """
     missing: dict[str, tuple[str, set]] = {}
     for backend, tables in catalogs.items():
+        if convert is not None:
+            if backend.lower() in convert:
+                for detail in _chain_missing(backend, catalogs):
+                    missing.setdefault(detail.lower(), (detail, set()))[1].add(backend)
+            continue
         for connect, _ in tables.values():
             kind, detail = classify(connect)
             if kind == "access" and _find(catalogs, PureWindowsPath(detail).stem) is None:
@@ -280,13 +325,18 @@ def read_catalog(dao, path: Path, password: str) -> dict:
         db.Close()
 
 
-def plan_backend(backend: str, catalogs: dict, prefix: str, pg_tables: dict):
+def plan_backend(
+    backend: str, catalogs: dict, prefix: str, pg_tables: dict, convert: set | None = None
+):
     """(lines, problems, links) where links are (name, schema, table, unique_columns)."""
     lines, problems, links = [f"== {backend}.accdb"], [], []
     for name in sorted(catalogs[backend], key=str.lower):
-        kind, schema, table = resolve(backend, name, catalogs, prefix, pg_tables)
+        kind, schema, table = resolve(backend, name, catalogs, prefix, pg_tables, convert)
         if kind == "problem":
             problems.append(f"problem: {backend}: {name}: {schema}")
+            continue
+        if kind == "access":
+            lines.append(f"sin convertir: Access: {backend}.{name} -> {schema}.accdb")
             continue
         if kind == "untouched":
             lines.append(f"untouched: {name} ({schema})")
@@ -430,20 +480,33 @@ def run(args: argparse.Namespace) -> int:
     except (pywintypes.com_error, psycopg.Error) as error:
         raise UsageError(mask(f"cannot open a backend or PostgreSQL: {error}", *secrets)) from None
     out, err, plans = [], [], []
+    convert = None
+    if args.convertir:
+        convert = {n.lower().removesuffix(".accdb") for n in args.convertir}
+        absent = sorted(convert - {p.stem.lower() for p in backends})
+        if absent:
+            raise UsageError(f"--convertir: not in the folder: {', '.join(absent)}")
     with pg:
         prefix = args.schema_prefix
-        targets = [resolve(b, t, catalogs, prefix) for b in catalogs for t in catalogs[b]]
+        targets = [
+            resolve(b, t, catalogs, prefix, None, convert)
+            for b in catalogs
+            for t in catalogs[b]
+            if convert is None or b.lower() in convert
+        ]
         schemas = {s for kind, s, _ in targets if kind in ("link", "odbc")}
         schemas |= {s for b in catalogs for c, _ in catalogs[b].values() for s in path_schemas(c)}
         schemas = sorted(schemas)
         pg_tables = {(r[0], r[1]): (r[2], r[3]) for r in pg.execute(PG_TABLES, (schemas,))}
         for path in backends:
-            lines, problems, links = plan_backend(path.stem, catalogs, prefix, pg_tables)
+            if convert is not None and path.stem.lower() not in convert:
+                continue
+            lines, problems, links = plan_backend(path.stem, catalogs, prefix, pg_tables, convert)
             out += lines
             err += problems
             plans.append((path, problems, links))
-        err += closure(catalogs)
-        connect, unusable = folder_plan(connect, folder_targets(catalogs, prefix))
+        err += closure(catalogs, convert)
+        connect, unusable = folder_plan(connect, folder_targets(catalogs, prefix, convert))
         err += unusable
         if args.apply and unusable:
             err.append("skipped: every backend: the shared connect string is not usable")
@@ -470,6 +533,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--schema-prefix", default="")
     parser.add_argument(
         "--database", help="measure the connect string with this database instead of the DSN's"
+    )
+    parser.add_argument(
+        "--convertir",
+        nargs="+",
+        metavar="BACKEND",
+        help="convert only these backends; links to the others stay Access (#1966)",
     )
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")

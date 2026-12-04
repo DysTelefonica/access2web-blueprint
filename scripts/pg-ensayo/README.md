@@ -157,6 +157,7 @@ python scripts/pg-ensayo/ensayo_app.py NoConformidades --backends NoConformidade
 | `--carpeta-base` | `C:\00repos\datos` | Carpeta donde se crea la de la aplicación. |
 | `--recargar` | — | Vuelve a copiar los backends desde la copia de referencia en la carpeta existente, recarga los esquemas de su base de datos y rehace los cascarones. |
 | `--dry-run` | — | Muestra la carpeta, los backends tras el cierre de vínculos y los esquemas; cierra los vínculos en un directorio temporal y no toca la carpeta ni PostgreSQL. Mide la cadena de conexión con el nombre de la base de la aplicación (`a2w_<app>` o `--base-datos`) aunque aún no exista, y sale con 1 si se pasa del límite H20. |
+| `--solo-backends` | — | Convierte solo los backends de `--backends`: sus esquemas se crean y cargan en PostgreSQL y sus vínculos apuntan a PostgreSQL. Los demás backends que la carpeta necesita se copian de la referencia como Access, sin DDL ni carga, y los vínculos de los backends convertidos hacia ellos siguen siendo vínculos Access a la copia de la carpeta. La salida lista cada uno como `sin convertir: Access: <backend>.<tabla> -> <propietario>.accdb`, en `--dry-run` y en la ejecución real; esos no son `problem:`. Solo vale si el consumidor demuestra que no usa esos vínculos, y el informe de certificación tiene que citar la lista. El H20 se mide solo sobre los backends convertidos, así que un nombre de base largo puede seguir pasando de 200 caracteres: pase `--base-datos`. Sin la opción el comportamiento no cambia. |
 
 Pasos:
 

@@ -454,3 +454,114 @@ def test_the_dry_run_of_a_valid_folder_still_exits_0(monkeypatch, tmp_path: Path
     not_found = "problem: Prueba_Datos: TbX: a.tbx not in PostgreSQL\n"
     assert _dry_run(monkeypatch, tmp_path, not_found) == 0
     assert "plan: Prueba_Datos -> a2w_prueba.prueba_legacy" in capsys.readouterr().out
+
+
+# #1966: --solo-backends.
+SOLO_OUT = "== Prueba_Datos.accdb\nsin convertir: Access: Prueba_Datos.TbX -> Otro_Datos.accdb\n"
+
+
+def _fake_copy(ref, folder, names) -> None:
+    for name in names:
+        (folder / f"{name}.accdb").write_bytes(b"x")
+
+
+def test_solo_backends_makes_the_plan_step_pass_convertir(monkeypatch, tmp_path: Path) -> None:
+    module = _app()
+    calls = []
+
+    def fake_tool(script, *args, dsn=None):
+        calls.append(args)
+        return module.subprocess.CompletedProcess([script], 0, "", "")
+
+    monkeypatch.setattr(module, "tool", fake_tool)
+    module.planner("host=h", "a2w_app", ["Uno_Datos", "Dos_Datos.accdb"])(tmp_path)
+    module.planner("host=h")(tmp_path)
+    assert calls == [
+        (str(tmp_path), "--database", "a2w_app", "--convertir", "Uno_Datos", "Dos_Datos"),
+        (str(tmp_path),),
+    ]
+
+
+def _solo_dry_run(monkeypatch, tmp_path: Path, extra: list[str]) -> int:
+    module = _app()
+    reference = tmp_path / "ref"
+    reference.mkdir()
+    monkeypatch.setenv("PGENSAYO_DSN", DRY_ENV)
+    monkeypatch.setattr(module, "copy_backends", _fake_copy)
+
+    def fake_close(folder, reference, plan):
+        (folder / "Otro_Datos.accdb").write_bytes(b"x")
+        return plan(folder)[2]
+
+    monkeypatch.setattr(module, "close_links", fake_close)
+    monkeypatch.setattr(
+        module,
+        "planner",
+        lambda dsn, database=None, convertir=None: lambda folder: (1, SOLO_OUT, "problem: x\n"),
+    )
+    argv = ["Prueba", "--backends", "Prueba_Datos", "--referencia", str(reference), *extra]
+    return module.main([*argv, "--carpeta-base", str(tmp_path / "base"), "--dry-run"])
+
+
+def test_the_solo_dry_run_plans_only_the_named_backends_and_lists_the_unconverted(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
+    assert _solo_dry_run(monkeypatch, tmp_path, ["--solo-backends"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[1:] == [
+        "plan: Prueba_Datos -> a2w_prueba.prueba_legacy",
+        "sin convertir: Access: Prueba_Datos.TbX -> Otro_Datos.accdb",
+    ]
+
+
+def test_the_dry_run_without_solo_backends_plans_every_backend_of_the_closure(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
+    assert _solo_dry_run(monkeypatch, tmp_path, []) == 0
+    out = capsys.readouterr().out
+    assert "plan: Otro_Datos -> a2w_prueba.otro_legacy" in out
+    assert "sin convertir" not in out
+
+
+def test_the_rehearsal_with_solo_backends_limits_schemas_and_applies_convertir(
+    monkeypatch, tmp_path: Path
+) -> None:
+    module = _app()
+    calls = []
+
+    def fake_tool(script, *args, dsn=None):
+        calls.append((script, args))
+        return module.subprocess.CompletedProcess([script], 0, "", "")
+
+    def fake_close(folder, reference, plan):
+        (folder / "Otro_Datos.accdb").write_bytes(b"x")
+        return ""
+
+    monkeypatch.setattr(module, "tool", fake_tool)
+    monkeypatch.setattr(module, "close_links", fake_close)
+    monkeypatch.setattr(module, "copy_backends", _fake_copy)
+    erd = tmp_path / "erd"
+    for stem in ("Prueba_Datos", "Otro_Datos"):
+        (erd / stem).mkdir(parents=True)
+        (erd / stem / "erd.json").write_text("{}", encoding="utf-8")
+    args = module.argparse.Namespace(
+        recargar=False,
+        referencia=tmp_path,
+        erd_dir=erd,
+        solo_backends=True,
+        backends=["Prueba_Datos"],
+    )
+    steps = module.rehearse(_FakePg([]), args, tmp_path / "f", "host=h", ["Prueba_Datos"], ())
+    assert [name for name, *_ in steps] == [
+        "erd_to_ddl Prueba_Datos",
+        "load Prueba_Datos",
+        "make_shims --apply",
+    ]
+    assert calls[-1][1][-3:] == ("--apply", "--convertir", "Prueba_Datos")
+
+
+def test_summarize_prints_the_unconverted_links_and_does_not_count_them_as_problems() -> None:
+    steps = [("make_shims --apply", 0, SOLO_OUT, "")]
+    lines, problems = _app().summarize(steps, ())
+    assert lines == ["sin convertir: Access: Prueba_Datos.TbX -> Otro_Datos.accdb"]
+    assert problems == []

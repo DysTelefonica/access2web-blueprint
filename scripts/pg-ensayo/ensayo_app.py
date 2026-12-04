@@ -200,6 +200,8 @@ def summarize(steps: list, secrets: tuple) -> tuple[list[str], list[str]]:
                 backend = line[3:].removesuffix(".accdb")
             elif line.startswith("verify:"):
                 lines.append(line)
+            elif line.startswith("sin convertir:"):
+                lines.append(line)
             elif line.endswith("[solo lectura por ODBC]"):
                 read_only.setdefault(backend, []).append(line.split(": ", 1)[1].split(" -> ")[0])
     lines += [f"solo lectura: {b}: {', '.join(tables)}" for b, tables in read_only.items()]
@@ -219,13 +221,20 @@ def tool(script: str, *args: str, dsn: str | None = None) -> subprocess.Complete
     )
 
 
-def planner(dsn: str, database: str | None = None):
+def stems(names: list[str]) -> list[str]:
+    return [n[: -len(".accdb")] if n.lower().endswith(".accdb") else n for n in names]
+
+
+def planner(dsn: str, database: str | None = None, convertir: list[str] | None = None):
     """make_shims.py dry run on a folder, with the same DSN as the other steps (#1944).
 
     database is the one the links will point at: the plan measures the connect string with its
-    name while it connects through dsn (#1955).
+    name while it connects through dsn (#1955). convertir limits the shims to those backends and
+    leaves the links to the rest as Access (#1966).
     """
     extra = ("--database", database) if database else ()
+    if convertir:
+        extra += ("--convertir", *stems(convertir))
 
     def plan(folder: Path) -> tuple[int, str, str]:
         result = tool("make_shims.py", str(folder), *extra, dsn=dsn)
@@ -239,9 +248,11 @@ def rehearse(pg, args, folder: Path, dsn: str, names: list[str], secrets: tuple)
     if args.recargar:
         refuse_shared_database(pg)
     folder.mkdir(parents=True, exist_ok=True)
+    solo = stems(args.backends) if args.solo_backends else None
     copy_backends(args.referencia, folder, names)
-    close_links(folder, args.referencia, planner(dsn))
-    schemas = {b: default_schema(b) for b in backends_in(folder)}
+    close_links(folder, args.referencia, planner(dsn, convertir=solo))
+    named = {s.lower() for s in solo or []}
+    schemas = {b: default_schema(b) for b in backends_in(folder) if not solo or b.lower() in named}
     erds = {b: args.erd_dir / b / "erd.json" for b in schemas}
     absent = [str(path) for path in erds.values() if not path.is_file()]
     if absent:
@@ -269,7 +280,8 @@ def rehearse(pg, args, folder: Path, dsn: str, names: list[str], secrets: tuple)
         steps.append((f"load {backend}", result.returncode, result.stdout, result.stderr))
     if any(code for _, code, _, _ in steps):
         return steps
-    result = tool("make_shims.py", str(folder), "--apply", dsn=dsn)
+    apply = ["--apply", *(["--convertir", *solo] if solo else [])]
+    result = tool("make_shims.py", str(folder), *apply, dsn=dsn)
     steps.append(("make_shims --apply", result.returncode, result.stdout, result.stderr))
     return steps
 
@@ -301,8 +313,19 @@ def run(args: argparse.Namespace) -> int:
         with tempfile.TemporaryDirectory(prefix="a2w-ensayo-app-") as scratch:
             copy_backends(args.referencia, Path(scratch), names)
             # The application database may not exist yet: plan against the base one.
-            err = close_links(Path(scratch), args.referencia, planner(dsn, database))
+            solo = stems(args.backends) if args.solo_backends else None
+            plan = planner(dsn, database, solo) if solo else planner(dsn, database)
+            shown = []
+
+            def recording(folder: Path) -> tuple[int, str, str]:
+                result = plan(folder)
+                shown[:] = [x for x in result[1].splitlines() if x.startswith("sin convertir:")]
+                return result
+
+            err = close_links(Path(scratch), args.referencia, recording)
             backends = backends_in(Path(scratch))
+            if solo:
+                backends = [b for b in backends if b.lower() in {s.lower() for s in solo}]
         limit = [line for line in err.splitlines() if line.startswith(H20_PROBLEMS)]
         if limit:
             for line in limit:
@@ -312,6 +335,8 @@ def run(args: argparse.Namespace) -> int:
         print(f"folder: {folder}")
         for backend in backends:
             print(f"plan: {backend} -> {database}.{default_schema(backend)}")
+        for line in shown if args.solo_backends else []:
+            print(mask(line, *secrets))
         return 0
 
     import psycopg
@@ -344,6 +369,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--carpeta-base", type=Path, default=Path(r"C:\00repos\datos"))
     parser.add_argument("--recargar", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--solo-backends",
+        action="store_true",
+        help="convert only the --backends; the rest the closure needs stays Access (#1966)",
+    )
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
