@@ -476,3 +476,67 @@ def test_an_update_with_unquoted_set_columns_through_a_shim_is_accepted(loaded_f
     assert pg.execute(f"SELECT nombre FROM {target} WHERE idpadre = 2").fetchone() == ("dos",)
     # The link shows PostgreSQL's names: datasheet and export headers become lowercase.
     assert names == ["idpadre", "nombre"]
+
+
+_DSN_TEXT = "host=127.0.0.1 port=25432 dbname=a2w_ensayo password=secreto user=a2w_ensayo"
+
+
+def _long_catalogs(*backends: str) -> dict:
+    """Backends that each own one table whose "<schema>.<table>" passes the 64 characters."""
+    return {b: {LONG_TABLE: ("", "")} for b in backends}
+
+
+def test_the_plan_of_two_long_name_backends_names_them_and_the_search_path() -> None:
+    # #1955: the plan found this only with --apply.
+    module = _module(SCRIPT, "make_shims")
+    catalogs = _long_catalogs("Gestion_Brass_Datos", "Gestion_Riesgos_Datos")
+    targets = module.folder_targets(catalogs, "")
+    connect = module.odbc_connect(_DSN_TEXT, PG_DRIVER)
+    _, problems = module.folder_plan(connect, targets)
+    assert problems == [
+        "problem: the search_path needs 2 schemas"
+        " (gestion_brass_legacy, gestion_riesgos_legacy),"
+        " and psqlODBC finds a table-only link only in the first",
+        "problem: table-only links (schema.table over 64 characters) come from:"
+        " Gestion_Brass_Datos (1), Gestion_Riesgos_Datos (1); split one of them out",
+    ]
+
+
+def test_the_plan_names_what_the_database_adds_to_a_connect_string_over_the_limit() -> None:
+    module = _module(SCRIPT, "make_shims")
+    catalogs = _long_catalogs("Gestion_Riesgos_Datos")
+    database = "a2w_" + "x" * 40
+    dsn = _DSN_TEXT.replace("a2w_ensayo password", f"{database} password")
+    connect = module.odbc_connect(dsn, PG_DRIVER)
+    _, problems = module.folder_plan(connect, module.folder_targets(catalogs, ""))
+    length = len(connect) + len('ConnSettings={SET search_path TO "gestion_riesgos_legacy"};')
+    assert length > module.MAX_CONNECT
+    assert problems == [
+        f"problem: the connect string of the links has {length} characters,"
+        f" over the {module.MAX_CONNECT} that Access accepts",
+        "problem: table-only links (schema.table over 64 characters) come from:"
+        " Gestion_Riesgos_Datos (1); split one of them out",
+        f"problem: the database name {database} adds {len(database)} characters to it;"
+        " pass a shorter --base-datos",
+    ]
+
+
+def test_a_single_schema_folder_that_fits_plans_without_problems() -> None:
+    module = _module(SCRIPT, "make_shims")
+    catalogs = _long_catalogs("Gestion_Riesgos_Datos") | {"Otra_Datos": {"TbCorta": ("", "")}}
+    targets = module.folder_targets(catalogs, "")
+    assert targets == [
+        ("Gestion_Riesgos_Datos", "gestion_riesgos_legacy", LONG_TABLE.lower()),
+        ("Otra_Datos", "otra_legacy", "tbcorta"),
+    ]
+    connect, problems = module.folder_plan(module.odbc_connect(_DSN_TEXT, PG_DRIVER), targets)
+    assert problems == []
+    assert connect.endswith('ConnSettings={SET search_path TO "gestion_riesgos_legacy"};')
+
+
+def test_the_connect_string_is_measured_with_the_database_it_is_given() -> None:
+    module = _module(SCRIPT, "make_shims")
+    connect = module.odbc_connect(_DSN_TEXT, PG_DRIVER, database="a2w_otra")
+    other = _DSN_TEXT.replace("a2w_ensayo password", "a2w_otra password")
+    assert "DATABASE=a2w_otra;" in connect
+    assert connect == module.odbc_connect(other, PG_DRIVER)
