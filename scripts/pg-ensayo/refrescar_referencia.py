@@ -9,13 +9,14 @@ Exit 1 if a problem was reported; 2 on usage errors or a refusal.
 import argparse
 import hashlib
 import json
+import ntpath
 import os
 import re
 import shutil
 import subprocess
 import sys
 from datetime import datetime
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from make_shims import mask  # noqa: E402
@@ -37,6 +38,10 @@ def _norm(folder: str) -> str:
     return os.path.normcase(os.path.abspath(folder))
 
 
+def _win(folder: str) -> str:
+    return ntpath.normcase(ntpath.normpath(folder))
+
+
 def _inside(path: str, folder: str) -> bool:
     return path == folder or path.startswith(folder.rstrip("\\/") + os.sep)
 
@@ -47,14 +52,18 @@ def refuse_folders(origen: str, referencia: str) -> None:
             raise UsageError(f"refused: UNC paths are refused: {folder}")
     o, r = _norm(origen), _norm(referencia)
     if _inside(o, r):
-        raise UsageError(f"refused: the origin is the reference or is inside it: {origen}")
+        raise UsageError(
+            f"refused: the origin is the reference or is inside it: {origen}"
+        )
 
 
 def refuse_backends(origen: Path, referencia: Path, backends: list[str]) -> None:
     for folder in (origen, referencia):
         locks = [b for b in backends if (folder / f"{b}.laccdb").exists()]
         if locks:
-            raise UsageError(f"refused: a backend is open in {folder} ({', '.join(locks)})")
+            raise UsageError(
+                f"refused: a backend is open in {folder} ({', '.join(locks)})"
+            )
     missing = [b for b in backends if not (origen / f"{b}.accdb").is_file()]
     if missing:
         raise UsageError(f"refused: not in the origin {origen}: {', '.join(missing)}")
@@ -81,9 +90,14 @@ def plan_line(backend: str, origen: Path, referencia: Path, manifest: dict) -> s
     if known:
         changed = known != stamp(source)
     else:
-        changed = stamp(source) != stamp(target) or source.stat().st_size != target.stat().st_size
+        changed = (
+            stamp(source) != stamp(target)
+            or source.stat().st_size != target.stat().st_size
+        )
     verdict = "se sustituiría" if changed else "sin cambios en el origen"
-    return f"{text} | referencia {stamp(target)} {target.stat().st_size} bytes | {verdict}"
+    return (
+        f"{text} | referencia {stamp(target)} {target.stat().st_size} bytes | {verdict}"
+    )
 
 
 def relink(dao, path: Path, password: str, origen: str, referencia: str):
@@ -100,19 +114,26 @@ def relink(dao, path: Path, password: str, origen: str, referencia: str):
                 continue
             found = DATABASE.search(connect)
             if not found:
-                notes.append(f"aviso: {path.stem}: {table.Name}: sin DATABASE= ({connect})")
+                notes.append(
+                    f"aviso: {path.stem}: {table.Name}: sin DATABASE= ({connect})"
+                )
                 continue
-            target = PureWindowsPath(found.group(2))
-            if _norm(str(target.parent)) != _norm(origen):
-                notes.append(f"aviso: {path.stem}: {table.Name}: apunta fuera del origen: {target}")
+            # Link paths are Windows paths: compare them with ntpath on any host OS.
+            target = found.group(2)
+            if _win(ntpath.dirname(target)) != _win(origen):
+                notes.append(
+                    f"aviso: {path.stem}: {table.Name}: apunta fuera del origen: {target}"
+                )
                 continue
-            new = str(Path(referencia) / target.name)
+            new = str(Path(referencia) / ntpath.basename(target))
             table.Connect = connect[: found.start(2)] + new + connect[found.end(2) :]
             try:
                 table.RefreshLink()
                 repointed.append(f"link: {path.stem}: {table.Name} -> {new}")
             except Exception as error:  # noqa: BLE001 - COM errors do not name the table
-                problems.append(f"problem: {path.stem}: {table.Name}: RefreshLink failed: {error}")
+                problems.append(
+                    f"problem: {path.stem}: {table.Name}: RefreshLink failed: {error}"
+                )
     finally:
         db.Close()
     return repointed, notes, problems
@@ -156,8 +177,12 @@ def erd_diff(old: dict, new: dict) -> list[str]:
     lines += [f"tabla quitada: {n}" for n in before if n not in after]
     for name in before.keys() & after.keys():
         old_fields, new_fields = _fields(before[name]), _fields(after[name])
-        lines += [f"{name}: campo añadido: {f}" for f in new_fields if f not in old_fields]
-        lines += [f"{name}: campo quitado: {f}" for f in old_fields if f not in new_fields]
+        lines += [
+            f"{name}: campo añadido: {f}" for f in new_fields if f not in old_fields
+        ]
+        lines += [
+            f"{name}: campo quitado: {f}" for f in old_fields if f not in new_fields
+        ]
         for field in old_fields.keys() & new_fields.keys():
             for key in FIELD_KEYS:
                 a, b = old_fields[field].get(key), new_fields[field].get(key)
@@ -173,7 +198,9 @@ def load_erd(folder: Path, backend: str) -> dict | None:
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-def refresh_backend(backend, origen, referencia, archive, password, dao, out, err) -> dict | None:
+def refresh_backend(
+    backend, origen, referencia, archive, password, dao, out, err
+) -> dict | None:
     source, target = origen / f"{backend}.accdb", referencia / f"{backend}.accdb"
     temporary = referencia / f"{backend}.accdb.refresco-tmp"
     try:
@@ -183,7 +210,9 @@ def refresh_backend(backend, origen, referencia, archive, password, dao, out, er
             out.append(f"archive: {backend}: {archive / target.name}")
         shutil.copyfile(source, temporary)
         os.replace(temporary, target)
-        repointed, notes, problems = relink(dao, target, password, str(origen), str(referencia))
+        repointed, notes, problems = relink(
+            dao, target, password, str(origen), str(referencia)
+        )
         out += repointed + notes
         err += problems
         return {
@@ -211,9 +240,13 @@ def run(args, dao_factory=None, extractor=None) -> int:
         raise UsageError(f"refused: environment variable {args.password_env} is empty")
     if args.aplicar and not args.erd_dir:
         raise UsageError("refused: --erd-dir is required with --aplicar")
-    manifest_path = Path(args.manifiesto) if args.manifiesto else referencia / MANIFEST_NAME
+    manifest_path = (
+        Path(args.manifiesto) if args.manifiesto else referencia / MANIFEST_NAME
+    )
     manifest = (
-        json.loads(manifest_path.read_text(encoding="utf-8-sig")) if manifest_path.is_file() else {}
+        json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+        if manifest_path.is_file()
+        else {}
     )
     out, err = [], []
     if not args.aplicar:
@@ -235,21 +268,29 @@ def run(args, dao_factory=None, extractor=None) -> int:
         )
         entries = {}
         for backend in args.backends:
-            entry = refresh_backend(backend, origen, referencia, archive, password, dao, out, err)
+            entry = refresh_backend(
+                backend, origen, referencia, archive, password, dao, out, err
+            )
             if entry:
                 entries[backend] = entry
-                out.append(f"refreshed: {backend}: {entry['bytes']} bytes sha256 {entry['sha256']}")
+                out.append(
+                    f"refreshed: {backend}: {entry['bytes']} bytes sha256 {entry['sha256']}"
+                )
         if entries:
             manifest["fecha"] = datetime.now().isoformat(timespec="seconds")
             manifest["origen"] = str(origen)
             manifest.setdefault("backends", {}).update(entries)
-            manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+            manifest_path.write_text(
+                json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+            )
             out.append(f"manifest: {manifest_path}")
         for backend in entries:
             erd_out = Path(args.erd_dir) / backend
             code, text = extractor(referencia / f"{backend}.accdb", erd_out, password)
             if code != 0:
-                err.append(f"problem: {backend}: ERD extraction failed ({code}): {text.strip()}")
+                err.append(
+                    f"problem: {backend}: ERD extraction failed ({code}): {text.strip()}"
+                )
                 continue
             if args.erd_anterior:
                 previous, current = (
@@ -273,12 +314,18 @@ def main(argv=None, dao_factory=None, extractor=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--origen", default=DEFAULT_ORIGEN)
     parser.add_argument("--referencia", default=DEFAULT_REFERENCIA)
-    parser.add_argument("--backends", nargs="+", required=True, help="names without .accdb")
+    parser.add_argument(
+        "--backends", nargs="+", required=True, help="names without .accdb"
+    )
     parser.add_argument("--erd-dir", help="new ERD folder; required with --aplicar")
-    parser.add_argument("--erd-anterior", help="folder with the previous <backend>/erd.json")
+    parser.add_argument(
+        "--erd-anterior", help="folder with the previous <backend>/erd.json"
+    )
     parser.add_argument("--password-env", default="ACCDB_PASSWORD")
     parser.add_argument("--aplicar", action="store_true")
-    parser.add_argument("--manifiesto", help="default: <referencia>/manifiesto-referencia.json")
+    parser.add_argument(
+        "--manifiesto", help="default: <referencia>/manifiesto-referencia.json"
+    )
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
