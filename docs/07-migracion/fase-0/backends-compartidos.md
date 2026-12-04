@@ -17,6 +17,8 @@ Método: ERD con `scripts/dysflow-erd/extract-erd.ps1`, que abre una copia tempo
 
 **Consumidores dentro del alcance:** seis backends vinculan `TbCorreosEnviados` (Expedientes, Condor, No Conformidades, Gestión de Riesgos, HPS, Lanzadera) y el front de Registro escribe en ella. Según el grafo (`grafo-dependencias.md`), **seis backends la consumen**. El front de Expedientes la escribe con un `INSERT`; No Conformidades, Gestión de Riesgos, HPS y Solicitudes HPS también escriben sobre ella.
 
+**Tabla de Automatización (decisión 31):** `TbAutomatizacionTareas` (`Tarea` TEXT(100), `Fecha` DATETIME, `Realizado` TEXT(10); clave primaria `(Tarea, Fecha)`) guarda el historial de ejecución de las tareas de `DysTelefonica/Automatizacion` que antes guardaba `Tareas_datos1.TbTareas`. No es huérfana aunque ningún front la use: su dueño es Automatización, la crea su DDL de despliegue versionado y solo la usa su Core. Si con la D95 llega un esquema `automatizacion` en PostgreSQL, pasa a ese esquema.
+
 Es el punto de tensión más grande del ecosistema: una tabla sin clave, con 35 394 filas, escrita desde varias aplicaciones y leída desde seis backends. Cuatro fichas piden clave primaria sobre ella, desde cuatro aplicaciones distintas (Conflicto X-01 del catálogo).
 
 ## `Registro_Ent_Salida_Datos`
