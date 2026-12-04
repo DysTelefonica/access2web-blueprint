@@ -153,7 +153,6 @@ python scripts/pg-ensayo/ensayo_app.py NoConformidades --backends NoConformidade
 | `--backends` | obligatoria | Backends de partida, los que abre el front. |
 | `--base-datos` | `a2w_` y `<APP>` en minúsculas | Base de datos de la aplicación; solo `[a-z0-9_]`, hasta 63. Se crea si no existe. |
 | `--referencia` | `C:\00repos\access2web-datos` | Copia de referencia de la que se copian los backends. |
-| `--erd-dir` | obligatoria salvo con `--dry-run` | Carpeta con un `<Backend>\erd.json` por backend, de `scripts/dysflow-erd/extract-erd.ps1`. |
 | `--carpeta-base` | `C:\00repos\datos` | Carpeta donde se crea la de la aplicación. |
 | `--recargar` | — | Vuelve a copiar los backends desde la copia de referencia en la carpeta existente, recarga los esquemas de su base de datos y rehace los cascarones. |
 | `--dry-run` | — | Muestra la carpeta, los backends tras el cierre de vínculos y los esquemas; cierra los vínculos en un directorio temporal y no toca la carpeta ni PostgreSQL. |
@@ -173,6 +172,27 @@ Reglas:
 - La conexión de PostgreSQL sale de `PGENSAYO_DSN`. Si no está definida, se construye a partir del fichero de contraseña que crea `ensayo.sh up`, sin mostrarla: `host=127.0.0.1`, puerto `PGENSAYO_PORT` del fichero (o 25432), usuario `a2w_ensayo` y la contraseña `PGENSAYO_PASSWORD`. El fichero es `PGENSAYO_SECRET_FILE`, o `%USERPROFILE%\.a2w\pgensayo.env` por defecto. Si falta el fichero o la clave, el script sale con código 2 y un mensaje que nombra la variable, el fichero y la clave, nunca su valor (#1942). Así quien gestiona el ensayo lanza las recargas sin construir la cadena a mano.
 - Las contraseñas solo se leen de `PGENSAYO_DSN`, de ese fichero y de `DYSFLOW_BACKEND_PASSWORD`. El resumen enmascara `PWD=` y, si la contraseña de PostgreSQL o la del `.accdb` aparece en la salida de algún paso, lo da como problema (`secret: <paso>`) sin escribirla.
 - Termina con código 1 si falla un paso, hay alguna diferencia de recuento o aparece una contraseña en la salida.
+
+## Refrescar la copia de referencia
+
+`refrescar_referencia.py` repite, con garantías, la preparación de la copia de referencia (#1961): archiva lo que sustituye, copia los backends elegidos desde `C:\00repos\datos`, calcula el SHA-256 y escribe el manifiesto. Sin `--aplicar` es un simulacro: no escribe nada y muestra, por backend, la fecha y el tamaño del origen frente a los de la referencia.
+
+```powershell
+$env:ACCDB_PASSWORD = '<contraseña>'   # sin escribirla en ningún fichero
+python scripts/pg-ensayo/refrescar_referencia.py --backends Expedientes_datos HPST
+python scripts/pg-ensayo/refrescar_referencia.py --backends Expedientes_datos HPST --aplicar
+```
+
+| Opción | Valor por defecto | Efecto |
+| --- | --- | --- |
+| `--origen` | `C:\00repos\datos` | Carpeta de la que se copia. |
+| `--referencia` | `C:\00repos\access2web-datos` | Copia de referencia; lo sustituido pasa a `<referencia>-archivo\<AAAAMMDD-HHMMSS>\`. |
+| `--backends` | obligatoria | Nombres sin `.accdb`. |
+| `--password-env` | `ACCDB_PASSWORD` | Variable de entorno con la contraseña de los backends. |
+| `--manifiesto` | `<referencia>\manifiesto-referencia.json` | Se fusiona con el existente: los backends no refrescados conservan su entrada. |
+| `--aplicar` | — | Ejecuta el refresco. |
+
+Rechaza con código 2, sin tocar nada, un origen o una referencia UNC, un origen igual a la referencia o dentro de ella, un `.laccdb` en alguna de las dos carpetas para un backend elegido, un backend que falta en el origen y, con `--aplicar`, una contraseña vacía. Termina con código 1 si un backend falla al archivarse o copiarse. La contraseña no se imprime nunca.
 
 ## Pendiente
 

@@ -41,6 +41,10 @@ Las copias `*.bak-*` y `*.BACKUP-*` que llegaron con la carpeta no forman parte 
 | `Tareas_datos1.accdb` | 25509888 | `d7941c1ff54c259780b7bfe188478f110cb8309cbc83de0301bec19118a880ae` |
 | `condor_datos.accdb` | 1331200 | `4055d0df1232020b2aeb9ca70292a6adc09a641260dcf65f2c22fea646b4dd92` |
 
+## Refresco
+
+La copia se refresca con `scripts/pg-ensayo/refrescar_referencia.py` (#1961; comandos en `scripts/pg-ensayo/README.md`), nunca a mano: archiva lo sustituido en `C:\00repos\access2web-datos-archivo\<AAAAMMDD-HHMMSS>\`, copia desde `C:\00repos\datos`, y calcula el SHA-256. A partir de un refresco, la fuente de los hashes es el fichero `manifiesto-referencia.json` de la carpeta de referencia, y la tabla de arriba queda como historia de la foto del 2026-11-05.
+
 ## Regla de uso
 
 - Nunca se abre un fichero de la referencia: se copia a un directorio temporal y se abre la copia con DAO en solo lectura, como hace `scripts/dysflow-erd/extract-erd.ps1`. Access puede escribir en un `.accdb` al abrirlo.
