@@ -20,7 +20,7 @@ from pathlib import Path, PureWindowsPath
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 from erd_to_ddl import default_schema, quote  # noqa: E402
-from make_shims import mask, refusal  # noqa: E402
+from make_shims import H20_PROBLEMS, mask, refusal  # noqa: E402
 
 DSN_ENV, PASSWORD_ENV = "PGENSAYO_DSN", "DYSFLOW_BACKEND_PASSWORD"
 SECRET_FILE_ENV, SECRET_PASSWORD_KEY, SECRET_PORT_KEY = (
@@ -151,10 +151,11 @@ def copy_backends(reference: Path, folder: Path, names: list[str]) -> None:
         shutil.copy2(source, folder / source.name)
 
 
-def close_links(folder: Path, reference: Path, plan, rounds: int = MAX_ROUNDS) -> None:
+def close_links(folder: Path, reference: Path, plan, rounds: int = MAX_ROUNDS) -> str:
     """Copy every backend the folder's links need until make_shims.py's plan names none.
 
-    plan(folder) returns (exit code, stdout, stderr) of a make_shims.py dry run.
+    plan(folder) returns (exit code, stdout, stderr) of a make_shims.py dry run. Returns the
+    stderr of the last plan.
     """
     missing: list[str] = []
     for _ in range(rounds):
@@ -163,7 +164,7 @@ def close_links(folder: Path, reference: Path, plan, rounds: int = MAX_ROUNDS) -
             raise UsageError(f"make_shims.py plan: {err.strip()}")
         missing = MISSING.findall(err)
         if not missing:
-            return
+            return err
         copy_backends(reference, folder, missing)
     raise UsageError(f"link closure not reached in {rounds} rounds: {', '.join(missing)}")
 
@@ -218,11 +219,16 @@ def tool(script: str, *args: str, dsn: str | None = None) -> subprocess.Complete
     )
 
 
-def planner(dsn: str):
-    """make_shims.py dry run on a folder, with the same DSN as the other steps (#1944)."""
+def planner(dsn: str, database: str | None = None):
+    """make_shims.py dry run on a folder, with the same DSN as the other steps (#1944).
+
+    database is the one the links will point at: the plan measures the connect string with its
+    name while it connects through dsn (#1955).
+    """
+    extra = ("--database", database) if database else ()
 
     def plan(folder: Path) -> tuple[int, str, str]:
-        result = tool("make_shims.py", str(folder), dsn=dsn)
+        result = tool("make_shims.py", str(folder), *extra, dsn=dsn)
         return result.returncode, result.stdout, result.stderr
 
     return plan
@@ -295,8 +301,14 @@ def run(args: argparse.Namespace) -> int:
         with tempfile.TemporaryDirectory(prefix="a2w-ensayo-app-") as scratch:
             copy_backends(args.referencia, Path(scratch), names)
             # The application database may not exist yet: plan against the base one.
-            close_links(Path(scratch), args.referencia, planner(dsn))
+            err = close_links(Path(scratch), args.referencia, planner(dsn, database))
             backends = backends_in(Path(scratch))
+        limit = [line for line in err.splitlines() if line.startswith(H20_PROBLEMS)]
+        if limit:
+            for line in limit:
+                print(mask(line, *secrets), file=sys.stderr)
+            print(f"{args.app}: problems, database {database}", file=sys.stderr)
+            return 1
         print(f"folder: {folder}")
         for backend in backends:
             print(f"plan: {backend} -> {database}.{default_schema(backend)}")

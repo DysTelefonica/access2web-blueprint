@@ -315,10 +315,10 @@ def test_pgensayo_dsn_wins_over_the_password_file(tmp_path: Path) -> None:
     secret_file = tmp_path / "pgensayo.env"
     secret_file.write_text(f"PGENSAYO_PASSWORD={SECRET}\n", encoding="utf-8")
     env = {
-        "PGENSAYO_DSN": "host=h port=1 dbname=d user=u password=p",
+        "PGENSAYO_DSN": "host=h port=1 dbname=d user=u password=s3cr3t-xyz",
         "PGENSAYO_SECRET_FILE": str(secret_file),
     }
-    assert _app().resolve_dsn(env) == "host=h port=1 dbname=d user=u password=p"
+    assert _app().resolve_dsn(env) == "host=h port=1 dbname=d user=u password=s3cr3t-xyz"
 
 
 def test_without_pgensayo_dsn_the_connection_comes_from_the_password_file(
@@ -391,3 +391,66 @@ def test_the_cli_without_any_connection_exits_2_without_printing_a_secret(
     )
     assert result.returncode == 2
     assert "PGENSAYO_DSN" in result.stderr
+
+
+H20_ERR = (
+    "problem: the search_path needs 2 schemas (a, b), and psqlODBC finds a table-only link"
+    " only in the first\n"
+    "problem: table-only links (schema.table over 64 characters) come from: A (1), B (1);"
+    " split one of them out\n"
+    "problem: Prueba_Datos: TbX: a.tbx not in PostgreSQL\n"
+)
+DRY_ENV = "host=h dbname=a2w_ensayo user=u password=s3cr3t-xyz"
+
+
+def _dry_run(monkeypatch, tmp_path: Path, stderr: str) -> int:
+    module = _app()
+    reference = tmp_path / "ref"
+    reference.mkdir()
+    (reference / "Prueba_Datos.accdb").write_bytes(b"x")
+    monkeypatch.setenv("PGENSAYO_DSN", DRY_ENV)
+    monkeypatch.setattr(
+        module, "planner", lambda dsn, database=None: lambda folder: (1, "", stderr)
+    )
+    argv = ["Prueba", "--backends", "Prueba_Datos", "--referencia", str(reference)]
+    return module.main([*argv, "--carpeta-base", str(tmp_path / "base"), "--dry-run"])
+
+
+def test_closure_returns_the_last_plan_stderr(tmp_path: Path) -> None:
+    plan, _ = _plan("problem: x")
+    assert _app().close_links(tmp_path, tmp_path, plan) == "problem: x"
+
+
+def test_the_plan_step_measures_the_connect_string_with_the_application_database(
+    monkeypatch, tmp_path: Path
+) -> None:
+    module = _app()
+    calls = []
+
+    def fake_tool(script, *args, dsn=None):
+        calls.append((script, args, dsn))
+        return module.subprocess.CompletedProcess([script], 0, "", "")
+
+    monkeypatch.setattr(module, "tool", fake_tool)
+    module.planner("host=h dbname=a2w_ensayo", "a2w_app")(tmp_path)
+    assert calls == [
+        ("make_shims.py", (str(tmp_path), "--database", "a2w_app"), "host=h dbname=a2w_ensayo")
+    ]
+
+
+def test_the_dry_run_fails_on_the_h20_limit_and_prints_only_its_problems(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
+    assert _dry_run(monkeypatch, tmp_path, H20_ERR) == 1
+    captured = capsys.readouterr()
+    assert captured.err.splitlines() == [
+        *H20_ERR.splitlines()[:2],
+        "Prueba: problems, database a2w_prueba",
+    ]
+    assert "plan:" not in captured.out
+
+
+def test_the_dry_run_of_a_valid_folder_still_exits_0(monkeypatch, tmp_path: Path, capsys) -> None:
+    not_found = "problem: Prueba_Datos: TbX: a.tbx not in PostgreSQL\n"
+    assert _dry_run(monkeypatch, tmp_path, not_found) == 0
+    assert "plan: Prueba_Datos -> a2w_prueba.prueba_legacy" in capsys.readouterr().out

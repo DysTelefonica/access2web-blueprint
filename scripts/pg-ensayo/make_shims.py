@@ -69,9 +69,15 @@ def odbc_value(value: str) -> str:
     return value
 
 
-def odbc_connect(dsn: str, driver: str) -> str:
-    """DSN-less psqlODBC connect string from a libpq keyword/value connection string."""
+def odbc_connect(dsn: str, driver: str, database: str | None = None) -> str:
+    """DSN-less psqlODBC connect string from a libpq keyword/value connection string.
+
+    database replaces the DSN's dbname: the connect string of the links carries the name of the
+    database they will point at, which may not exist yet while the plan runs (#1955).
+    """
     keys = dict(item.split("=", 1) for item in shlex.split(dsn))
+    if database:
+        keys["dbname"] = database
     pairs = [
         ("SERVER", keys.get("host", "localhost")),
         ("PORT", keys.get("port", "5432")),
@@ -132,6 +138,55 @@ def folder_connect(connect: str, targets: list) -> tuple[str, list[str]]:
         problems.append(
             f"problem: the connect string of the links has {len(connect)} characters,"
             f" over the {MAX_CONNECT} that Access accepts"
+        )
+    return connect, problems
+
+
+# Every line of the plan that is about the H20 limit starts with one of these.
+H20_PROBLEMS = (
+    "problem: the search_path needs",
+    "problem: the connect string of the links",
+    "problem: table-only links",
+    "problem: the database name",
+)
+
+
+def folder_targets(catalogs: dict, prefix: str) -> list[tuple[str, str, str]]:
+    """(backend, schema, table) of every link the folder will hold, whether or not it exists yet."""
+    found = []
+    for backend in sorted(catalogs, key=str.lower):
+        for name in sorted(catalogs[backend], key=str.lower):
+            kind, schema, table = resolve(backend, name, catalogs, prefix)
+            if kind == "link":
+                found.append((backend, schema, table))
+    return found
+
+
+def folder_plan(connect: str, targets: list[tuple[str, str, str]]) -> tuple[str, list[str]]:
+    """folder_connect over the whole folder, plus what the user needs to fix an H20 problem.
+
+    Names the backends that bring the table-only links and, when the connect string is too long,
+    how many characters the database name contributes.
+    """
+    connect, problems = folder_connect(connect, [(s, t) for _, s, t in targets])
+    if not problems:
+        return connect, problems
+    brought: dict[str, int] = {}
+    for backend, schema, table in targets:
+        if source_name(schema, table) == table:
+            brought[backend] = brought.get(backend, 0) + 1
+    if brought:
+        names = ", ".join(f"{b} ({n})" for b, n in brought.items())
+        problems.append(
+            "problem: table-only links (schema.table over 64 characters) come from:"
+            f" {names}; split one of them out"
+        )
+    database = re.search(r"DATABASE=([^;]*);", connect)
+    if database and any("the connect string" in p for p in problems):
+        name = database.group(1)
+        problems.append(
+            f"problem: the database name {name} adds {len(name)} characters to it;"
+            " pass a shorter --base-datos"
         )
     return connect, problems
 
@@ -361,7 +416,7 @@ def run(args: argparse.Namespace) -> int:
     if not dsn:
         raise UsageError(f"environment variable {args.dsn_env} holds no connection string")
     password = os.environ.get(args.password_env, "")
-    connect = odbc_connect(dsn, args.driver)
+    connect = odbc_connect(dsn, args.driver, args.database)
     secrets = (password, dict(i.split("=", 1) for i in shlex.split(dsn)).get("password", ""))
 
     import psycopg
@@ -388,8 +443,7 @@ def run(args: argparse.Namespace) -> int:
             err += problems
             plans.append((path, problems, links))
         err += closure(catalogs)
-        links = [(schema, table) for _, _, plan in plans for _, schema, table, _ in plan]
-        connect, unusable = folder_connect(connect, links)
+        connect, unusable = folder_plan(connect, folder_targets(catalogs, prefix))
         err += unusable
         if args.apply and unusable:
             err.append("skipped: every backend: the shared connect string is not usable")
@@ -414,6 +468,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--password-env", default="DYSFLOW_BACKEND_PASSWORD")
     parser.add_argument("--driver", default="PostgreSQL Unicode(x64)")
     parser.add_argument("--schema-prefix", default="")
+    parser.add_argument(
+        "--database", help="measure the connect string with this database instead of the DSN's"
+    )
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
