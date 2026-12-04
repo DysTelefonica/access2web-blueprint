@@ -43,7 +43,7 @@ Las copias `*.bak-*` y `*.BACKUP-*` que llegaron con la carpeta no forman parte 
 
 ## Refresco
 
-La copia se refresca con `scripts/pg-ensayo/refrescar_referencia.py` (#1961; comandos en `scripts/pg-ensayo/README.md`), nunca a mano: archiva lo sustituido en `C:\00repos\access2web-datos-archivo\<AAAAMMDD-HHMMSS>\`, copia desde `C:\00repos\datos`, y calcula el SHA-256. A partir de un refresco, la fuente de los hashes es el fichero `manifiesto-referencia.json` de la carpeta de referencia, y la tabla de arriba queda como historia de la foto del 2026-11-05.
+La copia se refresca con `scripts/pg-ensayo/refrescar_referencia.py` (#1961; comandos en `scripts/pg-ensayo/README.md`), nunca a mano: archiva lo sustituido en `C:\00repos\access2web-datos-archivo\<AAAAMMDD-HHMMSS>\`, copia desde `C:\00repos\datos`, reapunta los vínculos y calcula el SHA-256 después del reapuntado. A partir de un refresco, la fuente de los hashes es el fichero `manifiesto-referencia.json` de la carpeta de referencia, y la tabla de arriba queda como historia de la foto del 2026-11-05.
 
 ## Regla de uso
 

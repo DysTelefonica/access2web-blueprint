@@ -153,6 +153,7 @@ python scripts/pg-ensayo/ensayo_app.py NoConformidades --backends NoConformidade
 | `--backends` | obligatoria | Backends de partida, los que abre el front. |
 | `--base-datos` | `a2w_` y `<APP>` en minúsculas | Base de datos de la aplicación; solo `[a-z0-9_]`, hasta 63. Se crea si no existe. |
 | `--referencia` | `C:\00repos\access2web-datos` | Copia de referencia de la que se copian los backends. |
+| `--erd-dir` | obligatoria salvo con `--dry-run` | Carpeta con un `<Backend>\erd.json` por backend, de `scripts/dysflow-erd/extract-erd.ps1`. |
 | `--carpeta-base` | `C:\00repos\datos` | Carpeta donde se crea la de la aplicación. |
 | `--recargar` | — | Vuelve a copiar los backends desde la copia de referencia en la carpeta existente, recarga los esquemas de su base de datos y rehace los cascarones. |
 | `--dry-run` | — | Muestra la carpeta, los backends tras el cierre de vínculos y los esquemas; cierra los vínculos en un directorio temporal y no toca la carpeta ni PostgreSQL. |
@@ -175,12 +176,12 @@ Reglas:
 
 ## Refrescar la copia de referencia
 
-`refrescar_referencia.py` repite, con garantías, la preparación de la copia de referencia (#1961): archiva lo que sustituye, copia los backends elegidos desde `C:\00repos\datos`, calcula el SHA-256 y escribe el manifiesto. Sin `--aplicar` es un simulacro: no escribe nada y muestra, por backend, la fecha y el tamaño del origen frente a los de la referencia.
+`refrescar_referencia.py` repite, con garantías, la preparación de la copia de referencia (#1961): archiva lo que sustituye, copia los backends elegidos desde `C:\00repos\datos`, reapunta a la referencia los vínculos que apuntaban al origen, calcula el SHA-256 después del reapuntado, escribe el manifiesto y extrae el ERD con la diferencia de esquema. Sin `--aplicar` es un simulacro: no escribe nada y muestra, por backend, la fecha y el tamaño del origen frente a los de la referencia.
 
 ```powershell
 $env:ACCDB_PASSWORD = '<contraseña>'   # sin escribirla en ningún fichero
 python scripts/pg-ensayo/refrescar_referencia.py --backends Expedientes_datos HPST
-python scripts/pg-ensayo/refrescar_referencia.py --backends Expedientes_datos HPST --aplicar
+python scripts/pg-ensayo/refrescar_referencia.py --backends Expedientes_datos HPST --aplicar --erd-dir <erd nuevo> --erd-anterior <erd anterior>
 ```
 
 | Opción | Valor por defecto | Efecto |
@@ -188,11 +189,13 @@ python scripts/pg-ensayo/refrescar_referencia.py --backends Expedientes_datos HP
 | `--origen` | `C:\00repos\datos` | Carpeta de la que se copia. |
 | `--referencia` | `C:\00repos\access2web-datos` | Copia de referencia; lo sustituido pasa a `<referencia>-archivo\<AAAAMMDD-HHMMSS>\`. |
 | `--backends` | obligatoria | Nombres sin `.accdb`. |
+| `--erd-dir` | obligatoria con `--aplicar` | Carpeta nueva con un `<Backend>\erd.json` por backend. |
+| `--erd-anterior` | — | Carpeta con los `erd.json` anteriores; publica tablas y campos añadidos o quitados y cambios de `type`, `required` o `attributes`. |
 | `--password-env` | `ACCDB_PASSWORD` | Variable de entorno con la contraseña de los backends. |
 | `--manifiesto` | `<referencia>\manifiesto-referencia.json` | Se fusiona con el existente: los backends no refrescados conservan su entrada. |
 | `--aplicar` | — | Ejecuta el refresco. |
 
-Rechaza con código 2, sin tocar nada, un origen o una referencia UNC, un origen igual a la referencia o dentro de ella, un `.laccdb` en alguna de las dos carpetas para un backend elegido, un backend que falta en el origen y, con `--aplicar`, una contraseña vacía. Termina con código 1 si un backend falla al archivarse o copiarse. La contraseña no se imprime nunca.
+Rechaza con código 2, sin tocar nada, un origen o una referencia UNC, un origen igual a la referencia o dentro de ella, un `.laccdb` en alguna de las dos carpetas para un backend elegido, un backend que falta en el origen y, con `--aplicar`, una contraseña vacía. Termina con código 1 si un vínculo falla en `RefreshLink` o la extracción del ERD falla; los vínculos que apuntan fuera del origen se avisan y no se cambian, y los ODBC no se tocan. La contraseña no se imprime nunca.
 
 ## Pendiente
 
