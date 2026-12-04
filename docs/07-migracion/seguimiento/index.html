@@ -294,13 +294,13 @@ El color nunca es el único portador de estado: cada estado lleva su texto. */
 </details>
 <details class="aplicacion"><summary>Automatización (servidor)</summary>
 <table class="data-table"><thead><tr><th>Fecha estimada</th><th>Fase 0</th><th>PostgreSQL</th><th>Citrix</th><th>Certificación</th><th>Cola de correo</th></tr></thead>
-<tbody><tr><td>sin fecha: decisión pendiente</td><td>no aplica</td><td><span class="rag-pill rag-grey">sin medir</span> <a href="../fase-0/catalogo-accionables.md#consumidores-en-automatización-1808">catálogo</a><span class="motivo">lectores de tablas</span></td><td>no aplica</td><td><span class="rag-pill rag-red">pendiente</span> <a href="https://github.com/DysTelefonica/Automatizacion/issues/82">Automatizacion#82</a><span class="motivo">probar sus procesos contra el ensayo tras el inventario</span></td><td>no escribe <a href="https://github.com/DysTelefonica/Automatizacion/issues/53">Automatizacion#53</a><span class="motivo">emisor listo</span></td></tr></tbody></table>
+<tbody><tr><td>sin fecha: decisión pendiente</td><td>no aplica</td><td><span class="rag-pill rag-grey">sin medir</span> <a href="../fase-0/catalogo-accionables.md#consumidores-en-automatización-1808">catálogo</a> · <a href="https://github.com/DysTelefonica/Automatizacion/issues/82#issuecomment-7406484289">contrato (Automatizacion#82)</a><span class="motivo">lee y escribe en 8 backends; 8 Max+1 y fechas #mm/dd/yyyy#</span></td><td>no aplica</td><td><span class="rag-pill rag-red">pendiente</span> <a href="https://github.com/DysTelefonica/Automatizacion/issues/82">Automatizacion#82</a><span class="motivo">probar sus procesos contra el ensayo tras el inventario</span></td><td>no escribe <a href="https://github.com/DysTelefonica/Automatizacion/issues/82#issuecomment-7406484289">contrato (Automatizacion#82)</a> · <a href="https://github.com/DysTelefonica/Automatizacion/issues/53">Automatizacion#53</a><span class="motivo">en la cola común solo marca FechaEnvio; inserta en la de Tareas_datos1 (6 productores, Max+1 si la columna no es autonumérica)</span></td></tr></tbody></table>
 <ul>
 <li>Ficha de fase 0: sin medir</li>
 <li>Informe de PostgreSQL: sin medir</li>
 <li>Issue de certificación: sin medir</li>
 </ul>
-<p class="motivo">Qué la frena: Usa los mismos backends que las aplicaciones, ya vinculados a PostgreSQL, pero su SQL hay que probarlo contra el ensayo (Automatizacion#82).</p>
+<p class="motivo">Qué la frena: Lee y escribe en los backends de las aplicaciones y en dos colas de correo; se certifica con el mismo rigor que un front, script a script en la reescritura a PowerShell (Automatizacion#82, #85).</p>
 </details>
 </details>
 <p class="generated">Página generada a partir de los ficheros del seguimiento; no se edita a mano.</p>
