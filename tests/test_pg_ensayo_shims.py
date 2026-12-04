@@ -540,3 +540,88 @@ def test_the_connect_string_is_measured_with_the_database_it_is_given() -> None:
     other = _DSN_TEXT.replace("a2w_ensayo password", "a2w_otra password")
     assert "DATABASE=a2w_otra;" in connect
     assert connect == module.odbc_connect(other, PG_DRIVER)
+
+
+# #1966: --convertir stops the link closure at the named backends.
+OTRO = r"MS Access;DATABASE=C:\00repos\access2web-datos\Otro_Datos.accdb"
+TERCERO = r"MS Access;DATABASE=C:\00repos\access2web-datos\Tercero_Datos.accdb"
+
+
+def _chain_catalogs() -> dict:
+    return {
+        "App_Datos": {
+            "TbA": ("", ""),
+            "TbB": (OTRO, "TbB"),
+            LONG_TABLE: ("", ""),
+        },
+        "Otro_Datos": {
+            "TbB": ("", ""),
+            "TbC": (TERCERO, "TbC"),
+            LONG_TABLE: ("", ""),
+        },
+    }
+
+
+def test_convertir_leaves_links_to_unconverted_backends_as_access_and_does_not_plan_them() -> None:
+    module = _module(SCRIPT, "make_shims")
+    pg_tables = {("app_legacy", "tba"): (True, None)}
+    catalogs = {"App_Datos": _chain_catalogs()["App_Datos"], "Otro_Datos": {"TbB": ("", "")}}
+    del catalogs["App_Datos"][LONG_TABLE]
+    lines, problems, links = module.plan_backend(
+        "App_Datos", catalogs, "", pg_tables, {"app_datos"}
+    )
+    assert lines == [
+        "== App_Datos.accdb",
+        "link: TbA -> app_legacy.tba",
+        "sin convertir: Access: App_Datos.TbB -> Otro_Datos.accdb",
+    ]
+    assert problems == []
+    assert links == [("TbA", "app_legacy", "tba", None)]
+    assert module.resolve("App_Datos", "TbB", catalogs, "", None, {"app_datos"}) == (
+        "access",
+        "Otro_Datos",
+        "",
+    )
+
+
+def test_the_h20_check_ignores_links_owned_by_unconverted_backends() -> None:
+    module = _module(SCRIPT, "make_shims")
+    catalogs = {b: {LONG_TABLE: ("", "")} for b in ("Gestion_Brass_Datos", "Gestion_Riesgos_Datos")}
+    connect = module.odbc_connect(_DSN_TEXT, PG_DRIVER)
+    _, problems = module.folder_plan(connect, module.folder_targets(catalogs, ""))
+    assert problems and "needs 2 schemas" in problems[0]
+    targets = module.folder_targets(catalogs, "", {"gestion_brass_datos"})
+    assert targets == [("Gestion_Brass_Datos", "gestion_brass_legacy", LONG_TABLE.lower())]
+    assert module.folder_plan(connect, targets)[1] == []
+
+
+def test_convertir_closure_follows_only_the_chains_of_the_named_backends() -> None:
+    module = _module(SCRIPT, "make_shims")
+    catalogs = _chain_catalogs()
+    # Without the option every backend of the folder counts, as before.
+    assert module.closure(catalogs) == [
+        "falta en la carpeta: Tercero_Datos.accdb (lo necesitan: Otro_Datos)"
+    ]
+    # App_Datos reaches Otro_Datos.TbB, which is local: Tercero_Datos is not needed.
+    assert module.closure(catalogs, {"app_datos"}) == []
+    catalogs["App_Datos"]["TbD"] = (OTRO, "TbC")
+    assert module.closure(catalogs, {"app_datos"}) == [
+        "falta en la carpeta: Tercero_Datos.accdb (lo necesitan: App_Datos)"
+    ]
+
+
+def test_without_convertir_the_full_transitive_closure_is_still_planned() -> None:
+    module = _module(SCRIPT, "make_shims")
+    catalogs = _chain_catalogs()
+    del catalogs["Otro_Datos"]["TbC"]
+    assert [b for b, _, _ in module.folder_targets(catalogs, "")] == [
+        "App_Datos",
+        "App_Datos",
+        "App_Datos",
+        "Otro_Datos",
+        "Otro_Datos",
+    ]
+    pg_tables = {("otro_legacy", "tbb"): (True, None), ("app_legacy", "tba"): (True, None)}
+    lines, _, _ = module.plan_backend("App_Datos", catalogs, "", pg_tables, None)
+    assert "link: TbB -> otro_legacy.tbb" in lines
+    assert not any(line.startswith("sin convertir") for line in lines)
