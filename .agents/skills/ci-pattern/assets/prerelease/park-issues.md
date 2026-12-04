@@ -1,8 +1,8 @@
 # park_issues.py: aparcar y desaparcar issues (#1627, slice 5)
 
-Durante una noche en rojo, el coordinador aparca las issues normales, crea las issues
-de arreglo y las hace implementar. Cuando el deploy nocturno sale en verde, desaparca
-todo. Este script hace las dos partes deterministas.
+Durante una noche en rojo, el coordinador aparca las issues normales y triagea las issues de
+arreglo, que abre el job `report` (`red_issues.py`, #1929), para relanzar el mismo día. Cuando el
+deploy nocturno sale en verde, desaparca todo. Este script hace las dos partes deterministas.
 
 ## Etiquetas
 
@@ -11,8 +11,12 @@ todo. Este script hace las dos partes deterministas.
 | `FIX_LABEL` | `prerelease:night-red` | `--fix-label` | issues de arreglo de la noche roja; no se aparcan |
 | `PARK_LABEL` | `prerelease:parked` | `--park-label` | marca de las issues aparcadas |
 
-Los nombres están decididos en #1627 y deben existir en el repo antes de usarse. Las issues
-de arreglo las crea el coordinador, no este script.
+Los nombres están decididos en #1627 y deben existir en el repo antes de usarse. El job
+`report` crea la etiqueta si falta. Las issues de arreglo las abre el job `report` con
+`red_issues.py` (#1929), una por job rojo, sin duplicar: si ya hay una abierta con el mismo
+título, comenta el run y el sha. El coordinador ya no las crea a mano: las triagea y relanza.
+Una noche verde no cierra nada; comenta «verde en run X, sha Y» en las issues abiertas. Cerrar
+es decisión del coordinador.
 
 ## Uso
 

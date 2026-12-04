@@ -1,0 +1,3 @@
+type: minor
+
+El gate de la cadena de dependencias (HR-76) deja de exigir moverse a un lock cuyo contenido resuelto no cambia con el bump (#1848, parte 2). Con la copia base del repo (`--base-repo`), el gate compara las secciones de dependencias que cambian y solo exige en el diff los locks que resuelven alguna: un bump solo de dev no obliga al lock de runtime. Un lock que sí resuelve lo que cambia sigue obligando. Sin `--base-repo`, la regla de hoy se mantiene (fallo cerrado). Tests: `TestSyncByResolvedContent` en `assets/deps-chain/tests/test_deps_chain.py`. Los consumidores que quieran la relajación pasan la copia base al gate.

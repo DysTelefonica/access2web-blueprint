@@ -27,6 +27,7 @@ from check_push_compliance import (
     FailClosedError,
     fail,
     gh_open_incident,
+    incident_labels,
     load_json,
     protected_branches,
     push_range,
@@ -89,14 +90,16 @@ def incident(event: dict, branch: str, flags: tuple[bool, bool], findings: list[
     head = event.get("head_commit") if isinstance(event.get("head_commit"), dict) else {}
     message = str(head.get("message", "")).splitlines()[0] if head.get("message") else "<none>"
     pusher = event.get("pusher") if isinstance(event.get("pusher"), dict) else {}
-    title = f"incident: {'force-push' if forced else 'deletion'} on protected branch '{branch}'"
+    # #1932: el título lleva [P0] y el cuerpo el marcador incident-sha, como el incidente del detective.
+    title = f"[P0] incident: {'force-push' if forced else 'deletion'} on protected branch '{branch}'"
     body = ("Force-push guard (`check_force_push_guard`), rama protegida por contrato: "
             f"{branch}\n\npusher: {pusher.get('name', 'unknown')}\n"
             f"rango: {before}..{after}\n"
             f"forced: {forced} · deleted: {deleted}\n"
             f"head commit: {message}\n\n" + "\n".join(findings)
             + "\n\nLas ramas protegidas por contrato no se reescriben ni se borran; "
-              "revierta con un revert normal y cierre este incidente con su post-mortem (HR-21).")
+              "revierta con un revert normal y cierre este incidente con su post-mortem (HR-21).\n\n"
+            + f"<!-- incident-sha: {after} -->")
     return title, body
 
 
@@ -127,7 +130,7 @@ def audit(args: argparse.Namespace) -> int:
             print(f"OK: push on protected branch '{branch}' is neither forced nor a deletion")
         return 0
     title, body = incident(event, branch, (forced, deleted), findings, (before, after))
-    url = gh_open_incident(repo["full_name"], title, body)
+    url = gh_open_incident(repo["full_name"], title, body, incident_labels(contract))
     for finding in findings:
         print(f"  VIOLATION  {finding}")
     print(f"INCIDENT ISSUE: {url}")

@@ -1470,6 +1470,74 @@ def _load_budget_extras(args, texts):
     return None
 
 
+# HR-94 (#1924): una afirmación de decisión del dueño («aceptado por el dueño», «decisión
+# del dueño», «owner accepted»…) lleva en la misma línea un enlace al registro: número de
+# PR o issue, URL de GitHub o id de coord. «pendiente del dueño» nunca se bloquea. Bloquea
+# siempre, también con Dependabot. No cuentan los comentarios HTML ni los bloques con ```.
+OWNER_CLAIM_RX = re.compile(
+    r"\b(?:acept|aprob|decid)\w*\s+por\s+(?:el|la|los|las)\s+due[ñn][oa]s?\b"
+    r"|\bdecisi[óo]n\s+del\s+due[ñn][oa]s?\b"
+    r"|\bel\s+due[ñn][oa]s?\s+(?:(?:no|lo|la|los|las|ya|ha|han)\s+)*(?:acept|aprueb|aprob|decid)\w*"
+    # #1926: orden inverso, «aceptado por el dueño», «lo aceptó el dueño», «aprobado (por el dueño)».
+    r"|\b(?:acept|aprob|decid)\w*\W+(?:\w+\W+){0,2}el\s+due[ñn][oa]s?\b"
+    r"|\bowner(?:'s)?\s+(?:decision|accepted|approved|decided)\b",
+    re.IGNORECASE)
+OWNER_PENDING_RX = re.compile(r"\bpendiente\b[^\n]*\bdue[ñn][oa]s?\b|\bpending\s+owner\b", re.IGNORECASE)
+REGISTRY_LINK_RX = re.compile(
+    r"https?://github\.com/\S+/(?:issues|pull|pulls|discussions)/\d+"
+    r"|#\d+|\b[\w.-]+/[\w.-]+#\d+|\b\d{8}T\d{6}Z-\d+\b")
+OWNER_FRAGMENT_RX = re.compile(r"(?:^|/)changelog\.d/(?!README\.md$)[^/]+\.md$")
+
+
+def _owner_claim_lines(text):
+    """(número, línea) de lo que cuenta: sin comentarios HTML ni bloques de código."""
+    text = re.sub(r"<!--.*?-->", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text or "", flags=re.S)
+    out, fence = [], False
+    for number, line in enumerate(text.split("\n"), 1):
+        if line.lstrip().startswith("```"):
+            fence = not fence
+        elif not fence:
+            out.append((number, line))
+    return out
+
+
+def _owner_claim_findings(text, where):
+    findings = []
+    for number, line in _owner_claim_lines(text):
+        if not OWNER_CLAIM_RX.search(line) or OWNER_PENDING_RX.search(line):
+            continue
+        if REGISTRY_LINK_RX.search(line):
+            continue
+        findings.append(
+            f"HR-94: la línea {number} de {where} afirma una decisión del dueño sin enlace al "
+            f"registro en esa misma línea: «{line.strip()[:120]}». Añada el enlace (PR, issue, "
+            "comentario, #N o id de coord) o escriba «pendiente del dueño» "
+            "(personal/ardelperal/ci-pattern/SKILL.md).")
+    return findings
+
+
+def check_owner_decision_body(pr, findings):
+    """HR-94: el cuerpo del PR no afirma una decisión del dueño sin enlace en su línea."""
+    findings.extend(_owner_claim_findings(pr.get("body") or "", "el cuerpo del PR"))
+
+
+def check_owner_decision_fragments(repo, changed, findings):
+    """HR-94: cada fragmento `changelog.d/*.md` cambiado en el PR pasa la misma regla.
+    Un fragmento que no cambia no se mide. Si no se puede leer, bloquea (HR-3)."""
+    for rel in changed:
+        if not OWNER_FRAGMENT_RX.search(rel):
+            continue
+        path = Path(repo) / rel
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            findings.append(f"HR-94: no se puede leer {rel} para medir la afirmación del dueño: {exc}")
+            continue
+        findings.extend(_owner_claim_findings(text, rel))
+
+
 def _pr_level_checks(active, data, pr, ctx, verdict):
     """Comprueba el nivel de PR: `verdict.findings` bloquean, `verdict.advisories` avisan.
 
@@ -1500,6 +1568,8 @@ def _pr_level_checks(active, data, pr, ctx, verdict):
         check_pr_title(pr, sinks["pr_title"][0], sinks["pr_title"][1])
     if "ai_disclosure" in active:
         check_ai_disclosure(pr, sinks["ai_disclosure"][1])
+    # HR-94 (#1924): bloquea siempre, sin pasar por la política de avisos.
+    check_owner_decision_body(pr, verdict.findings)
 
 
 def closure_data(repo, texts, policy):
@@ -1522,6 +1592,9 @@ def _range_checks(active, pr, ctx, texts, verdict):
     recibe el llamante."""
     repo, policy = ctx
     sinks = _sinks(policy, verdict)
+    # HR-94 (#1924): los fragmentos cambiados del PR; sin --changed-files no se miden.
+    if "changed_files" in texts:
+        check_owner_decision_fragments(repo, texts["changed_files"].split(), verdict.findings)
     if "closure_tests" in active:
         check_closure_tests(pr, closure_data(repo, texts, policy), policy,
                             sinks["closure_tests"][1])

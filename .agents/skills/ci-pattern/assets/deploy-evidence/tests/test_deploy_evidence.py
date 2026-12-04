@@ -177,7 +177,7 @@ class DeployEvidenceGateTests(unittest.TestCase):
         hallazgo; solo cuenta si ocupa la posición del SHA tras statuses/
         o en head_sha=."""
         wf = ("env:\n"
-              "  GH_REPO: ardelperal/APAP_WEB\n"
+              "  GH_REPO: Cosas-nuestras/APAP_WEB\n"
               "jobs:\n"
               "  deploy:\n"
               "    steps:\n"

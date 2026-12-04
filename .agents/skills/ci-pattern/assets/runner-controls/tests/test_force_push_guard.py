@@ -144,6 +144,30 @@ class ForcePushGuardTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(calls, [event], "el guard debe leer el rango con `push_range`")
 
+    def test_the_guard_uses_the_label_declared_by_the_consumer(self) -> None:
+        # #1932 (revisión): el guard ignoraba governed_path.incident_labels. Con la etiqueta declarada,
+        # el incidente de force-push la lleva, y el título y el cuerpo siguen el mismo formato del detective.
+        event = push_event()
+        event["forced"] = True
+        base = contract()
+        governed = {**base.get("governed_path", {}), "enabled": True, "actors": ["github-actions[bot]"],
+                    "incident_labels": ["sev0"]}
+        proc = run_gate(self.root, event, {**base, "governed_path": governed}, guard_state())
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        issue = self.created_issue()
+        self.assertEqual(issue["labels"], ["sev0"])
+        self.assertTrue(issue["title"].startswith("[P0] "), issue["title"])
+        self.assertIn(f"<!-- incident-sha: {SHA} -->", issue["body"])
+
+    def test_the_force_push_incident_is_labelled_p0(self) -> None:
+        # #1932 eslabón 1 rompió este llamador (gh_open_incident gana `labels`): el guard tiene que
+        # seguir abriendo el incidente, y como P0 (la misma etiqueta que el detective).
+        event = push_event()
+        event["forced"] = True
+        proc = run_gate(self.root, event, contract(), guard_state())
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(self.created_issue()["labels"], ["priority:p0"])
+
     def test_force_push_to_protected_branch_opens_incident(self) -> None:
         event = push_event()
         event["forced"] = True

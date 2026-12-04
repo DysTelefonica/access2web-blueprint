@@ -29,11 +29,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+      deployed: ${{ steps.pick.outputs.deployed }}
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pick
+        run: >-
+          python ci-pattern/assets/prerelease/nightly_pipeline.py candidate
+          --repo ${{ github.repository }}
+          --profile .github/prerelease.json
+          --github-output "$GITHUB_OUTPUT"
+
   build:
+    needs: candidate
     runs-on: ubuntu-latest
     outputs:
       pending: ${{ steps.mig.outputs.pending }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.candidate.outputs.sha }}
       # El proyecto debe contar aqui las migraciones sin aplicar y escribir su numero en $GITHUB_OUTPUT.
       # Hasta entonces no escribe nada y falla: el gate recibe un valor vacio y retiene el deploy.
       - id: mig
@@ -41,37 +64,58 @@ jobs:
       - run: 'echo "PLACEHOLDER: sustituya el comando del proyecto para build" && exit 1'
 
   e2e-full:
+    needs: candidate
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.candidate.outputs.sha }}
       - run: 'echo "PLACEHOLDER: sustituya el comando del proyecto para e2e-full" && exit 1'
 
   integration:
+    needs: candidate
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.candidate.outputs.sha }}
       - run: 'echo "PLACEHOLDER: sustituya el comando del proyecto para integration" && exit 1'
 
   upgrade-path:
+    needs: candidate
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.candidate.outputs.sha }}
       - run: 'echo "PLACEHOLDER: sustituya el comando del proyecto para upgrade-path" && exit 1'
 
   trivy:
+    needs: candidate
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.candidate.outputs.sha }}
       - run: 'echo "PLACEHOLDER: sustituya el comando del proyecto para trivy" && exit 1'
 
   security-deep:
+    needs: candidate
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.candidate.outputs.sha }}
       - run: 'echo "PLACEHOLDER: sustituya el comando del proyecto para security-deep" && exit 1'
 
   gate:
-    needs: [build, e2e-full, integration, upgrade-path, trivy, security-deep]
+    needs: [candidate, build, e2e-full, integration, upgrade-path, trivy, security-deep]
     if: always()
     runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
+      issues: read
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -82,11 +126,137 @@ jobs:
           --run ${{ github.run_id }}
           --profile .github/prerelease.json
           --pending-migrations ${{ needs.build.outputs.pending }}
+          --candidate ${{ needs.candidate.outputs.sha }}
+      # #1942: el codigo que decide el bloqueo sale de la revision DESPLEGADA (en el primer deploy, del candidato),
+      # no del candidato: un candidato no puede cambiar el helper que lo juzga.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ (needs.candidate.outputs.deployed != 'none' && needs.candidate.outputs.deployed != '') && needs.candidate.outputs.deployed || needs.candidate.outputs.sha }}
+          path: deployed
+      # Arranque: si la revision desplegada aun no trae el control se usa el del candidato (con aviso);
+      # si el checkout desplegado falta, el step falla y retiene.
+      - name: Elegir el helper de incidentes
+        id: pick
+        run: |
+          # #1944 (verificación): la selección vive aquí, en el workflow, no en un script del checkout.
+          # El candidato no puede elegir su propio control cambiando un fichero.
+          d=deployed
+          if [ ! -d "$d" ] || [ ! -r "$d" ] || [ ! -x "$d" ]; then
+            echo "::error::el checkout de la revisión desplegada no existe o no se puede leer" >&2
+            exit 2
+          fi
+          f="$d/ci-pattern/assets/prerelease/open_incidents.py"
+          if [ -e "$f" ]; then
+            if [ -f "$f" ] && [ -r "$f" ]; then
+              dir="$d"
+            else
+              echo "::error::open_incidents.py de la revisión desplegada existe pero no es un fichero legible" >&2
+              exit 2
+            fi
+          else
+            echo "::notice::arranque: la revisión desplegada no trae el control; se usa el del candidato" >&2
+            dir="."
+          fi
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+      - name: Comprobar incidentes P0 abiertos
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
+          DEPLOYED_SHA: ${{ needs.candidate.outputs.deployed }}
+          HELPER_DIR: ${{ steps.pick.outputs.dir }}
+        run: python "$HELPER_DIR/ci-pattern/assets/prerelease/open_incidents.py" check --sha "$CANDIDATE_SHA" --since "$DEPLOYED_SHA"
+
+  # #1929: la noche en rojo abre una issue prioritaria por job rojo (o comenta la abierta).
+  # Corre siempre y no esta en los needs de deploy: un fallo aqui no cambia el despliegue.
+  report:
+    needs: [candidate, build, e2e-full, integration, upgrade-path, trivy, security-deep, gate, deploy]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      # #1933: el run no interpola expresiones; todo llega por env (sin inyección en el shell).
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
+      NEEDS_JSON: ${{ toJSON(needs) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python ci-pattern/assets/prerelease/red_issues.py report
 
   deploy:
-    needs: gate
+    needs: [candidate, gate]
     if: ${{ inputs.dry_run != true && needs.gate.result == 'success' }}
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      contents: read
+      deployments: write
+      issues: read
     steps:
+      # #1724: el despliegue se hace sobre el sha del candidato (checkout por sha).
+      # #1930: el job `environment:` registra github.sha (la punta). El registro que cuenta para
+      # deployed_revision() es el del paso de abajo, con ref = candidato, creado despues del despliegue.
+      # Si el environment `production` tiene una politica de ramas o tags de despliegue, GitHub puede
+      # rechazar un deployment con ref = SHA: el paso falla despues del despliegue real y la noche queda
+      # en rojo. Es lo que debe pasar: se ve y se arregla la politica del environment.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.candidate.outputs.sha }}
+      # #1942: el codigo que decide el bloqueo sale de la revision DESPLEGADA (en el primer deploy, del candidato),
+      # no del candidato: un candidato no puede cambiar el helper que lo juzga.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ (needs.candidate.outputs.deployed != 'none' && needs.candidate.outputs.deployed != '') && needs.candidate.outputs.deployed || needs.candidate.outputs.sha }}
+          path: deployed
+      # #1932: un incidente P0 abierto que contiene la historia del candidato (y no la del ultimo deploy) lo retiene.
+      # Arranque: si la revision desplegada aun no trae el control se usa el del candidato (con aviso);
+      # si el checkout desplegado falta, el step falla y retiene.
+      - name: Elegir el helper de incidentes
+        id: pick
+        run: |
+          # #1944 (verificación): la selección vive aquí, en el workflow, no en un script del checkout.
+          # El candidato no puede elegir su propio control cambiando un fichero.
+          d=deployed
+          if [ ! -d "$d" ] || [ ! -r "$d" ] || [ ! -x "$d" ]; then
+            echo "::error::el checkout de la revisión desplegada no existe o no se puede leer" >&2
+            exit 2
+          fi
+          f="$d/ci-pattern/assets/prerelease/open_incidents.py"
+          if [ -e "$f" ]; then
+            if [ -f "$f" ] && [ -r "$f" ]; then
+              dir="$d"
+            else
+              echo "::error::open_incidents.py de la revisión desplegada existe pero no es un fichero legible" >&2
+              exit 2
+            fi
+          else
+            echo "::notice::arranque: la revisión desplegada no trae el control; se usa el del candidato" >&2
+            dir="."
+          fi
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+      - name: Comprobar incidentes P0 abiertos
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
+          DEPLOYED_SHA: ${{ needs.candidate.outputs.deployed }}
+          HELPER_DIR: ${{ steps.pick.outputs.dir }}
+        run: python "$HELPER_DIR/ci-pattern/assets/prerelease/open_incidents.py" check --sha "$CANDIDATE_SHA" --since "$DEPLOYED_SHA"
       - run: 'echo "PLACEHOLDER: deploy; un deploy exige copia de seguridad verificada (perfil pre-release, regla 4)" && exit 1'
+      - name: registrar el deployment del candidato (#1930)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          id=$(gh api --method POST "repos/${{ github.repository }}/deployments" --input - --jq .id <<JSON
+          {"ref": "${{ needs.candidate.outputs.sha }}", "environment": "production", "auto_merge": false, "required_contexts": [], "transient_environment": false, "description": "nightly candidate"}
+          JSON
+          )
+          gh api --method POST "repos/${{ github.repository }}/deployments/$id/statuses" --input - <<JSON
+          {"state": "success", "environment": "production"}
+          JSON

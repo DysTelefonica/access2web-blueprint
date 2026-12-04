@@ -821,5 +821,71 @@ class TestPytestSocketSnippet(unittest.TestCase):
         self.assertNotIn(("disable", None), calls)
 
 
+class TestExemptionIdentity(unittest.TestCase):
+    """#1853 (HR-33): una exención de la allowlist se concede con identidad verificable.
+
+    Sintético a propósito: el árbol real cambia (la exención de #1814 sale en #1854).
+    La identidad se mide con la misma función que check_exemptions.py."""
+
+    SUITE = {"suites/a.sh": '#!/usr/bin/env bash\necho "$HOME"\n'}
+
+    def scan(self, exemptions, **extra):
+        allowlist = {"env_vars": ["HOME"], "excluded_extensions": [".mjs"],
+                     "exemptions": exemptions, **extra}
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d, "testing")
+            build(root, self.SUITE)
+            return run_gate(root, allowlist)
+
+    def test_exemption_without_identity_is_rejected_naming_it(self):
+        """RED: sin actor ni issue la exención no se concede: sale 2 y la nombra."""
+        code, out = self.scan([{"surface": "env_vars", "element": "HOME",
+                                "exemption": {}}])
+        self.assertEqual(code, 2, out)
+        self.assertIn("HOME", out)
+        self.assertIn("HR-33", out)
+
+    def test_exemption_with_a_positive_issue_is_accepted(self):
+        """RED: con issue entero positivo la exención se acepta (exit 0)."""
+        code, out = self.scan([{"surface": "excluded_extensions", "element": ".mjs",
+                                "exemption": {"issue": 1814}}])
+        self.assertEqual(code, 0, out)
+
+    def test_exemption_with_an_actor_is_accepted(self):
+        """RED: con actor no vacío la exención se acepta (exit 0)."""
+        code, out = self.scan([{"surface": "env_vars", "element": "HOME",
+                                "exemption": {"actor": "dys-agentes"}}])
+        self.assertEqual(code, 0, out)
+
+    def test_unknown_surface_is_rejected_naming_it(self):
+        """RED: una superficie que el gate no conoce sale 2 y la nombra."""
+        code, out = self.scan([{"surface": "env_varz", "element": "HOME",
+                                "exemption": {"actor": "dys-agentes"}}])
+        self.assertEqual(code, 2, out)
+        self.assertIn("env_varz", out)
+
+    def test_element_with_the_wrong_shape_for_its_surface_is_rejected_naming_it(self):
+        """RED: un element sin la forma de su superficie (una extensión sin punto) sale 2."""
+        code, out = self.scan([{"surface": "excluded_extensions", "element": "ps1",
+                                "exemption": {"issue": 1}}])
+        self.assertEqual(code, 2, out)
+        self.assertIn("ps1", out)
+
+    def test_an_exemption_for_an_element_it_does_not_cover_is_still_valid(self):
+        """Pin: un element bien formado que no está en la allowlist no cubre nada,
+        pero no es mal formado: el gate no sale 2 por eso."""
+        code, out = self.scan([{"surface": "env_vars", "element": "OTRO_SECRETO",
+                                "exemption": {"actor": "dys-agentes"}}])
+        self.assertEqual(code, 0, out)
+
+    def test_no_exemptions_key_keeps_exit_zero(self):
+        """Pin: una allowlist sin `exemptions` se mide como siempre."""
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d, "testing")
+            build(root, self.SUITE)
+            code, out = run_gate(root, {"env_vars": ["HOME"]})
+            self.assertEqual(code, 0, out)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

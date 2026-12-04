@@ -7,7 +7,10 @@ commit del evento `push` la API debe mostrar un PR mergeado y los checks
 requeridos en verde sobre la cabeza de ese PR. Con la clave opt-in
 `governed_path` el detective exige además que el merge haya llegado por
 el camino gobernado (#909): el fusionador en la lista de actores o la
-firma del commit de merge. Una violación abre una issue
+firma del commit de merge. Con `governed_path.propagation_branches` (#1873)
+se declara además la TERCERA ruta: la PR que la ronda de propagacion
+fusiona, cuya cabeza es una rama de bot declarada y cuya base es una rama
+protegida por el contrato. Una violación abre una issue
 de incidente con la evidencia (SHA, autor, checks) y sale con 1; un push
 conforme sale con 0. Entorno insalvable falla cerrado con 2 (HR-3): nunca
 verde sin medición. Runner-enforced (HR-34): sin protección de rama este
@@ -40,6 +43,33 @@ from urllib.parse import urlencode
 from github_rest import MAX_PAGES, GitHubApiError, call, get_json
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+
+# #1873 v2 (coord 20261204T143954Z-11168): la ruta 3 de #1927 solo vale si el PR trae exclusivamente
+# payload del catálogo (classify_propagation) y ninguno de sus ficheros (ni por `filename` ni por
+# `previous_filename`) cae bajo los assets del propio detective. Eso lo mide esta función.
+PR_FILES_PER_PAGE = 100
+DETECTIVE_ASSETS = ".agents/skills/ci-pattern/assets/"
+
+
+def _is_detective_asset(path: object) -> bool:
+    """¿La ruta cae bajo los assets del detective? (seguimiento de #1873).
+
+    Normaliza antes de comparar: separadores, `./`, `..` y barras dobles, y no distingue mayúsculas.
+    Cuenta también la ruta exacta sin barra final (el propio directorio)."""
+    if not isinstance(path, str):
+        return False
+    parts: list[str] = []
+    for seg in path.replace("\\", "/").split("/"):
+        if seg in ("", "."):
+            continue
+        if seg == "..":
+            if parts:
+                parts.pop()
+            continue
+        parts.append(seg)
+    normal = "/".join(parts).casefold()
+    prefix = DETECTIVE_ASSETS.rstrip("/").casefold()
+    return normal == prefix or normal.startswith(prefix + "/")
 
 # #1019: un check que la API aun no ha publicado, o que aun no ha terminado, no
 # es un incumplimiento: es el CI en marcha. Son los mismos dos veredictos que el
@@ -78,11 +108,14 @@ def gh_json(path: str) -> object:
         fail(f"GitHub API {path} failed (fail closed): {exc}", exc)
 
 
-def gh_open_incident(repo: str, title: str, body: str) -> str:
-    # Sin reintento (#1592): el POST crea la issue; repetido tras un 5xx que sí
-    # se aplicó, abriría dos incidentes. Un fallo es rojo cerrado.
+def gh_open_incident(repo: str, title: str, body: str, labels: list[str] | None = None) -> str:
+    # Sin reintento del POST (#1592): el POST crea la issue; repetido tras un 5xx que sí se aplicó,
+    # abriría dos incidentes. #1932 (revisión): la API IGNORA `labels` sin error si el token no puede
+    # ponerlas, así que se leen las labels de la respuesta. Si falta alguna, se pide
+    # POST /issues/{n}/labels. Si eso también falla, sale 2 nombrando la URL del incidente sin prioridad.
+    wanted = labels or [DEFAULT_INCIDENT_LABEL]
     try:
-        text, _ = call("POST", f"repos/{repo}/issues", {"title": title, "body": body})
+        text, _ = call("POST", f"repos/{repo}/issues", {"title": title, "body": body, "labels": wanted})
     except GitHubApiError as exc:
         fail(f"the incident issue could not be opened (fail closed): {exc}", exc)
     try:
@@ -92,6 +125,18 @@ def gh_open_incident(repo: str, title: str, body: str) -> str:
     url = data.get("html_url") if isinstance(data, dict) else None
     if not isinstance(url, str) or not url:
         fail("the incident issue response carries no html_url")
+    number = data.get("number")
+    applied = {item.get("name") for item in data.get("labels") or [] if isinstance(item, dict)}
+    missing = [name for name in wanted if name not in applied]
+    if not missing:
+        return url
+    if not isinstance(number, int):
+        fail(f"incidente {url} abierto sin prioridad ({', '.join(missing)}): no hay número para etiquetarlo")
+    try:
+        call("POST", f"repos/{repo}/issues/{number}/labels", {"labels": missing})
+    except GitHubApiError as exc:
+        fail(f"incidente {url} abierto sin prioridad ({', '.join(missing)}): la etiqueta no se pudo "
+             f"añadir, fallo cerrado: {exc}", exc)
     return url
 
 
@@ -189,7 +234,7 @@ def tracker_branch(contract: dict) -> str | None:
     return value.strip()
 
 
-def governed_path_config(contract: dict) -> dict | None:
+def governed_path_config(contract: dict, protected: list[str] | None = None) -> dict | None:
     """Clave opt-in `governed_path` del contrato del host (#909).
 
     Sin declaración (o con `enabled: false`) el detective no cambia: un
@@ -206,7 +251,13 @@ def governed_path_config(contract: dict) -> dict | None:
     control detecta un bypass ACCIDENTAL, no uno deliberado: quien quiera
     engañarlo tiene la ruta débil a mano. Para que el camino gobernado sea
     el único con valor, declara en `actors` los fusionadores legítimos y
-    lee `merge_marker` como corroboración, no como prueba."""
+    lee `merge_marker` como corroboración, no como prueba.
+
+    `propagation_branches` (#1873) declara la lista de ramas de bot cuya
+    PR llega a una rama protegida por la RONDA de propagacion: es una
+    tercera ruta, y solo relaja el camino gobernado, no el resto del
+    detective (los checks exigidos se siguen midiendo igual). Sin la
+    clave, o con la lista vacía, el detective se comporta como antes."""
     cfg = contract.get("governed_path")
     if cfg is None:
         return None
@@ -228,7 +279,99 @@ def governed_path_config(contract: dict) -> dict | None:
         marker = re.compile(marker_source)
     except re.error as exc:
         fail(f"contract 'governed_path.merge_marker' is not a valid regex: {exc}", exc)
-    return {"actors": list(actors), "marker": marker}
+    propagation = cfg.get("propagation_branches", [])
+    if not isinstance(propagation, list) or any(
+            not isinstance(branch, str) or not branch.strip() for branch in propagation):
+        fail("contract 'governed_path.propagation_branches' must be a list of non-empty strings")
+    return {"actors": list(actors), "marker": marker,
+            "propagation_branches": [branch.strip() for branch in propagation],
+            "protected_branches": list(protected or [])}
+
+
+def propagation_path(cfg: dict, pull: dict, repo: str) -> bool:
+    """¿Esta PR llega por la ronda de propagacion? (#1873)
+
+    La ronda de propagacion es quien fusiona su PR (fusion inmediata si la
+    base no exige checks; `--auto` si los exige), y lo firma la cuenta con la
+    que corre la ronda: ni el actor declarado ni la firma del commit de
+    merge. Sin esta ruta, cada ronda abria un incidente en el consumer
+    (cadete#1398 y cadete#1410).
+
+    Son DOS condiciones y hacen falta las dos:
+    - la CABEZA de la PR es una rama de bot declarada en el contrato;
+    - la BASE de la PR es una rama protegida por el contrato.
+
+    La rama de la cabeza tiene que estar en el MISMO repositorio que el push:
+    un fork con una rama de ese nombre no es la propagacion.
+
+    El ACTOR no es una condicion: la ronda corre con la cuenta del
+    administrador de la sesion, que fusiona otras cosas; exigirlo no cerraria
+    ninguna puerta y abriria otra. Lo que se exige es la rama que declara el
+    contrato.
+
+    Lo que no se puede resolver NO vale: falta la cabeza, la base o el commit
+    de merge, la respuesta es NO. La duda no es un verde (HR-3).
+    """
+    branches = cfg.get("propagation_branches") or []
+    if not branches:
+        return False
+    head = pull.get("head")
+    base = pull.get("base")
+    if not isinstance(head, dict) or not isinstance(base, dict):
+        return False
+    head_ref = head.get("ref")
+    base_ref = base.get("ref")
+    if not isinstance(head_ref, str) or head_ref not in branches:
+        return False
+    if not isinstance(base_ref, str) or base_ref not in cfg["protected_branches"]:
+        return False
+    head_repo = head.get("repo")
+    head_repo_name = head_repo.get("full_name") if isinstance(head_repo, dict) else None
+    if head_repo_name != repo:
+        return False
+    sha = pull.get("merge_commit_sha")
+    return isinstance(sha, str) and bool(SHA_RE.match(sha))
+
+
+def pull_files(repo: str, number: object, cap: int) -> list[dict]:
+    """Todas las páginas de los ficheros del PR, página a página (#1873 v2).
+
+    La API trunca la lista en `cap` ficheros: llegar a ese techo, agotar las páginas sin una corta,
+    o una página con otra forma, deja el PR sin verificar y falla cerrado (exit 2, HR-3)."""
+    files: list[dict] = []
+    for page in range(1, cap // PR_FILES_PER_PAGE + 1):
+        data = gh_json(f"repos/{repo}/pulls/{number}/files?per_page={PR_FILES_PER_PAGE}&page={page}")
+        if not isinstance(data, list) or any(
+                not isinstance(item, dict) or not isinstance(item.get("filename"), str)
+                or not isinstance(item.get("status"), str) for item in data):
+            fail(f"PR #{number} file list (page {page}) is not the API shape")
+        files += data
+        if len(data) < PR_FILES_PER_PAGE:
+            return files
+    fail(f"PR #{number} lists {cap} files or more: the API truncates and the payload cannot be verified")
+
+
+def round_payload_problem(repo: str, pull: dict) -> str | None:
+    """None si el PR es solo payload y no toca los assets del detective; si no, el motivo (#1873 v2).
+
+    Lee la lista completa y falla cerrado si no se puede leer. El motivo se nombra en el incidente."""
+    number = pull.get("number")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "propagation-scope"))
+    try:
+        import classify_propagation as scope
+    except ImportError as exc:
+        fail(f"PR #{number}: the payload classifier is not vendored next to this asset: {exc}", exc)
+    files = pull_files(repo, number, scope.MAX_FILES)
+    if not files:
+        return "its file list is empty"
+    exact = (*scope.EXACT_ALWAYS, "AGENTS.md")
+    for item in files:
+        paths = [item.get("filename"), item.get("previous_filename")]
+        if any(_is_detective_asset(path) for path in paths):
+            return f"it touches the detective assets ({item.get('filename')})"
+        if not scope.is_payload_file(item, exact):
+            return f"it carries a file outside the payload ({item.get('filename')})"
+    return None
 
 
 def check_governed_path(cfg: dict, pull: dict, repo: str) -> list[str]:
@@ -238,8 +381,19 @@ def check_governed_path(cfg: dict, pull: dict, repo: str) -> list[str]:
     -> `merged_by`): la lista de PRs de un commit trae `user.login`, que
     es el AUTOR del PR, no quien lo fusionó. La ruta del actor se resuelve
     antes que la del mensaje: cuando el fusionador está en la lista, no
-    se hace la llamada extra al commit de merge."""
+    se hace la llamada extra al commit de merge.
+
+    Antes que las dos, la TERCERA ruta (#1873): la PR de la ronda de
+    propagacion, que no cumple ninguna de las otras dos porque la firma su
+    merge la cuenta de la ronda y su actor no es el del camino gobernado."""
     number = pull.get("number")
+    if propagation_path(cfg, pull, repo):
+        # ruta 3 (#1927), endurecida (#1873 v2): además, todo el payload y nada de los assets del detective.
+        problem = round_payload_problem(repo, pull)
+        if problem is None:
+            return []  # ruta 3: la ronda de propagacion
+        return [f"PR #{number} comes from a propagation branch but {problem}: "
+                "the merge is outside the governed path (#1873 v2, HR-94)"]
     merged_by = pull.get("merged_by")
     login = merged_by.get("login") if isinstance(merged_by, dict) else None
     actors = cfg["actors"]
@@ -623,16 +777,33 @@ def commit_findings(push: PushAudit, commit: dict) -> list[str]:
     return findings
 
 
+DEFAULT_INCIDENT_LABEL = "priority:p0"
+
+
+def incident_labels(contract: dict) -> list[str]:
+    """#1932: la etiqueta de prioridad del incidente. La declara el consumer en `governed_path.incident_labels`;
+    sin ella, `priority:p0`."""
+    cfg = contract.get("governed_path") if isinstance(contract, dict) else None
+    declared = cfg.get("incident_labels") if isinstance(cfg, dict) else None
+    if declared is None:
+        return [DEFAULT_INCIDENT_LABEL]
+    if not isinstance(declared, list) or not declared or any(
+            not isinstance(name, str) or not name.strip() for name in declared):
+        fail("contract 'governed_path.incident_labels' must be a non-empty list of non-empty strings")
+    return [name.strip() for name in declared]
+
+
 def incident_report(event: dict, branch: str, commits: list[dict],
                     findings: list[str]) -> tuple[str, str]:
     before, after = push_range(event)  # #933: un dispatch no trae before/after de primer nivel
-    title = f"incident: push compliance violation on '{branch}' ({commits[0]['id'][:7]})"
+    title = f"[P0] incident: push compliance violation on '{branch}' ({commits[0]['id'][:7]})"
     body = ("Post-push detective (`check_push_compliance`), rama protegida por contrato: "
             f"{branch}\n\npusher: {event.get('pusher', {}).get('name', 'unknown')}\n"
             f"rango: {before}..{after}\n\n"
             + "\n\n".join(findings)
             + "\n\nTodo cambio entra en main mediante PR con checks verdes; verifique el origen "
-              "y cierre este incidente con su post-mortem (HR-21).")
+              "y cierre este incidente con su post-mortem (HR-21).\n\n"
+            + f"<!-- incident-sha: {commits[0]['id']} -->")
     return title, body
 
 
@@ -646,7 +817,8 @@ def audit(args: argparse.Namespace) -> int:
     # creada de cero sigue siendo duda (HR-3), y eso lo resuelve audit_event.
     _, branch = audit_identity(event)
     default_branch = event.get("repository", {}).get("default_branch")
-    if branch not in protected_branches(contract, default_branch):
+    protected = protected_branches(contract, default_branch)
+    if branch not in protected:
         print(f"SKIP: branch '{branch}' is not protected by contract; nothing to audit")
         return 0
     repo, commits = audit_event(event)
@@ -654,7 +826,7 @@ def audit(args: argparse.Namespace) -> int:
         commits = compare_commits(event, repo)
     required = required_checks(contract)
     tracker = tracker_branch(contract)
-    governed = governed_path_config(contract)
+    governed = governed_path_config(contract, protected)
     findings: list[str] = []
     _, after = push_range(event)
     covered, covering = merge_coverage(repo, branch, after)
@@ -667,7 +839,7 @@ def audit(args: argparse.Namespace) -> int:
               "carry a merged PR and green checks")
         return 0
     title, body = incident_report(event, branch, commits, findings)
-    url = gh_open_incident(repo, title, body)
+    url = gh_open_incident(repo, title, body, incident_labels(contract))
     for finding in findings:
         print(f"  VIOLATION  {finding.splitlines()[0]}")
     print(f"INCIDENT ISSUE: {url}")

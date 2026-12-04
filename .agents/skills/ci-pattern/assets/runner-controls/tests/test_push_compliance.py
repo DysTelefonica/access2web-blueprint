@@ -13,7 +13,12 @@ from pathlib import Path
 
 from _github_stub import github_stub, stub_env
 
-ASSET = Path(__file__).resolve().parent.parent / "check_push_compliance.py"
+ASSET_DIR = Path(__file__).resolve().parent.parent
+if str(ASSET_DIR) not in sys.path:
+    sys.path.insert(0, str(ASSET_DIR))
+import check_push_compliance  # noqa: E402  (el asset, importado en proceso)
+
+ASSET = ASSET_DIR / "check_push_compliance.py"
 REPO = "DysTelefonica/team-skills"
 SHA = "1f4e9a2c7b8d3e6f5a0c9b8d7e6f5a4c3b2d1e0f"
 BASE = "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d"
@@ -25,6 +30,12 @@ GOVERNED_MESSAGE = ("Merge PR #536 (governed merge)\n\n"
 WEB_MESSAGE = ("Merge pull request #373 from DysTelefonica/chore/366-adopt-issue-spec-canon-config\n\n"
                "ci(issue-spec): require canonical sections and document chain context "
                "(Closes #366, chain 4/4)")
+# #1873: la ronda de propagacion fusiona su PR con el commit de merge de GitHub
+# y lo firma la cuenta con la que corre la ronda: no es el actor gobernado ni
+# habla la firma «(governed merge)».
+PROP_BRANCH = "skill-fleet/cadete"
+PROPAGATION_MESSAGE = ("Merge pull request #629 from DysTelefonica/skill-fleet/cadete\n\n"
+                       "chore(skills): propagate the catalogue to the consumer")
 
 # #1124: los tres commits reales de cadete#599 -> cadete#629. Los shas completos
 # no hacen falta para el contrato; el prefijo publicado permite trazar el caso.
@@ -81,6 +92,42 @@ def governed_contract(actors: list | None = None) -> dict:
     return {**contract(), "governed_path": {
         "enabled": True,
         "actors": actors if actors is not None else ["github-actions[bot]"]}}
+
+
+def propagation_contract(branches: list | None = None) -> dict:
+    """Contrato con `governed_path.propagation_branches` declarado (#1873)."""
+    return {**contract(), "governed_path": {
+        "enabled": True,
+        "actors": ["github-actions[bot]"],
+        "propagation_branches": list(branches) if branches is not None else [PROP_BRANCH]}}
+
+
+def propagation_state(*, head_ref: str = PROP_BRANCH, base_ref: str = "main",
+                      merged_by: str = "ardelperal", head_repo: str = REPO,
+                      merge_sha: str | None = MERGE_SHA,
+                      message: str = PROPAGATION_MESSAGE, files: object = None) -> dict:
+    """Push a `main` cuya PR llega desde una rama de bot (#1873).
+
+    El fusionador es la cuenta de la ronda de propagacion (no esta en
+    `actors`) y el commit de merge es el de GitHub (no habla la firma
+    gobernada): sin la tercera ruta, esto es una violacion."""
+    state = base_state()
+    state["pulls"][SHA] = [{"number": 7, "merged": True, "merged_at": "2026-12-01T10:00:00Z",
+                            "user": {"login": "dys-agentes"}, "base": {"ref": base_ref}}]
+    state["pr_details"]["7"] = {"number": 7, "merged": True, "user": {"login": "dys-agentes"},
+                                 "merged_by": {"login": merged_by},
+                                 "head": {"ref": head_ref, "sha": SHA,
+                                          "repo": {"full_name": head_repo}},
+                                 "base": {"ref": base_ref, "sha": BASE},
+                                 "merge_commit_sha": merge_sha}
+    state["commits"][MERGE_SHA] = {"sha": MERGE_SHA, "parents": [{"sha": BASE}],
+                                   "commit": {"tree": {"sha": TREE_PR}, "message": message}}
+    # #1873 v2: la lista de ficheros del PR. Por defecto, solo payload del catálogo.
+    payload = [{"filename": ".agents/skills/ci-pattern/SKILL.md", "status": "modified"},
+               {"filename": ".team-skills.yaml", "status": "modified"},
+               {"filename": "AGENTS.md", "status": "modified"}]
+    state["pr_files"] = {"7": payload if files is None else files}
+    return state
 
 
 def merge_state(*, author: str, merged_by: str, message: str) -> dict:
@@ -764,6 +811,100 @@ class GovernedPathTests(unittest.TestCase):
                 self.assertIn("governed_path", proc.stdout + proc.stderr)
 
 
+class PropagationPathTests(unittest.TestCase):
+    """#1873: la PR que fusiona la ronda de propagacion no cumple ni la ruta del
+    actor ni la de la firma, asi que abria un incidente en cada ronda del
+    consumer (cadete#1398 y cadete#1410). Con `governed_path.propagation_branches`
+    declarado, el detective reconoce la via: la CABEZA es una rama de bot
+    declarada y la BASE es una rama protegida por el contrato."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+
+    def created_issue(self) -> dict:
+        state = json.loads((self.root / "state.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(state["created_issues"]), 1, state)
+        return state["created_issues"][0]
+
+    def test_a_propagation_pr_merged_by_the_round_does_not_open_incident(self) -> None:
+        """Caso 1: la PR de la ronda (cabeza `skill-fleet/cadete`, base `main`),
+        fusionada por la cuenta de la ronda y con el commit de merge de GitHub:
+        no abre incidente."""
+        state = propagation_state()
+        proc = run_gate(self.root, push_event(), propagation_contract(), state)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(proc.stderr, "")
+        stored = json.loads((self.root / "state.json").read_text(encoding="utf-8"))
+        self.assertEqual(stored["created_issues"], [])
+
+    def test_a_normal_pr_outside_the_governed_path_still_opens_incident(self) -> None:
+        """Caso 2: un PR normal, fusionado por una cuenta fuera de `actors` y sin
+        la firma gobernada, sigue abriendo incidente."""
+        state = propagation_state(head_ref="feature/1873", merged_by="otro-actor",
+                                  message=WEB_MESSAGE)
+        proc = run_gate(self.root, push_event(), propagation_contract(), state)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        issue = self.created_issue()
+        self.assertIn("outside the governed path", issue["body"])
+        self.assertIn("otro-actor", issue["body"])
+
+    def test_a_propagation_pr_without_a_resolvable_merge_is_not_a_green(self) -> None:
+        """Caso 3: sin commit de merge resoluble no hay via de propagacion que
+        medir: el detective no sale verde por duda, abre incidente."""
+        state = propagation_state(merge_sha=None)
+        proc = run_gate(self.root, push_event(), propagation_contract(), state)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        issue = self.created_issue()
+        self.assertIn("outside the governed path", issue["body"])
+
+    def test_without_the_declared_branches_a_propagation_pr_is_a_violation(self) -> None:
+        """Sin la clave el detective se comporta como antes: la PR de la ronda es
+        una violacion (retrocompatibilidad)."""
+        state = propagation_state()
+        proc = run_gate(self.root, push_event(), governed_contract(), state)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("outside the governed path", self.created_issue()["body"])
+
+    def test_a_branch_that_is_not_declared_is_a_violation(self) -> None:
+        """La lista es exacta: una rama de bot que el contrato no declara no
+        abre la puerta de la propagacion."""
+        state = propagation_state(head_ref="skill-fleet/otro")
+        proc = run_gate(self.root, push_event(), propagation_contract(), state)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("outside the governed path", self.created_issue()["body"])
+
+    def test_a_propagation_pr_from_a_fork_is_a_violation(self) -> None:
+        """La rama de la cabeza tiene que estar en el MISMO repositorio: un fork
+        con una rama de ese nombre no es la propagacion."""
+        state = propagation_state(head_repo="otro-owner/cadete")
+        proc = run_gate(self.root, push_event(), propagation_contract(), state)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("outside the governed path", self.created_issue()["body"])
+
+    def test_an_unusable_propagation_branches_fails_closed(self) -> None:
+        """HR-3: un contrato inservible es duda, no un verde (exit 2)."""
+        for bad in ("skill-fleet/cadete", [""], [None]):
+            with self.subTest(propagation_branches=bad):
+                contract_data = {**contract(), "governed_path": {
+                    "enabled": True, "actors": ["github-actions[bot]"],
+                    "propagation_branches": bad}}
+                proc = run_gate(self.root, push_event(), contract_data, base_state())
+                self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+                self.assertIn("propagation_branches", proc.stdout + proc.stderr)
+
+    def test_the_propagation_route_needs_the_base_to_be_a_protected_branch(self) -> None:
+        """La segunda condicion de la via: la base de la PR tiene que ser una
+        rama protegida por el contrato."""
+        cfg = {"propagation_branches": [PROP_BRANCH], "protected_branches": ["main"]}
+        pull = {"head": {"ref": PROP_BRANCH, "repo": {"full_name": REPO}},
+                "base": {"ref": "release"}, "merge_commit_sha": MERGE_SHA}
+        self.assertFalse(check_push_compliance.propagation_path(cfg, pull, REPO))
+        pull["base"]["ref"] = "main"
+        self.assertTrue(check_push_compliance.propagation_path(cfg, pull, REPO))
+
+
 def dispatch_event(before: object = BASE, after: object = SHA, **extra: object) -> dict:
     """#933: payload de `workflow_dispatch` con el rango en `inputs` (sin `commits` ni `before`)."""
     inputs = {"before": before, "after": after}
@@ -825,6 +966,180 @@ class DispatchRangeTests(unittest.TestCase):
         event["inputs"] = "before...after"
         proc = run_gate(self.root, event, contract(), base_state())
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+
+
+ASSETS = ".agents/skills/ci-pattern/assets/runner-controls/check_push_compliance.py"
+
+
+class PropagationPayloadTests(unittest.TestCase):
+    """#1873 v2 (coord 20261204T143954Z-11168): la ruta 3 de #1927 solo vale si TODOS los ficheros del PR
+    son payload y ninguno (ni por `filename` ni por `previous_filename`) cae bajo los assets del detective.
+    La lista se lee página a página y falla cerrado (exit 2) si viene truncada o ilegible."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+
+    def issues(self) -> list:
+        return json.loads((self.root / "state.json").read_text(encoding="utf-8"))["created_issues"]
+
+    def check(self, state: dict, code: int) -> subprocess.CompletedProcess:
+        proc = run_gate(self.root, push_event(), propagation_contract(), state)
+        self.assertEqual(proc.returncode, code, proc.stdout + proc.stderr)
+        return proc
+
+    def test_a_payload_round_passes_without_an_incident(self) -> None:
+        self.check(propagation_state(), 0)
+        self.assertEqual(self.issues(), [])
+
+    def test_a_file_outside_the_payload_opens_an_incident(self) -> None:
+        self.check(propagation_state(files=[{"filename": "docs/otra.md", "status": "modified"}]), 1)
+        self.assertEqual(len(self.issues()), 1)
+
+    def test_an_empty_diff_opens_an_incident(self) -> None:
+        self.check(propagation_state(files=[]), 1)
+        self.assertEqual(len(self.issues()), 1)
+
+    def test_a_fork_head_opens_an_incident(self) -> None:
+        self.check(propagation_state(head_repo="otro-owner/cadete"), 1)
+        self.assertEqual(len(self.issues()), 1)
+
+    def test_a_file_under_the_detective_assets_opens_an_incident(self) -> None:
+        self.check(propagation_state(files=[{"filename": ASSETS, "status": "modified"}]), 1)
+        self.assertEqual(len(self.issues()), 1)
+
+    def test_a_rename_out_of_the_detective_assets_opens_an_incident(self) -> None:
+        self.check(propagation_state(files=[{"filename": ".agents/skills/otra/x.py",
+                                             "previous_filename": ASSETS, "status": "renamed"}]), 1)
+        self.assertEqual(len(self.issues()), 1)
+
+    def test_a_rename_from_a_workflow_opens_an_incident(self) -> None:
+        self.check(propagation_state(files=[{"filename": ".agents/skills/x.yml",
+                                             "previous_filename": ".github/workflows/ci.yml",
+                                             "status": "renamed"}]), 1)
+        self.assertEqual(len(self.issues()), 1)
+
+    def test_a_rename_without_previous_filename_opens_an_incident(self) -> None:
+        self.check(propagation_state(files=[{"filename": ".agents/skills/x.yml", "status": "renamed"}]), 1)
+        self.assertEqual(len(self.issues()), 1)
+
+    def test_the_file_list_is_read_page_by_page(self) -> None:
+        page_one = [{"filename": f".agents/skills/p/{i}.md", "status": "modified"} for i in range(100)]
+        page_two = [{"filename": "docs/otra.md", "status": "modified"}]
+        state = propagation_state(files={"pages": [page_one, page_two]})
+        self.check(state, 1)
+        self.assertEqual(len(self.issues()), 1)
+
+    def test_a_truncated_list_at_the_api_cap_fails_closed(self) -> None:
+        full = [{"filename": f".agents/skills/p/{i}.md", "status": "modified"} for i in range(100)]
+        state = propagation_state(files={"pages": [full] * 30})
+        self.check(state, 2)
+        self.assertEqual(self.issues(), [])
+
+    def test_an_unreadable_file_list_fails_closed(self) -> None:
+        state = propagation_state()
+        del state["pr_files"]["7"]
+        self.check(state, 2)
+        self.assertEqual(self.issues(), [])
+
+
+def violation_state() -> dict:
+    """Push directo a main sin PR: el detective abre incidente (#1932 eslabón 1)."""
+    state = base_state()
+    state["pulls"][SHA] = []
+    state["compare"] = {"total_commits": 1,
+                        "commits": [{"sha": SHA, "commit": {"author": {"name": "Dev A"}}}]}
+    return state
+
+
+def state_after(root: Path) -> dict:
+    return json.loads((root / "state.json").read_text(encoding="utf-8"))
+
+
+class IncidentPriorityTests(unittest.TestCase):
+    """#1932 eslabón 1 (coord 20261204T153508Z-5831): el incidente de push sale como P0.
+
+    La etiqueta sale de `incident_labels` del contrato del consumer; si no la declara, `priority:p0`.
+    El cuerpo lleva el marcador `incident-sha` legible por máquina. Si no puede etiquetar, falla cerrado."""
+class PropagationPathTricksTests(unittest.TestCase):
+    """Seguimiento de #1873 (coord 20261204T150014Z-20847): trucos de ruta hacia los assets del detective,
+    exactamente 100 ficheros con una segunda página vacía, y una segunda página mal formada (exit 2, sin issue)."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+
+    def created(self) -> list:
+        return json.loads((self.root / "state.json").read_text(encoding="utf-8"))["created_issues"]
+
+    def test_the_incident_carries_the_default_p0_label_and_the_sha_marker(self) -> None:
+        proc = run_gate(self.root, push_event(), governed_contract(), violation_state())
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        issue = self.created()[0]
+        self.assertEqual(issue["labels"], ["priority:p0"])
+        self.assertIn(f"<!-- incident-sha: {SHA} -->", issue["body"])
+
+    def test_the_consumer_contract_declares_the_incident_label(self) -> None:
+        contract = {**governed_contract(), "governed_path": {**governed_contract()["governed_path"],
+                                                             "incident_labels": ["sev0"]}}
+        proc = run_gate(self.root, push_event(), contract, violation_state())
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(self.created()[0]["labels"], ["sev0"])
+
+    def test_an_issue_that_ignores_the_labels_is_labelled_by_the_separate_call(self) -> None:
+        # #1932 (revisión): la API ignora `labels` sin error. Si la respuesta no trae la etiqueta, se pide
+        # POST /issues/{n}/labels. Aquí esa segunda llamada funciona: el incidente queda con prioridad.
+        state = violation_state()
+        state["issue_ignores_labels"] = True
+        proc = run_gate(self.root, push_event(), governed_contract(), state)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(state_after(self.root)["label_edits"][-1]["label"], "priority:p0")
+
+    def test_an_issue_that_cannot_be_labelled_fails_closed_naming_its_url(self) -> None:
+        # #1932 (revisión): ni la respuesta trae la etiqueta ni la llamada a /labels la aplica: sale 2 y nombra
+        # la URL del incidente creado, que queda sin prioridad.
+        state = violation_state()
+        state["issue_ignores_labels"] = True
+        state["fail_label_add"] = True
+        proc = run_gate(self.root, push_event(), governed_contract(), state)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("https://github.com/", proc.stdout + proc.stderr)
+        self.assertIn("sin prioridad", proc.stdout + proc.stderr)
+    def issues(self) -> list:
+        return json.loads((self.root / "state.json").read_text(encoding="utf-8"))["created_issues"]
+
+    def test_path_tricks_into_the_detective_assets_open_an_incident(self) -> None:
+        tricks = [
+            ".agents/skills/ci-pattern/assets/runner-controls/check_push_compliance.py",
+            ".agents/skills//ci-pattern/assets/x.py",
+            ".agents/skills/./ci-pattern/assets/x.py",
+            ".agents/skills/ci-pattern/assets/../assets/x.py",
+            ".agents/skills/CI-PATTERN/Assets/x.py",
+            ".agents/skills/ci-pattern/assets",
+        ]
+        for path in tricks:
+            with self.subTest(path=path):
+                self.root = Path(tempfile.mkdtemp())
+                state = propagation_state(files=[{"filename": path, "status": "modified"}])
+                proc = run_gate(self.root, push_event(), propagation_contract(), state)
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                self.assertEqual(len(self.issues()), 1)
+
+    def test_exactly_100_files_with_an_empty_second_page_is_the_full_list(self) -> None:
+        full = [{"filename": f".agents/skills/p/{i}.md", "status": "modified"} for i in range(100)]
+        state = propagation_state(files={"pages": [full, []]})
+        proc = run_gate(self.root, push_event(), propagation_contract(), state)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(self.issues(), [])
+
+    def test_a_malformed_second_page_fails_closed_without_an_issue(self) -> None:
+        full = [{"filename": f".agents/skills/p/{i}.md", "status": "modified"} for i in range(100)]
+        state = propagation_state(files={"pages": [full, [{"filename": 7}]]})
+        proc = run_gate(self.root, push_event(), propagation_contract(), state)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertEqual(self.issues(), [])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,41 @@
+# Plantilla del detective post-push (#1932, eslabón 3). Copiar al consumer como
+# .github/workflows/push-compliance.yml. La lógica está en check_push_compliance.py: este workflow
+# solo lo llama sobre el evento del push que lo disparó.
+#
+# Detección por push: un push a main siempre dispara este workflow. Sin cron: cada ejecución audita
+# un push completo, y un cron sin estado solo vería el último commit (#1932). Si el runner está caído
+# más de 24 h, el hueco lo cubre el auditor con estado (seguimiento #1940) o el detective de
+# main-pr-only; ver el README de prerelease.
+#
+# Runner: vars.CI_DETECTIVE_RUNNER (etiqueta de un runner propio; en un repo privado de org gratis
+# conviene uno, porque los minutos se comparten con toda la CI). Sin la variable, ubuntu-latest.
+name: "push a main: compliance (#1932)"
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  actions: read
+
+jobs:
+  push-compliance:
+    runs-on: ${{ vars.CI_DETECTIVE_RUNNER || 'ubuntu-latest' }}
+    steps:
+      # #1932 (revisión): el detective y su contrato salen del commit ANTERIOR al push. Así un push que
+      # modifique check_push_compliance.py o host-contract.json no se juzga con su propia versión.
+      - name: Copia del detective y del contrato (commit previo al push)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.before }}
+          path: detective
+      - name: Auditar el push contra el contrato (fallo cerrado)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          python detective/.agents/skills/ci-pattern/assets/runner-controls/check_push_compliance.py
+          --event "$GITHUB_EVENT_PATH"
+          --contract detective/.github/host-contract.json
