@@ -44,6 +44,8 @@ Tres tablas con clave y **tres relaciones encadenadas**: `TbAplicacionesVersione
 
 ## `Tareas_datos1`
 
+**Pasa a PostgreSQL** (decisión 30 de la [épica](../epica-coexistencia-postgresql.md), 2026-12-04): ningún backend se queda en Access. La aplicación Tareas sigue fuera del paso a la web.
+
 | Propia | Filas | Clave primaria |
 |---|---|---|
 | `TbCorreosEnviados` | 1 620 | **Ninguna** |
