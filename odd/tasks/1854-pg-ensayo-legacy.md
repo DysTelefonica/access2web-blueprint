@@ -60,11 +60,9 @@ PostgreSQL en Docker en este equipo, con las tablas de cada backend en `<backend
 
 ## Pendiente de pasar a Engram
 
-Se copia a Engram cuando vuelva a responder y se borra de aquí en la misma PR. Proyecto `access2web-blueprint`.
-
-| Entrada | Tipo | topic_key propuesto |
-|---|---|---|
-| L17 certificación autónoma y procedimiento de #1854 | decision | `pg-ensayo/certificacion-autonoma` |
-| L18 contrato de Automatización e inventario | decision | `automatizacion/contrato-certificacion-pg` |
-| L19 decisión 30, ningún backend en Access | decision | `migracion/decision-30-ningun-backend-access` |
-| L17 `psql -U a2w_ensayo` sin contraseña; `$POSTGRES_USER` vacío dentro de `wsl sh -c` | discovery | `pg-ensayo/psql-en-contenedor` |
+Nada pendiente. Las entradas que se guardaron aquí mientras Engram no respondía (L17-L20) ya están en Engram, en el proyecto `access2web-blueprint`, desde el 2026-12-04 (#1975):
+- 37768: certificación autónoma;
+- 38225: contrato de Automatización;
+- 38226: decisiones 30 y 31;
+- 38224: arreglo de Engram;
+- 38209: refresco de la copia de referencia.
