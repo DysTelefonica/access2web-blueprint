@@ -218,9 +218,14 @@ def tool(script: str, *args: str, dsn: str | None = None) -> subprocess.Complete
     )
 
 
-def plan(folder: Path) -> tuple[int, str, str]:
-    result = tool("make_shims.py", str(folder))
-    return result.returncode, result.stdout, result.stderr
+def planner(dsn: str):
+    """make_shims.py dry run on a folder, with the same DSN as the other steps (#1944)."""
+
+    def plan(folder: Path) -> tuple[int, str, str]:
+        result = tool("make_shims.py", str(folder), dsn=dsn)
+        return result.returncode, result.stdout, result.stderr
+
+    return plan
 
 
 def rehearse(pg, args, folder: Path, dsn: str, names: list[str], secrets: tuple) -> list:
@@ -229,7 +234,7 @@ def rehearse(pg, args, folder: Path, dsn: str, names: list[str], secrets: tuple)
         refuse_shared_database(pg)
     folder.mkdir(parents=True, exist_ok=True)
     copy_backends(args.referencia, folder, names)
-    close_links(folder, args.referencia, plan)
+    close_links(folder, args.referencia, planner(dsn))
     schemas = {b: default_schema(b) for b in backends_in(folder)}
     erds = {b: args.erd_dir / b / "erd.json" for b in schemas}
     absent = [str(path) for path in erds.values() if not path.is_file()]
@@ -289,7 +294,8 @@ def run(args: argparse.Namespace) -> int:
     if args.dry_run:
         with tempfile.TemporaryDirectory(prefix="a2w-ensayo-app-") as scratch:
             copy_backends(args.referencia, Path(scratch), names)
-            close_links(Path(scratch), args.referencia, plan)
+            # The application database may not exist yet: plan against the base one.
+            close_links(Path(scratch), args.referencia, planner(dsn))
             backends = backends_in(Path(scratch))
         print(f"folder: {folder}")
         for backend in backends:
