@@ -80,6 +80,22 @@ def test_the_tools_get_the_dsn_with_only_the_database_changed() -> None:
     }
 
 
+def test_the_plan_step_gets_the_dsn_like_the_other_steps(monkeypatch, tmp_path: Path) -> None:
+    # #1944: with the DSN read from pgensayo.env, PGENSAYO_DSN is not in the
+    # environment, so make_shims.py's plan must receive it explicitly.
+    module = _app()
+    calls = []
+
+    def fake_tool(script, *args, dsn=None):
+        calls.append((script, args, dsn))
+        return module.subprocess.CompletedProcess([script], 0, "out", "")
+
+    monkeypatch.setattr(module, "tool", fake_tool)
+    dsn = "host=127.0.0.1 port=25432 dbname=a2w_condor user=a2w_ensayo password=x"
+    assert module.planner(dsn)(tmp_path) == (0, "out", "")
+    assert calls == [("make_shims.py", (str(tmp_path),), dsn)]
+
+
 @pytest.mark.parametrize(
     "base",
     [r"\\servidor\datos", r"C:\00repos\access2web-datos", r"c:/00repos/access2web-datos/sub"],
