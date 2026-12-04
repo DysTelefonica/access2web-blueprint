@@ -66,8 +66,11 @@ def _route(method: str, path: str, query: dict, body: dict, state: dict, base: s
         state["created_issues"].append({"title": body.get("title", ""), "body": body.get("body", ""),
                                         "labels": body.get("labels", [])})
         repo = path[len("repos/"):-len("/issues")]
+        # #1932 (revisión): la API ignora `labels` sin error si el token no puede ponerlas. Fixture
+        # `issue_ignores_labels`: la respuesta no trae labels aplicadas.
+        applied = [] if state.get("issue_ignores_labels") else body.get("labels", [])
         return 201, {"number": 42, "html_url": f"https://github.com/{repo}/issues/42",
-                     "title": body.get("title", "")}, {}
+                     "title": body.get("title", ""), "labels": [{"name": n} for n in applied]}, {}
     if method == "POST" and path == "graphql":
         if state.get("graphql_error"):
             return 502, {"message": "graphql_error fixture"}, {}
@@ -132,7 +135,7 @@ def _route(method: str, path: str, query: dict, body: dict, state: dict, base: s
             action = "remove"
         attempt = {"action": action, "number": number, "label": label}
         state.setdefault("label_attempts", []).append(attempt)
-        if number in state.get("fail_edit", []):
+        if number in state.get("fail_edit", []) or (method == "POST" and state.get("fail_label_add")):
             return 422, {"message": "Validation Failed"}, {}
         state.setdefault("label_edits", []).append(attempt)
         return 200, ([{"name": label}] if action == "add" else []), {}
@@ -239,6 +242,19 @@ def _route(method: str, path: str, query: dict, body: dict, state: dict, base: s
             return state["compare_errors"][spec], {"message": "compare_errors fixture"}, {}
         default = state.get("compare", {"total_commits": 0, "commits": [], "files": [], "behind_by": 0})
         return 200, state.get("compares", {}).get(spec, default), {}
+    if "/pulls/" in path and path.split("?")[0].endswith("/files"):
+        # #1873 v2: ficheros de un PR (`pr_files` por numero); sin fixture, 404. `{"pages": [...]}`
+        # sirve una pagina por entrada encadenada con `Link`, como la API.
+        route = path.split("?")[0]
+        files = state.get("pr_files", {}).get(route.rsplit("/", 2)[1])
+        if files is None:
+            return 404, {"message": "Not Found"}, {}
+        if isinstance(files, dict) and "pages" in files:
+            number = int(query.get("page", ["1"])[0])
+            headers = ({"Link": f'<{base}/{route}?per_page=100&page={number + 1}>; rel="next"'}
+                       if number < len(files["pages"]) else {})
+            return 200, files["pages"][number - 1] if 0 < number <= len(files["pages"]) else [], headers
+        return 200, files, {}
     if "/pulls/" in path:
         detail = state["pr_details"].get(path.rsplit("/pulls/", 1)[1])
         return (404, {"message": "Not Found"}, {}) if detail is None else (200, detail, {})

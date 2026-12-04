@@ -1,0 +1,3 @@
+type: patch
+
+La ruta de la ronda de propagación de #1927 se endurece (#1873 v2): un merge de una rama de propagación solo queda fuera de incidente si TODOS los ficheros del PR son payload del catálogo y ninguno (ni por `filename` ni por `previous_filename`) cae bajo `.agents/skills/ci-pattern/assets/`. Un merge a mano que toque los ficheros del propio detective abre incidente aunque el resto sea payload. La lista de ficheros se lee página a página; si viene truncada o es ilegible, falla cerrado (exit 2). Condición del dueño (coord 20261204T134139Z-12372): el riesgo residual no se acepta tal cual.

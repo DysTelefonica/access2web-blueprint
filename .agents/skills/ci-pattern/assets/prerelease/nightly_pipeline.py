@@ -343,6 +343,18 @@ def evaluate(args: argparse.Namespace) -> tuple[bool, str]:
     return decide(run_sha, main_sha, mapped, REQUIRED_JOBS, args.pending_migrations)
 
 
+def _check_incidents(repo: str, candidate: str, deployed: str | None) -> tuple[int, str]:
+    """Incidentes P0 abiertos sobre el candidato (#1932): ``open_incidents.check``, cargado por ruta."""
+    path = Path(__file__).resolve().parent / "open_incidents.py"
+    spec = importlib.util.spec_from_file_location("nightly_pipeline_open_incidents", str(path))
+    if not path.is_file() or spec is None or spec.loader is None:
+        return 2, f"RETENIDO: {path} no disponible: no se puede decidir el despliegue"
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module.check(module.rest_api, repo, candidate, deployed)
+
+
 def evaluate_candidate(args: argparse.Namespace, candidate: str, main_sha: str, jobs: dict) -> tuple[bool, str]:
     """El gate con candidato: en la historia de la punta, descendiente de la desplegada y en verde."""
     try:
@@ -356,6 +368,9 @@ def evaluate_candidate(args: argparse.Namespace, candidate: str, main_sha: str, 
     except ReadError as exc:
         return False, (f"could not read the nightly state: {exc}. Unlock with: "
                        f"redispatch_nightly.py --repo {args.repo}")
+    code, message = _check_incidents(args.repo, candidate, deployed)
+    if code != 0:
+        return False, message
     ok, reason = check_jobs(jobs, REQUIRED_JOBS, args.pending_migrations)
     return (ok, f"{reason} on {candidate[:12]}") if ok else (ok, reason)
 

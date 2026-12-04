@@ -1,0 +1,3 @@
+type: minor
+
+El incidente de push fuera del camino gobernado sale como P0 (#1932, eslabón 1): lleva la etiqueta de prioridad (`priority:p0` por defecto, o la que declare el consumer en `governed_path.incident_labels`), el prefijo `[P0]` en el título y un marcador `incident-sha` en el cuerpo, legible por máquina. La API ignora `labels` sin error si el token no puede ponerlas: el detective lee las labels de la respuesta y, si faltan, las pide con `POST /issues/{n}/labels`; si eso también falla, sale con 2 y nombra la URL del incidente sin prioridad. El guard de force-push usa la misma etiqueta declarada y el mismo formato.

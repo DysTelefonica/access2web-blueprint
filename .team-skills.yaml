@@ -1,4 +1,4 @@
-# Auto-generado por propagate-team-skills.ps1 (catalog @ bff408b4b750167abef1ea1d54a337a4eec46583).
+# Auto-generado por propagate-team-skills.ps1 (catalog @ 2df12a694634f3693817332920795195aa01c6f8).
 # La lista include_skills se regenera en cada corrida; los demas campos
 # se preservan del manifest previo para no pisar hand-edits del consumer.
 project_type: web

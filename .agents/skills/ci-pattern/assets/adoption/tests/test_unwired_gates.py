@@ -200,9 +200,10 @@ class HrCitingGateTests(unittest.TestCase):
             "HR-58",
         )
         # #1844: nueve HR citan la ruta completa de este gate; antes salía solo HR-53.
+        # #1924 (HR-94) cita la ruta del gate: la expectativa suma HR-94.
         self.assertEqual(
             CLI._hr_citing_gate(SKILL_ROOT, "assets/pr-contract/check_pr_contract.py"),
-            "HR-14, HR-34, HR-53, HR-54.1, HR-54.11, HR-64, HR-84, HR-88, HR-93",
+            "HR-14, HR-34, HR-53, HR-54.1, HR-54.11, HR-64, HR-84, HR-88, HR-93, HR-94",
         )
 
     def test_gate_sin_ninguna_cita_no_inventa_hr(self):

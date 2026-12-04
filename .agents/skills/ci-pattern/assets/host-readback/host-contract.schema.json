@@ -100,6 +100,11 @@
         "merge_marker": {
           "type": "string",
           "description": "Opcional. Regex que debe casar con la primera linea del mensaje del commit de merge. Por defecto `^Merge PR #\\d+ \\(governed merge\\)$`, la firma que emite el merge gobernado. Una regex que no compila hace fallar cerrado el contrato."
+        },
+        "propagation_branches": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "description": "Opcional (#1873). Ramas de bot cuya PR llega a una rama protegida por la ronda de propagacion: el detective post-push las acepta como tercera ruta del camino gobernado. Exige la cabeza declarada Y una base protegida por el contrato, en el mismo repositorio, con commit de merge resoluble. Sin la clave, o con la lista vacia, el detective se comporta como antes."
         }
       },
       "additionalProperties": false

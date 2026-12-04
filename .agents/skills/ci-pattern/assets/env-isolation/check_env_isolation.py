@@ -56,6 +56,7 @@ or malformed allowlist, empty subject — a tree with no suite files).
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import re
 import sys
@@ -213,6 +214,13 @@ class GateError(Exception):
     """A condition the gate refuses to interpret; maps to exit 2."""
 
 
+class AllowlistExemptionError(GateError):
+    """#1853: una exención de la allowlist inválida; el mensaje lo compone la clase (TRY003)."""
+
+    def __init__(self, where: str, problem: str) -> None:
+        super().__init__(f"{where}: {problem}")
+
+
 class Scan:
     """Context of one scan: the allowlist, the blocking findings, and the evidence
     of the second direction (#1030) — the names read with a literal key, and
@@ -259,7 +267,60 @@ def load_allowlist(path: str) -> tuple:
             isinstance(x, str) and x.startswith(".") for x in excluded):
         raise GateError('"excluded_extensions" must be a list of extensions '
                         'starting with "." (explicit exclusion of a language)')
-    return set(doc["env_vars"]), set(excluded), load_dotenv_data(doc)
+    dotenv = load_dotenv_data(doc)
+    validate_exemptions(doc)
+    return set(doc["env_vars"]), set(excluded), dotenv
+
+
+#: Superficies que una exención puede ampliar (HR-33, #1853).
+EXEMPTION_SURFACES = ("env_vars", "excluded_extensions", "dotenv_data_files")
+
+
+def exemption_identity():
+    """La identidad de una exención (HR-33) se mide con la misma función que
+    check_exemptions.py, cargada por ruta: el skill se vendoriza entero, así que el
+    hermano está ahí. Si falta, la carga falla cerrada (HR-3), sin una copia."""
+    path = Path(__file__).resolve().parents[1] / "exemptions" / "check_exemptions.py"
+    if not path.is_file():
+        raise AllowlistExemptionError(str(path), "falta: la identidad de las exenciones (HR-33) se mide con check_exemptions.py")
+    spec = importlib.util.spec_from_file_location("check_exemptions_identity", str(path))
+    if spec is None or spec.loader is None:
+        raise AllowlistExemptionError(str(path), "no se puede cargar")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.has_identity
+
+
+#: Forma válida del `element` de una exención, por superficie (#1853).
+EXEMPTION_ELEMENT_SHAPE = {
+    "env_vars": re.compile(r"[A-Za-z_][A-Za-z0-9_]*"),
+    "excluded_extensions": re.compile(r"\.[A-Za-z0-9]+"),
+    "dotenv_data_files": re.compile(r"[^/\\\\].*"),
+}
+
+
+def validate_exemptions(doc):
+    """#1853: cada exención declarada tiene superficie conocida, un `element` con la
+    forma de su superficie y una identidad verificable (HR-33). Un element que no
+    está en la allowlist no cubre nada: el gate lo sigue marcando; no es entrada
+    mal formada. Sin `exemptions` no cambia nada; una entrada inválida sale 2."""
+    entries = doc.get("exemptions")
+    if entries is None:
+        return
+    if not isinstance(entries, list):
+        raise AllowlistExemptionError("exemptions", "must be a list of {surface, element, exemption} objects")
+    has_identity = exemption_identity()
+    for index, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            raise AllowlistExemptionError(f"exemptions[{index}]", "must be an object")
+        surface, element = entry.get("surface"), entry.get("element")
+        where = f'exemptions[{index}] ({surface!r}, {element!r})'
+        if surface not in EXEMPTION_SURFACES:
+            raise AllowlistExemptionError(where, f"unknown surface; must be one of {list(EXEMPTION_SURFACES)}")
+        if not isinstance(element, str) or not EXEMPTION_ELEMENT_SHAPE[surface].fullmatch(element):
+            raise AllowlistExemptionError(where, f"element has no valid shape for surface {surface!r}")
+        if not has_identity(entry.get("exemption")):
+            raise AllowlistExemptionError(where, 'exemption without verifiable identity (identidad verificable, HR-33): needs a non-empty "actor" or a positive "issue"')
 
 
 def load_dotenv_data(doc: dict) -> dict:

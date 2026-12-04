@@ -25,8 +25,11 @@ script con tests, no un turno de modelo.
 `plan` dice DEPLOY solo si se cumplen, en este orden:
 
 1. El perfil `.github/prerelease.json` es esquema 1 y `enabled` es `true`.
-2. El SHA que construyó la ejecución es la cabeza actual de `main`. Si `main` se ha
-   movido, retiene y dice que hay que relanzar.
+2. El SHA que construyó la ejecución es el candidato que eligió el job `candidate` (#1724):
+   el verde más reciente de `main` que es antepasado de la punta y desciende de la revisión
+   desplegada. Sin ese verde, el candidato es la punta y la noche la prueba: el deploy solo
+   sale si los seis jobs están en verde sobre ese sha (la noche verde es la única puerta del
+   deploy). Build, pruebas, `plan` y `deploy` trabajan sobre el mismo sha.
 3. Los seis jobs requeridos (`build`, `e2e-full`, `integration`, `upgrade-path`,
    `trivy`, `security-deep`) están en `success`. Un job que falta o no terminó retiene.
 4. No hay migraciones pendientes. La canalización nunca aplica una sola (perfil,
@@ -145,3 +148,52 @@ idempotente. Lo lee `night-runner.pins` (las versiones de Python y Node de la CI
 ## Instantánea (`snapshot.py`, slice 4)
 
 `snapshot.py --snapshot <json>` valida la instantánea de la noche. Sale 0 si cumple el contrato; 2 si no, nombrando la clave o el campo, sin traceback. Lo usa el informe antes de renderizar.
+
+## Política del environment `production` (#1930)
+
+El paso que registra el deployment del candidato crea un deployment con `ref` = SHA. Si el environment `production` tiene una política de ramas o tags de despliegue, GitHub puede rechazarlo. En ese caso el paso falla después del despliegue real y la noche queda en rojo. Es lo esperado: se ve y se arregla la política del environment; no se relaja el paso.
+
+## Incidentes P0 que bloquean el despliegue (#1932, eslabón 2)
+
+`open_incidents.py check --sha SHA [--since DEPLOY_SHA]` decide si un candidato
+puede desplegarse. Lee las issues abiertas con ALGUNA de las etiquetas de prioridad, la unión de las del contrato del
+commit desplegado (`--since`; en el primer despliegue, el del candidato), las del contrato del candidato (siempre se
+lee) y `priority:p0`, leídos por la API `contents/.github/host-contract.json?ref=` (`governed_path.incident_labels`).
+Hace una consulta por etiqueta (`labels=a,b` en GitHub exige TODAS) y deduplica por número de issue. Por cada una, el marcador
+`<!-- incident-sha: SHA -->` que deja el detective. Bloquea si ese commit es antepasado del candidato y,
+con `--since`, si todavía no es antepasado del último deploy (es decir, se introdujo después).
+
+Códigos de salida: `0` sin bloqueo (puede haber avisos), `1` bloqueado (nombra la URL del incidente), `2` no se
+puede decidir (lectura fallida, incluida la del contrato, página que no es una lista, o más de 10 páginas llenas). Un 2 retiene el despliegue;
+nunca libera a ciegas. Requiere `REPO` en el entorno (o `--repo-env`).
+
+Reglas que fija #1932 (revisión):
+
+- **Sin marcador no decide.** `priority:p0` la puede poner cualquiera. Una issue con la etiqueta pero sin
+  `incident-sha` no bloquea: el helper imprime un `AVISO` con su URL y sigue.
+- **Un incidente ya desplegado no bloquea el siguiente deploy.** Con `--since`, un incidente cuyo commit ya es
+  antepasado del último deploy queda fuera del bloqueo. Se resuelve en su propia issue, no en el siguiente deploy.
+- **Paginación.** Pide `page=N` hasta una página corta; el tope es 10 páginas llenas (1.000 issues abiertas con la
+  etiqueta), y por encima falla cerrado.
+
+## Detective post-push en el consumer (#1932, eslabón 3)
+
+La plantilla `runner-controls/push-compliance.template.yml` corre `check_push_compliance.py` sobre el evento del push.
+Se copia al consumer como `.github/workflows/push-compliance.yml`.
+
+1. **La detección es por push.** Cada push a `main` dispara el detective sobre ese push, con `GITHUB_EVENT_PATH`.
+2. **El hueco que queda:** un workflow deshabilitado, o un runner caído más de 24 h. GitHub guarda el job en cola
+   hasta 24 h; después se pierde. El respaldo es el detective de `main-pr-only` o el auditor con estado, seguimiento
+   **#1940**, pendiente. No hay cron: un cron sin estado solo vería el último commit y dejaría sin auditar un push de varios.
+3. **El coste es una ejecución por push** a `main`. Con `vars.CI_DETECTIVE_RUNNER` se usa un runner propio; en un repo
+   privado de org gratis los minutos de GitHub (2.000/mes) se comparten con toda la CI del repo.
+
+Adopte primero los assets de ci-pattern en un PR y la plantilla push-compliance en otro posterior. Si llegan en el mismo merge, el primer push falla cerrado porque el commit anterior no trae el detective.
+
+## Pipeline nocturno: comprobación de incidentes
+
+El gate `plan --candidate` y el job `deploy` llaman a este helper sobre el candidato: un incidente P0 abierto que
+contiene su historia retiene el despliegue (`HOLD`), y un error de lectura también retiene. El gate y el deploy
+ejecutan la copia del helper de la revisión desplegada (checkout con `path: deployed`; la del candidato en el primer
+despliegue), no la del candidato. La etiqueta de prioridad es la unión del contrato desplegado, el del candidato y
+`priority:p0`, leídos por la API; si la lectura de cualquiera falla, retiene.

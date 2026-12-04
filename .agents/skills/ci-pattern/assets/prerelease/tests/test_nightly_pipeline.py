@@ -6,6 +6,7 @@ apunta a el), no con el CLI `gh`: el runner del consumer no lo trae. El PATH va
 vacio en todas las pruebas, asi que un `gh` presente en la maquina no puede
 salvarla.
 """
+import base64
 import json
 import subprocess
 import sys
@@ -31,7 +32,8 @@ JOBS_PATH = f"{RUN_PATH}/jobs"
 RUNS_PATH = f"repos/{REPO}/actions/runs"
 #: La revision desplegada en produccion y un sha verde mas antiguo que la punta.
 DEPLOYED = "5c4b3a2918f7e6d5c4b3a291807f6e5d4c3b2a19"
-CANDIDATE = "2b1a0918273645546372819aabbccddeeff0011"
+CANDIDATE = "2b1a0918273645546372819aabbccddeeff00112"  # 40 hex: open_incidents exige SHA completo
+INCIDENT = "7" * 40
 
 
 def jobs_payload(conclusions: dict) -> dict:
@@ -102,6 +104,9 @@ def candidate_state(runs=None, compares=None, deployed=DEPLOYED, jobs=None) -> d
     state["deployments"] = [{"id": 7, "sha": deployed, "environment": "production"}]
     state["deployment_statuses"] = {"7": [{"state": "success"}]}
     state["compares"] = {} if compares is None else compares
+    # #1932: el contrato del commit desplegado, por /contents/; sin etiqueta propia vale priority:p0.
+    state["workflow_files"] = {".github/host-contract.json": {
+        "content": base64.b64encode(b"{}").decode(), "encoding": "base64"}}
     return state
 
 
@@ -430,7 +435,7 @@ class PlanCandidateTest(unittest.TestCase):
         self.profile = Path(tmp.name) / "prerelease.json"
         self.profile.write_text(json.dumps(PROFILE_OK), encoding="utf-8")
 
-    def plan(self, state: dict, pending: str = "0"):
+    def plan(self, state: dict, pending: str = "0", extra: tuple = ()):
         """Ejecuta `plan --candidate` contra el servidor stub; devuelve (proceso, llamadas)."""
         with tempfile.TemporaryDirectory() as tmp:
             state_file = Path(tmp) / "state.json"
@@ -438,10 +443,19 @@ class PlanCandidateTest(unittest.TestCase):
                 env = stub_env(base)
                 env["PATH"] = ""
                 args = ["plan", "--repo", REPO, "--run", str(RUN), "--profile", str(self.profile),
-                        "--pending-migrations", pending, "--candidate", CANDIDATE]
+                        "--pending-migrations", pending, "--candidate", CANDIDATE, *extra]
                 proc = subprocess.run([sys.executable, str(ASSET), *args], env=env,  # noqa: S603
                                       capture_output=True, text=True, encoding="utf-8", timeout=60)
                 return proc, list(state["calls"])
+
+    def test_without_a_green_ancestor_the_gate_still_needs_the_six_green(self) -> None:
+        # #1724 (bloqueo B): sin antepasado verde el candidato es la punta; el gate exige igualmente
+        # los seis jobs requeridos en verde sobre ese sha.
+        state = candidate_state(compares=compares((SHA, CANDIDATE, "behind"), (DEPLOYED, CANDIDATE, "ahead")))
+        state["api"][JOBS_PATH] = jobs_payload({**GREEN, "security-deep": "failure"})
+        proc, _ = self.plan(state)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("security-deep=failure", proc.stdout)
 
     def test_the_gate_table(self) -> None:
         for name, cmp, jobs, pending, code, reason in GATE_CASES:
@@ -451,6 +465,67 @@ class PlanCandidateTest(unittest.TestCase):
                 proc, _ = self.plan(state, pending=pending)
                 self.assertEqual(proc.returncode, code, proc.stdout + proc.stderr)
                 self.assertIn(reason, proc.stdout.splitlines()[-1])
+
+    def test_an_open_p0_incident_in_the_candidate_history_holds(self) -> None:
+        # #1932: el incidente (marcador) es antepasado del candidato y no del ultimo deploy: HOLD.
+        proc, _ = self.plan(self.incident_state("priority:p0"))
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertTrue(proc.stdout.startswith("HOLD: "), proc.stdout)
+        self.assertIn(f"https://github.com/{REPO}/issues/7", proc.stdout)
+
+    def test_an_unreadable_incident_list_holds(self) -> None:
+        state = candidate_state(compares=compares((SHA, CANDIDATE, "behind"), (DEPLOYED, CANDIDATE, "ahead")))
+        state["issue_list_error"] = True
+        proc, _ = self.plan(state)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("RETENIDO", proc.stdout)
+
+    def incident_state(self, label: str) -> dict:
+        state = candidate_state(compares=compares(
+            (SHA, CANDIDATE, "behind"), (DEPLOYED, CANDIDATE, "ahead"),
+            (INCIDENT, CANDIDATE, "ahead"), (INCIDENT, DEPLOYED, "diverged")))
+        state["issue_list"] = [{
+            "number": 7, "html_url": f"https://github.com/{REPO}/issues/7", "state": "open",
+            "body": f"<!-- incident-sha: {INCIDENT} -->", "labels": [{"name": label}]}]
+        return state
+
+    def contract(self, state: dict, payload) -> None:
+        """El contrato del commit desplegado, servido por /contents/ del stub (#1932)."""
+        entry = {"content": base64.b64encode(json.dumps(payload).encode()).decode(), "encoding": "base64"}
+        state["workflow_files"] = {".github/host-contract.json": entry}
+
+    def test_the_default_label_still_holds_when_the_contract_declares_another(self) -> None:
+        # #1942 (coord): la etiqueta por defecto siempre cuenta; el contrato AMPLÍA, no sustituye.
+        state = self.incident_state("priority:p0")
+        self.contract(state, {"governed_path": {"incident_labels": ["sev0"]}})
+        proc, _ = self.plan(state)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertTrue(proc.stdout.startswith("HOLD: "), proc.stdout)
+        self.assertIn("issues/7", proc.stdout)
+
+    def test_the_contract_label_holds_on_an_issue_that_carries_it(self) -> None:
+        state = self.incident_state("sev0")
+        self.contract(state, {"governed_path": {"incident_labels": ["sev0"]}})
+        proc, _ = self.plan(state)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertTrue(proc.stdout.startswith("HOLD: "), proc.stdout)
+        self.assertIn(f"https://github.com/{REPO}/issues/7", proc.stdout)
+
+    def test_a_missing_contract_does_not_hold_by_itself(self) -> None:
+        # #1945: sin host-contract (404) en ninguna revisión, la etiqueta es priority:p0 con aviso; sin incidentes, DEPLOY.
+        state = self.incident_state("priority:p0")
+        state["issue_list"] = []
+        state["workflow_files"] = {}
+        proc, _ = self.plan(state)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertTrue(proc.stdout.startswith("DEPLOY: "), proc.stdout)
+
+    def test_a_contract_that_is_not_a_json_object_holds(self) -> None:
+        state = self.incident_state("priority:p0")
+        self.contract(state, [1])
+        proc, _ = self.plan(state)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("RETENIDO", proc.stdout)
 
 
 if __name__ == "__main__":

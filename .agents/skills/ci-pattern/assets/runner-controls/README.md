@@ -30,6 +30,14 @@ Python; si no, `gh` del PATH, como siempre. Los tests fijan esa variable con la
 ruta del `gh` falso y se niegan a correr, sin hacer ninguna llamada, si el `gh`
 resuelto queda fuera de su directorio de fixtures (`../tests/_fake_gh.py`, #1609).
 
+## La ronda de propagacion como tercera ruta del camino gobernado (#1873)
+
+La ronda del propagador es quien fusiona su propio PR (`references/propagation-fast-path.md`): lo firma la cuenta con la que corre la ronda, asi que no cumple ni la ruta del actor ni la firma del commit de merge, y el detective post-push abria un incidente en cada ronda (cadete#1398 y #1410).
+
+Con `governed_path.propagation_branches`, el contrato declara las ramas de bot que la ronda usa. El detective acepta esa PR solo cuando **las dos** condiciones se dan: la cabeza es una de las ramas declaradas y la base es una rama protegida por el contrato, en el mismo repositorio, con commit de merge resoluble. Lo que no se puede resolver no vale: la duda no es un verde (HR-3). Sin la clave, o con la lista vacia, el detective se comporta como antes.
+
+La ruta relaja **solo** el camino gobernado: los checks exigidos se siguen midiendo igual. El actor no es una condicion, porque la ronda corre con la cuenta del administrador de la sesion, que fusiona otras cosas.
+
 ## El merge gobernado y el padre de cadena sin fusionar (#1597)
 
 Cuando no hay otro hallazgo, `check_governed_merge.py` lista las PRs abiertas

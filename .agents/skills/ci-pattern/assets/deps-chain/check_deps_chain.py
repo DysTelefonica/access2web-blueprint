@@ -5,8 +5,12 @@ lock que lo fija tienen que moverse juntos.
 
 - Un PR que cambia un manifiesto de dependencias (el que declara
   ``[project].dependencies``, ``[project].optional-dependencies`` o
-  ``dependency-groups``) y **no** cambia ninguno de sus locks es rojo: nombra el
-  manifiesto, el lock que falta y el comando que lo regenera.
+  ``dependency-groups``) y **no** cambia cada lock que resuelve lo que el bump
+  cambia es rojo: nombra el manifiesto, el lock que falta y el comando que lo
+  regenera. Un lock cuyo contenido resuelto no cambia (un bump solo de dev no
+  altera el lock de runtime) cuenta como sincronizado (#1848). Con la copia base
+  del repo (``--base-repo``) el gate compara las secciones; sin ella, cada lock
+  del manifiesto debe moverse.
 - Un repo sin lock, o un manifiesto que no declara dependencias, no da falso
   positivo: el gate avisa y sale 0.
 - Un manifiesto ilegible es rojo (fail-closed, HR-3): un lock que no se puede
@@ -26,6 +30,7 @@ ficheros cambiados del PR y lee el arbol.
 
 from __future__ import annotations
 
+import shlex
 import sys
 import tomllib
 from pathlib import Path
@@ -143,6 +148,83 @@ def header_export_command(lock: Path) -> str | None:
     return None
 
 
+def lock_scope(lock: Path) -> frozenset[str] | None:
+    """Las secciones del manifiesto que resuelve un lock; None si no se puede saber.
+
+    `runtime` es `[project].dependencies`; `extra:X` y `group:X` son los extras y
+    grupos de dependencias que exporta. Un lock de `uv export` declara sus flags en
+    la cabecera; sin cabecera, un lock sin `dev` en el nombre es de runtime. Un lock
+    de `uv` o de `poetry` resuelve todo: None.
+    """
+    if not (lock.name.startswith("requirements") and lock.name.endswith(".lock")):
+        return None
+    command = header_export_command(lock)
+    if command is None:
+        return None if "dev" in lock.name else frozenset({"runtime"})
+    tokens = shlex.split(command)
+    if any(tok in ("--all-extras", "--all-groups") or tok.startswith("--only") for tok in tokens):
+        return None
+    scope = {"runtime"}
+    if "--no-dev" not in tokens:
+        scope.add("group:dev")
+    for index, tok in enumerate(tokens):
+        value = tokens[index + 1] if index + 1 < len(tokens) else ""
+        if tok == "--extra" and value:
+            scope.add(f"extra:{value}")
+        elif tok == "--group" and value:
+            scope.add(f"group:{value}")
+    return frozenset(scope)
+
+
+def _deps_sections(data: dict) -> dict[str, object]:
+    """Las secciones de dependencias de un manifiesto, por nombre de sección."""
+    project = data.get("project")
+    project = project if isinstance(project, dict) else {}
+    sections: dict[str, object] = {"runtime": project.get("dependencies") or []}
+    for name, value in (project.get("optional-dependencies") or {}).items():
+        sections[f"extra:{name}"] = value
+    for name, value in (data.get("dependency-groups") or {}).items():
+        sections[f"group:{name}"] = value
+    return sections
+
+
+def _load_manifest(path: Path) -> dict:
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        raise ManifestUnreadableError(str(path), exc) from exc
+
+
+def changed_sections(repo: Path, manifest: Path, base_repo: Path | None) -> set[str] | None:
+    """Las secciones de dependencias que el bump cambia; None si no se puede saber.
+
+    None (cualquier lock del manifiesto obliga, como antes) cuando no hay copia base
+    o el manifiesto no existía en la base (#1848, regla de fallo cerrado).
+    """
+    if base_repo is None:
+        return None
+    base_file = base_repo / manifest.relative_to(repo)
+    if not base_file.is_file():
+        return None
+    before = _deps_sections(_load_manifest(base_file))
+    after = _deps_sections(_load_manifest(manifest))
+    return {name for name in set(before) | set(after) if before.get(name) != after.get(name)}
+
+
+def must_move(lock: Path, sections: set[str] | None) -> bool:
+    """¿Este lock debe cambiar en el diff con el bump? (#1848, parte 2).
+
+    Sin secciones conocidas, sí. Con ellas, solo si el bump cambia algo que el lock
+    resuelve; un lock de runtime no cambia con un bump solo de dev.
+    """
+    if sections is None:
+        return True
+    if not sections:
+        return False
+    scope = lock_scope(lock)
+    return True if scope is None else bool(scope & sections)
+
+
 def regeneration_command(repo: Path, lock: Path, directory: str) -> str:
     """El comando que regenera ESE lock (#1693, #1848): cada tipo de lock tiene el suyo.
 
@@ -164,7 +246,7 @@ def regeneration_command(repo: Path, lock: Path, directory: str) -> str:
     return f"cd {directory} && poetry lock"
 
 
-def check(repo: Path, changed_files: list[str]) -> list[str]:
+def check(repo: Path, changed_files: list[str], base_repo: Path | None = None) -> list[str]:
     """Hallazgos de la cadena manifiesto ↔ lock. Vacío cuando todo cuadra.
 
     Cuando el manifiesto cambia, CADA lock de su directorio tiene que cambiar con
@@ -181,7 +263,10 @@ def check(repo: Path, changed_files: list[str]) -> list[str]:
             continue
         relative = manifest.relative_to(repo).as_posix()
         directory = manifest.parent.relative_to(repo).as_posix()
-        missing = [lock for lock in locks if lock.relative_to(repo).as_posix() not in changed_files]
+        sections = changed_sections(repo, manifest, base_repo)
+        missing = [lock for lock in locks
+                   if lock.relative_to(repo).as_posix() not in changed_files
+                   and must_move(lock, sections)]
         if not missing:
             continue
         missing_names = ", ".join(lock.relative_to(repo).as_posix() for lock in missing)
@@ -225,11 +310,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", default=".", help="raiz del repositorio")
     parser.add_argument("--changed-files", required=True,
                         help="fichero con los caminos cambiados del PR, uno por linea")
+    parser.add_argument("--base-repo", default=None,
+                        help="copia del repo base: sin ella, cada lock del manifiesto debe moverse")
     args = parser.parse_args(argv)
     try:
         changed = read_changed_files(Path(args.changed_files))
         repo = Path(args.repo)
-        findings = check(repo, changed)
+        base = Path(args.base_repo) if args.base_repo else None
+        findings = check(repo, changed, base)
         for item in notes(repo, changed):
             print(item, file=sys.stderr)
     except (ManifestUnreadableError, ChangedFilesUnreadableError) as exc:
