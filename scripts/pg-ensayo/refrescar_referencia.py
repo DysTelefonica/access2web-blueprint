@@ -1,6 +1,7 @@
 """Refresh the rehearsal reference copy from the shared folder (#1961).
 
-Archives what it replaces, copies the chosen backends and writes the SHA-256 manifest.
+Archives what it replaces, copies the chosen backends, repoints their Access links from the
+origin to the reference, writes the SHA-256 manifest and extracts the ERD with its schema diff.
 Dry run by default. Usage: scripts/pg-ensayo/README.md; reference: fase-0/copia-referencia.md.
 Exit 1 if a problem was reported; 2 on usage errors or a refusal.
 """
@@ -8,8 +9,11 @@ Exit 1 if a problem was reported; 2 on usage errors or a refusal.
 import argparse
 import hashlib
 import json
+import ntpath
 import os
+import re
 import shutil
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -17,9 +21,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from make_shims import mask  # noqa: E402
 
+ROOT = Path(__file__).resolve().parents[2]
+ERD_SCRIPT = ROOT / "scripts" / "dysflow-erd" / "extract-erd.ps1"
 DEFAULT_ORIGEN = r"C:\00repos\datos"
 DEFAULT_REFERENCIA = r"C:\00repos\access2web-datos"
 MANIFEST_NAME = "manifiesto-referencia.json"
+DATABASE = re.compile(r"(?:^|;)(DATABASE=)([^;]*)", re.IGNORECASE)
+FIELD_KEYS = ("type", "required", "attributes")
 
 
 class UsageError(Exception):
@@ -28,6 +36,10 @@ class UsageError(Exception):
 
 def _norm(folder: str) -> str:
     return os.path.normcase(os.path.abspath(folder))
+
+
+def _win(folder: str) -> str:
+    return ntpath.normcase(ntpath.normpath(folder))
 
 
 def _inside(path: str, folder: str) -> bool:
@@ -79,7 +91,95 @@ def plan_line(backend: str, origen: Path, referencia: Path, manifest: dict) -> s
     return f"{text} | referencia {stamp(target)} {target.stat().st_size} bytes | {verdict}"
 
 
-def refresh_backend(backend, origen, referencia, archive, password, out, err) -> dict | None:
+def relink(dao, path: Path, password: str, origen: str, referencia: str):
+    """Repoint to the reference every Access link that points into the origin.
+
+    Returns (repointed, notes, problems) as lists of lines.
+    """
+    repointed, notes, problems = [], [], []
+    db = dao.OpenDatabase(str(path), False, False, f";PWD={password}")
+    try:
+        for table in db.TableDefs:
+            connect = table.Connect
+            if not connect or connect.upper().startswith("ODBC;"):
+                continue
+            found = DATABASE.search(connect)
+            if not found:
+                notes.append(f"aviso: {path.stem}: {table.Name}: sin DATABASE= ({connect})")
+                continue
+            # Link paths are Windows paths: compare them with ntpath on any host OS.
+            target = found.group(2)
+            if _win(ntpath.dirname(target)) != _win(origen):
+                notes.append(f"aviso: {path.stem}: {table.Name}: apunta fuera del origen: {target}")
+                continue
+            new = str(Path(referencia) / ntpath.basename(target))
+            table.Connect = connect[: found.start(2)] + new + connect[found.end(2) :]
+            try:
+                table.RefreshLink()
+                repointed.append(f"link: {path.stem}: {table.Name} -> {new}")
+            except Exception as error:  # noqa: BLE001 - COM errors do not name the table
+                problems.append(f"problem: {path.stem}: {table.Name}: RefreshLink failed: {error}")
+    finally:
+        db.Close()
+    return repointed, notes, problems
+
+
+def extract_erd(path: Path, out_dir: Path, password: str) -> tuple[int, str]:
+    result = subprocess.run(
+        [
+            "powershell",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(ERD_SCRIPT),
+            "-Path",
+            str(path),
+            "-OutDir",
+            str(out_dir),
+        ],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "ACCDB_PASSWORD": password},
+    )
+    return result.returncode, result.stdout + result.stderr
+
+
+def _tables(erd: dict) -> dict:
+    tables = erd.get("tables") or []
+    return {t["name"]: t for t in ([tables] if isinstance(tables, dict) else tables)}
+
+
+def _fields(table: dict) -> dict:
+    fields = table.get("fields") or []
+    return {f["name"]: f for f in ([fields] if isinstance(fields, dict) else fields)}
+
+
+def erd_diff(old: dict, new: dict) -> list[str]:
+    """Schema differences between two erd.json dicts, one line each."""
+    before, after = _tables(old), _tables(new)
+    lines = [f"tabla añadida: {n}" for n in after if n not in before]
+    lines += [f"tabla quitada: {n}" for n in before if n not in after]
+    for name in before.keys() & after.keys():
+        old_fields, new_fields = _fields(before[name]), _fields(after[name])
+        lines += [f"{name}: campo añadido: {f}" for f in new_fields if f not in old_fields]
+        lines += [f"{name}: campo quitado: {f}" for f in old_fields if f not in new_fields]
+        for field in old_fields.keys() & new_fields.keys():
+            for key in FIELD_KEYS:
+                a, b = old_fields[field].get(key), new_fields[field].get(key)
+                if a != b:
+                    lines.append(f"{name}.{field} {key} {a} -> {b}")
+    return lines
+
+
+def load_erd(folder: Path, backend: str) -> dict | None:
+    path = folder / backend / "erd.json"
+    if not path.is_file():
+        return None
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def refresh_backend(backend, origen, referencia, archive, password, dao, out, err) -> dict | None:
     source, target = origen / f"{backend}.accdb", referencia / f"{backend}.accdb"
     temporary = referencia / f"{backend}.accdb.refresco-tmp"
     try:
@@ -89,6 +189,9 @@ def refresh_backend(backend, origen, referencia, archive, password, out, err) ->
             out.append(f"archive: {backend}: {archive / target.name}")
         shutil.copyfile(source, temporary)
         os.replace(temporary, target)
+        repointed, notes, problems = relink(dao, target, password, str(origen), str(referencia))
+        out += repointed + notes
+        err += problems
         return {
             "bytes": target.stat().st_size,
             "sha256": sha256(target),
@@ -101,7 +204,7 @@ def refresh_backend(backend, origen, referencia, archive, password, out, err) ->
         temporary.unlink(missing_ok=True)
 
 
-def run(args) -> int:
+def run(args, dao_factory=None, extractor=None) -> int:
     origen, referencia = Path(args.origen), Path(args.referencia)
     refuse_folders(args.origen, args.referencia)
     if not origen.is_dir() or not referencia.is_dir():
@@ -112,6 +215,8 @@ def run(args) -> int:
     password = os.environ.get(args.password_env, "")
     if args.aplicar and not password:
         raise UsageError(f"refused: environment variable {args.password_env} is empty")
+    if args.aplicar and not args.erd_dir:
+        raise UsageError("refused: --erd-dir is required with --aplicar")
     manifest_path = Path(args.manifiesto) if args.manifiesto else referencia / MANIFEST_NAME
     manifest = (
         json.loads(manifest_path.read_text(encoding="utf-8-sig")) if manifest_path.is_file() else {}
@@ -121,6 +226,14 @@ def run(args) -> int:
         out += [plan_line(b, origen, referencia, manifest) for b in args.backends]
         out.append("dry run: nothing written; use --aplicar to refresh")
     else:
+        if dao_factory is None:
+            import win32com.client
+
+            def dao_factory():
+                return win32com.client.Dispatch("DAO.DBEngine.120")
+
+        extractor = extractor or extract_erd
+        dao = dao_factory()
         archive = (
             referencia.parent
             / f"{referencia.name}-archivo"
@@ -128,7 +241,7 @@ def run(args) -> int:
         )
         entries = {}
         for backend in args.backends:
-            entry = refresh_backend(backend, origen, referencia, archive, password, out, err)
+            entry = refresh_backend(backend, origen, referencia, archive, password, dao, out, err)
             if entry:
                 entries[backend] = entry
                 out.append(f"refreshed: {backend}: {entry['bytes']} bytes sha256 {entry['sha256']}")
@@ -138,6 +251,23 @@ def run(args) -> int:
             manifest.setdefault("backends", {}).update(entries)
             manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
             out.append(f"manifest: {manifest_path}")
+        for backend in entries:
+            erd_out = Path(args.erd_dir) / backend
+            code, text = extractor(referencia / f"{backend}.accdb", erd_out, password)
+            if code != 0:
+                err.append(f"problem: {backend}: ERD extraction failed ({code}): {text.strip()}")
+                continue
+            if args.erd_anterior:
+                previous, current = (
+                    load_erd(Path(args.erd_anterior), backend),
+                    load_erd(Path(args.erd_dir), backend),
+                )
+                if previous is None or current is None:
+                    err.append(f"problem: {backend}: no erd.json to compare")
+                    continue
+                diff = erd_diff(previous, current)
+                out.append(f"erd: {backend}: {len(diff)} differences")
+                out += [f"erd: {backend}: {line}" for line in diff]
     for line in out:
         print(mask(line, password))
     for line in err:
@@ -145,11 +275,13 @@ def run(args) -> int:
     return 1 if err else 0
 
 
-def main(argv=None) -> int:
+def main(argv=None, dao_factory=None, extractor=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--origen", default=DEFAULT_ORIGEN)
     parser.add_argument("--referencia", default=DEFAULT_REFERENCIA)
     parser.add_argument("--backends", nargs="+", required=True, help="names without .accdb")
+    parser.add_argument("--erd-dir", help="new ERD folder; required with --aplicar")
+    parser.add_argument("--erd-anterior", help="folder with the previous <backend>/erd.json")
     parser.add_argument("--password-env", default="ACCDB_PASSWORD")
     parser.add_argument("--aplicar", action="store_true")
     parser.add_argument("--manifiesto", help="default: <referencia>/manifiesto-referencia.json")
@@ -158,7 +290,7 @@ def main(argv=None) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     try:
-        return run(args)
+        return run(args, dao_factory, extractor)
     except UsageError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
