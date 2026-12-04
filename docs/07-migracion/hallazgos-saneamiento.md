@@ -17,7 +17,7 @@ Campos de cada entrada: Id, fecha, origen, qué pasa, a quién afecta, regla o r
 
 Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirve para recertificar lo que esté certificado si esa prueba no ha pasado, igual que si se descubre algo nuevo».
 
-- **Los criterios de certificación están versionados.** La versión 1 recoge los hallazgos H1 a H18, a 2026-12-01. La versión 2 (2026-12-01) añade H19 y la actualización de H10. La versión 3 (2026-12-01) añade H20. La versión 4 (2026-12-02) añade H21. Cada hallazgo nuevo que añade o cambia una comprobación abre la versión siguiente, con su fecha.
+- **Los criterios de certificación están versionados.** La versión 1 recoge los hallazgos H1 a H18, a 2026-12-01. La versión 2 (2026-12-01) añade H19 y la actualización de H10. La versión 3 (2026-12-01) añade H20. La versión 4 (2026-12-02) añade H21. La versión 5 (2026-12-04) añade H22 y H24 a H32, y amplía H20 con la longitud que añade el nombre de la base ([#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936)). Cada hallazgo nuevo que añade o cambia una comprobación abre la versión siguiente, con su fecha.
 - **Cada hallazgo declara si obliga a recertificar**, en uno de estos tres valores:
   - «sí, D1 completa», cuando cambian el esquema, los cascarones o el DDL;
   - «sí, solo el check X», cuando es una verificación que las pasadas anteriores no podían ver;
@@ -51,7 +51,17 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 | H19 | El ensayo compartido mezcla las evidencias de las aplicaciones que escriben en los mismos esquemas | D1 | resuelto en herramienta | no |
 | H20 | La cadena de conexión de los vínculos tiene un límite de longitud | D1 | resuelto en herramienta | no |
 | H21 | Los campos Sí/No como boolean rechazan los literales enteros de Access | D1 | resuelto en herramienta | sí, D1 completa |
+| H22 | Un Sí/No que nace `Empty` falla en el alta contra PostgreSQL | D1 (la issue lo nombra «check H22») | abierto | sí, solo el check H22 |
 | H23 | Transacciones DAO anidadas sobre vínculos ODBC | D1 | decidido | sí, solo D1, si el arnés envuelve en una transacción externa las pruebas de código con transacción propia |
+| H24 | El texto del usuario en `ALIKE` necesita escape | B6 | abierto | sí, solo el check B6 |
+| H25 | El log del servidor no distinguía la base | D1 (H8) | resuelto en herramienta | sí, solo la lectura de H8 |
+| H26 | SQL guardado en datos que la interfaz ejecuta | consultas guardadas | abierto | sí, solo el check de consultas guardadas |
+| H27 | El identificador del alta y el autonumérico no se detectan por ODBC | B4 | en curso | sí, solo el check B4 |
+| H28 | El alta sobre una tabla identity vinculada deja filas huérfanas y da el error 3167 | B4 | en curso | sí, solo el check B4 (ver H28) |
+| H29 | El valor por defecto del servidor no se ve por ODBC (error 3314) | B9/altas | decidido | sí, solo el check B9/altas |
+| H30 | Funciones que ACE evalúa en local | B7 | decidido | sí, solo el check B7 |
+| H31 | PostgreSQL distingue mayúsculas en `ALIKE`, en la unicidad y en la igualdad de texto | B6, B10 | decidido, con regla provisional hasta T7 | sí, solo B6 y solo B10 |
+| H32 | Un Sí/No llega a Null en un `LEFT JOIN` sin pareja | B10/tipos | decidido | sí, solo el check B10/tipos |
 
 ## Hallazgos
 
@@ -296,10 +306,11 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 - **Qué pasa:** DAO rechaza el primer vínculo de cada backend con «Error reservado (-7778)». Con el prefijo, más tablas pasan de los 64 caracteres de H2 y el `search_path` necesita cinco esquemas en Expedientes y tres en Condor: la cadena tiene 344 y 253 caracteres. psqlODBC 18 le añade 53 caracteres al guardarla, y DAO acepta 206 y rechaza 207, medido con un vínculo por proceso, porque Access reutiliza la primera conexión del proceso. Además, psqlODBC busca un vínculo con solo el nombre de la tabla únicamente en el primer esquema del `search_path` (medido: con dos esquemas, la tabla del segundo falla con el error 3146), así que un `search_path` con varios esquemas tampoco sirve aunque quepa. Un prefijo más corto no basta: con `ex_`, Expedientes sigue necesitando cuatro esquemas.
 - **A quién afecta:** toda aplicación cuyos backends tengan tablas de nombre largo en más de un esquema.
 - **Regla o remedio:** una base de datos por aplicación (H19), con los nombres de esquema sin prefijo: así el `search_path` necesita como mucho un esquema, `gestion_riesgos_legacy`, como en el ensayo compartido. `make_shims.py` da como `problem:` del plan un `search_path` de más de un esquema y una cadena de más de 200 caracteres, y entonces `--apply` no modifica ningún backend. Con una base por aplicación, Expedientes (11 backends), Condor (12), Lanzadera (2) y Seguridad (3) se convierten y verifican sin diferencias.
+- **Ampliación (versión 5, 2026-12-04):** el nombre de base por defecto `a2w_automatizacionbrass` dejaba la cadena de conexión en 208 caracteres. Se usó `--base-datos a2w_autobrass`. El simulacro tiene que medir también la longitud que añade el nombre de la base ([#1955](https://github.com/DysTelefonica/access2web-blueprint/issues/1955)).
 - **Check de la matriz:** D1.
 - **Estado:** resuelto en herramienta.
 - **Obliga a recertificar:** no.
-- **Evidencia:** `scripts/pg-ensayo/README.md`; `tests/test_pg_ensayo_shims.py`; `tests/test_pg_ensayo_app.py`.
+- **Evidencia:** `scripts/pg-ensayo/README.md`; `tests/test_pg_ensayo_shims.py`; `tests/test_pg_ensayo_app.py`; DysTelefonica/Automatizacion, rama `feat/vbs-a-ps1` @ `87e9197`, `odd/tasks/vbs-a-ps1-t5c-mediciones.md`, sección 6; [#1955](https://github.com/DysTelefonica/access2web-blueprint/issues/1955).
 
 ### H21. Los campos Sí/No como boolean rechazan los literales enteros de Access
 
@@ -316,6 +327,18 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 - **Estado:** resuelto en herramienta.
 - **Obliga a recertificar:** sí, D1 completa: cada `a2w_<app>` cargada antes de este cambio tiene `boolean` y hay que recargarla (`ensayo_app.py --recargar`) y repetir la D1, revisando el log del servidor (H8).
 - **Evidencia:** `scripts/pg-ensayo/README.md`; `tests/test_pg_ensayo_ddl.py`; `tests/test_pg_ensayo_load.py`.
+
+### H22. Un Sí/No que nace `Empty` falla en el alta contra PostgreSQL
+
+- **Fecha:** 2026-12-03.
+- **Origen:** [condor#78](https://github.com/DysTelefonica/condor/issues/78) y su PR [condor#79](https://github.com/DysTelefonica/condor/pull/79); [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
+- **Qué pasa:** un `Variant` sin asignar llega como `Empty` a un campo Sí/No obligatorio y el alta falla con el error 3162 contra PostgreSQL.
+- **A quién afecta:** toda aplicación con altas que no asignan un Sí/No obligatorio. La adenda 3 de la issue confirma que el Sí/No omitido en un alta es este hallazgo.
+- **Regla o remedio:** la issue no enuncia el remedio; la corrección de Condor está en la PR condor#79.
+- **Check de la matriz:** la issue no lo asigna; lo nombra «check H22».
+- **Estado:** abierto.
+- **Obliga a recertificar:** sí, solo el check H22.
+- **Evidencia:** [condor#78](https://github.com/DysTelefonica/condor/issues/78); [condor#79](https://github.com/DysTelefonica/condor/pull/79); [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
 
 ### H23. Transacciones DAO anidadas sobre vínculos ODBC
 
@@ -334,8 +357,126 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 - **Obliga a recertificar:** sí, solo D1, y solo en las aplicaciones cuyo arnés envuelve en una transacción externa de sandbox las pruebas de código con transacciones propias.
 - **Evidencia:** [HPS#78](https://github.com/DysTelefonica/HPS/issues/78); logs del servidor de `a2w_hps` de 2026-12-02 citados arriba. Skills: [team-skills#1916](https://github.com/DysTelefonica/team-skills/issues/1916) propone la regla para `access-cambio-compatible-postgresql`.
 
+### H24. El texto del usuario en `ALIKE` necesita escape
+
+- **Fecha:** 2026-12-03.
+- **Origen:** HPS_SOLICITUDES, contrato del 2026-12-03; [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
+- **Qué pasa:** con el `LIKE` de Jet, `%`, `_` y `[` eran literales. Con `ALIKE` pasan a ser comodines y la búsqueda devuelve filas de más.
+- **A quién afecta:** toda aplicación que meta texto del usuario en un `ALIKE`.
+- **Regla o remedio:** escapar el texto del usuario antes de componer el patrón. La receta está en [team-skills#1886](https://github.com/DysTelefonica/team-skills/issues/1886), que H31 cambia.
+- **Check de la matriz:** B6.
+- **Estado:** abierto.
+- **Obliga a recertificar:** sí, solo el check B6.
+- **Evidencia:** [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936); [team-skills#1886](https://github.com/DysTelefonica/team-skills/issues/1886); [HPS_SOLICITUDES#92](https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/92); lint: [dysflow#2034](https://github.com/DysTelefonica/dysflow/issues/2034), [#2035](https://github.com/DysTelefonica/dysflow/issues/2035) y [#2036](https://github.com/DysTelefonica/dysflow/issues/2036).
+
+### H25. El log del servidor no distinguía la base
+
+- **Fecha:** 2026-12-03.
+- **Origen:** contrato del 2026-12-03; [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
+- **Qué pasa:** solo `a2w_hps_solicitudes` tenía `log_statement=all` y `log_line_prefix` no lleva la base. Las lecturas de H8 anteriores solo podían ver los `ERROR`.
+- **A quién afecta:** toda aplicación certificada con una lectura de H8 anterior.
+- **Regla o remedio:** corregido el 2026-12-03 en las 14 bases `a2w_*`. Que `ensayo_app.py` active `log_statement` al crear cada base queda fuera de la issue y va en la suya.
+- **Check de la matriz:** D1 (lectura de H8).
+- **Estado:** resuelto en herramienta.
+- **Obliga a recertificar:** sí, solo la lectura de H8.
+- **Evidencia:** [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
+
+### H26. SQL guardado en datos que la interfaz ejecuta
+
+- **Fecha:** 2026-12-03.
+- **Origen:** AGEDYS Técnico y AGEDYS ECO; [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
+- **Qué pasa:** ambas aplicaciones ejecutan las 29 consultas de `TbConsultasDetalle` y `TbConsultasOpciones` (`AGEDYS_DATOS`), que no pasan por el arnés ni por el lint.
+- **A quién afecta:** las aplicaciones que lean esas tablas. La fase 0 añade la pregunta «¿la aplicación guarda SQL en alguna tabla?».
+- **Regla o remedio:** la issue no enuncia otro remedio que revisar esas consultas, que se siguen en AGEDYS#85 y AGEDYS_ECO#80.
+- **Check de la matriz:** el check de consultas guardadas, nombrado así por la issue.
+- **Estado:** abierto.
+- **Obliga a recertificar:** sí, solo el check de consultas guardadas, en las aplicaciones que lean esas tablas.
+- **Evidencia:** [AGEDYS#85](https://github.com/DysTelefonica/AGEDYS/issues/85); [AGEDYS_ECO#80](https://github.com/DysTelefonica/AGEDYS_ECO/issues/80); [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
+
+### H27. El identificador del alta y el autonumérico no se detectan por ODBC
+
+- **Fecha:** 2026-12-04.
+- **Origen:** Automatización T5c y HPS_SOLICITUDES; adenda 1 de [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936) y [#1959](https://github.com/DysTelefonica/access2web-blueprint/issues/1959).
+- **Qué pasa:** sobre un vínculo a PostgreSQL, `ISAUTOINCREMENT` devuelve False incluso en columnas `identity` y `SELECT @@IDENTITY` devuelve 0. El recordset ADODB no da el identificador después de `Update`; solo DAO lo devuelve, con `dbSeeChanges` y `LastModified`. El código que elige entre `Max+1` y el autonumérico mirando el esquema (por ejemplo `ColumnaEsAutonumerica` de Automatización) toma `Max+1` contra PostgreSQL. En HPS, `Test_HPS43_AltaConIDAutonumerico` falla en PostgreSQL.
+- **A quién afecta:** cualquier helper tipo `AltaConID`. Queda por revisar si el `AltaConID` de los fronts detecta el autonumérico por `Attributes And dbAutoIncrField` y qué devuelve sobre un vínculo ODBC.
+- **Regla o remedio:** receta publicada en [team-skills#1943](https://github.com/DysTelefonica/team-skills/pull/1943) (fusionada, `7153e91`), skill `access-alta-con-id`:
+  - detección: sobre un vínculo `ODBC;`, la identity se consulta en `information_schema.columns.is_identity` con una consulta de paso a través y se guarda en caché durante la sesión; nunca se imprime el `Connect`;
+  - alta: DAO `dbOpenDynaset` con `dbSeeChanges` y el ID leído por `LastModified`; nunca `Max+1` contra una identity;
+  - columnas sin identity: `Max+1` dentro de una transacción.
+
+  D1 lo comprueba con un alta real. El VBA no se ha compilado todavía en Access: la primera aplicación que lo adopte lo valida con `references/test-identity-odbc.md`, contra su copia Access y su cascarón PG, y lo anota en #1959.
+- **Check de la matriz:** B4.
+- **Estado:** en curso (receta publicada, pendiente de validar en Access).
+- **Obliga a recertificar:** sí, solo el check B4, en las aplicaciones que lean el identificador por otra vía.
+- **Evidencia:** DysTelefonica/Automatizacion, `feat/vbs-a-ps1` @ `87e9197`; DysTelefonica/HPS_SOLICITUDES, `release/2026-003.rc1` @ `7e618f2`; [#1959](https://github.com/DysTelefonica/access2web-blueprint/issues/1959); [team-skills#1943](https://github.com/DysTelefonica/team-skills/pull/1943); [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
+
+### H28. El alta sobre una tabla identity vinculada deja filas huérfanas y da el error 3167
+
+- **Fecha:** 2026-12-04.
+- **Origen:** medición de HPS_SOLICITUDES en `a2w_hps_solicitudes` (2026-12-04, de 17:42 a 17:43 UTC, ejecución `dysflow-81428c55`), comentario de [#1959](https://github.com/DysTelefonica/access2web-blueprint/issues/1959).
+- **Qué pasa:** `dbSeeChanges` y `LastModified` no bastan por sí solos. En un alta sin clave sobre una columna identity, ACE envía `INSERT INTO "expedientes_legacy"."tbexpedientes" (<campo>) VALUES ($1)`, vuelve a leer la fila con `WHERE "idexpediente" IS NULL`, porque no conoce la clave generada, y como alternativa busca con `WHERE "<campo>" = $1`, pero solo con los campos varchar que ha rellenado. Si el alta solo asigna campos Memo (`text`) o enteros, ACE no encuentra la fila: da el error 3167 «registro eliminado» y la fila queda insertada y huérfana en el servidor.
+- **A quién afecta:** el código de producción y los tests que den altas sobre tablas identity vinculadas por ODBC.
+- **Regla o remedio:** regla anti-huérfanos: el alta tiene que asignar al menos un valor varchar único (no Memo) que identifique la fila; si no, se da el alta por SQL y se lee después la clave con un valor único. La receta de H27 da error antes del `AddNew` si no se rellena ningún varchar no Memo o si falta un campo `Required` (para no llegar al 3314, H29). En los fixtures, el 3167 al dar altas sin ID se resuelve con `dbOpenDynaset` más `dbSeeChanges` y `LastModified`.
+- **Check de la matriz:** B4.
+- **Estado:** en curso (como H27).
+- **Obliga a recertificar:** el comentario de #1959 dice que entra en v5 «como parte del mismo hallazgo» que H27 y no indica un valor propio; se registra el de H27: sí, solo el check B4.
+- **Evidencia:** [#1959](https://github.com/DysTelefonica/access2web-blueprint/issues/1959); HPS_SOLICITUDES `cd42198` y `release/2026-003.rc1` @ `7e618f2`; [team-skills#1943](https://github.com/DysTelefonica/team-skills/pull/1943).
+
+### H29. El valor por defecto del servidor no se ve por ODBC (error 3314)
+
+- **Fecha:** 2026-12-04.
+- **Origen:** D1 v4 de Solicitudes HPS; adenda 2 de [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
+- **Qué pasa:** una columna `NOT NULL DEFAULT x` en PostgreSQL (por ejemplo `correos_legacy.tbcorreosenviados.cuerpohtml smallint NOT NULL DEFAULT 0`) llega al vínculo como obligatoria y sin valor por defecto. Un `AddNew` que no la asigna falla en ACE con el error 3314 antes de llegar al servidor; en Access pasaba porque el valor por defecto estaba en la tabla local. Para reproducirlo en un test, la tabla clonada tiene que declarar la columna como `Integer`, que es como ACE ve `smallint` a través de ODBC; un clon con un campo Sí/No no lo reproduce, porque Access nunca deja un Sí/No a Null.
+- **A quién afecta:** las aplicaciones que dan altas sin asignar columnas obligatorias con valor por defecto.
+- **Regla o remedio:** asignar el campo de forma explícita en el alta (funciona en los dos motores).
+- **Check de la matriz:** B9/altas.
+- **Estado:** decidido.
+- **Obliga a recertificar:** sí, solo el check B9/altas.
+- **Evidencia:** DysTelefonica/HPS_SOLICITUDES, `release/2026-003.rc1` @ `e54b4df`, pruebas `HPS02_ColaAutonumerica` y `HPS02_ColaEntera`; PR #100 @ `a5ac84d`, test de caracterización `Test_HPS62_ColaDefaults` (en rojo con el 3314 en el código antiguo y en verde en ACCESS y en PG tras asignar `CuerpoHTML`); [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
+
+### H30. Funciones que ACE evalúa en local
+
+- **Fecha:** 2026-12-04.
+- **Origen:** Automatización T5c, medido en `a2w_automatizacion` y `a2w_autobrass` con cascarones; adenda 1 de [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
+- **Qué pasa:** `DateDiff`, `Last()`, `TOP n` e `IIf` traen la tabla entera y se evalúan en el cliente, lo que tiene coste en tablas grandes. `Last()` sobre una subconsulta ordenada devuelve una fila equivocada (error de resultado, no de rendimiento). `DateAdd` y `Year`, `Month` y `Day` sí se envían a PostgreSQL. `Nz` en el SQL da error en ACE.
+- **A quién afecta:** toda aplicación que use esas funciones en su SQL.
+- **Regla o remedio:** `Last()` queda prohibido sin una clave de orden explícita; el resto es un coste que se mide en las tablas grandes.
+- **Check de la matriz:** B7.
+- **Estado:** decidido.
+- **Obliga a recertificar:** sí, solo el check B7.
+- **Evidencia:** DysTelefonica/Automatizacion, `feat/vbs-a-ps1` @ `87e9197`, `odd/tasks/vbs-a-ps1-t5c-mediciones.md`, sección 6; [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
+
+### H31. PostgreSQL distingue mayúsculas en `ALIKE`, en la unicidad y en la igualdad de texto
+
+- **Fecha:** 2026-12-04.
+- **Origen:** AGEDYS ECO (informe D1 en [AGEDYS_ECO#78](https://github.com/DysTelefonica/AGEDYS_ECO/issues/78), comentario 7415157152, commit `fac339c`) y HPS (commit `f7f4574`); adendas 3 y 4 de [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936). Es la misma causa, la intercalación (H6).
+- **Qué pasa:**
+  - Jet traduce `ALIKE` a `LIKE`, y en PostgreSQL `LIKE` distingue mayúsculas, cosa que en Access no pasa. `getSuministradores('a')` devolvía 117 filas en lugar de 46 308.
+  - Un índice único de Access sobre texto no distingue mayúsculas: rechaza 'A.pdf' si ya existe 'a.pdf'. El mismo índice en PostgreSQL acepta las dos filas, y una comprobación `WHERE Campo='...'` a través del vínculo ODBC también las deja pasar. En HPS eso deja dos filas apuntando al mismo fichero de Windows, y la segunda subida sobrescribe el fichero de la primera.
+- **A quién afecta:** toda la flota. Cambia la receta de [team-skills#1886](https://github.com/DysTelefonica/team-skills/issues/1886). Cada aplicación revisa sus índices únicos y sus búsquedas sobre texto.
+- **Regla o remedio:**
+  - `ALIKE`: o se compara `UCase(campo) ALIKE` con el patrón en mayúsculas, o se crea un índice de expresión `upper(...)` en el servidor, porque sin él la búsqueda pasó de 2-4,5 s a 20-34 s;
+  - regla de flota provisional, hasta la decisión de intercalación (T7 de #1854), cuando la unicidad o la comparación tienen que ignorar las mayúsculas: en PostgreSQL, índice único de expresión sobre `lower(columna)`; en Access, el índice de siempre; en el código, comparar `LCase(campo) = LCase(valor)`, con el valor como parámetro;
+  - se descartan `citext` (extensión y tipo nuevo que psqlODBC mapea mal) y normalizar el dato guardado (cambia lo que ve el usuario).
+- **Check de la matriz:** B6 (`ALIKE`) y B10 (unicidad e igualdad).
+- **Estado:** decidido, con regla provisional hasta la decisión T7 (ver «Pendiente de decidir»).
+- **Obliga a recertificar:** sí, solo el check B6 por el `ALIKE`, y sí, solo el check B10 por la unicidad y la igualdad.
+- **Evidencia:** [AGEDYS_ECO#78](https://github.com/DysTelefonica/AGEDYS_ECO/issues/78) (comentario 7415157152, `fac339c`); HPS `f7f4574`; [team-skills#1886](https://github.com/DysTelefonica/team-skills/issues/1886); [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
+
+### H32. Un Sí/No llega a Null en un `LEFT JOIN` sin pareja
+
+- **Fecha:** 2026-12-04.
+- **Origen:** AGEDYS ECO (informe D1 en [AGEDYS_ECO#78](https://github.com/DysTelefonica/AGEDYS_ECO/issues/78), comentario 7415157152, commit `fac339c`); adenda 3 de [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
+- **Qué pasa:** en `.accdb` el Sí/No de un `LEFT JOIN` sin pareja llega como 0 y por ODBC llega como Null, así que `Nz(…,"")` asignado a un `Boolean` da el error 13.
+- **A quién afecta:** toda aplicación que lea un Sí/No de la parte opcional de un `LEFT JOIN`.
+- **Regla o remedio:** convertir con una función que trate el vacío y Null como No.
+- **Check de la matriz:** B10/tipos.
+- **Estado:** decidido.
+- **Obliga a recertificar:** sí, solo el check B10/tipos.
+- **Evidencia:** [AGEDYS_ECO#78](https://github.com/DysTelefonica/AGEDYS_ECO/issues/78) (comentario 7415157152, `fac339c`); [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
+
 ## Pendiente de decidir
 
-- **Mapeo de tipos e intercalación** (T7 de #1854): cómo se compara sin distinguir mayúsculas (H6), junto con la decisión de identificadores en minúsculas (H7).
+- **Mapeo de tipos e intercalación** (T7 de #1854): cómo se compara sin distinguir mayúsculas (H6, H31), junto con la decisión de identificadores en minúsculas (H7). Hasta que se decida rige la regla provisional de H31 para `ALIKE`, la unicidad y la igualdad de texto.
 - **D95, backends-cascarón:** si se mantienen los cascarones o se vincula por ODBC desde el front (H16), y cómo se guarda la credencial (H17).
 - **Ventana de saneamiento de Gestión Contratos y SICA:** están «fuera del alcance» en el [catálogo de aplicaciones](fase-0/catalogo-aplicaciones.md), pero tienen que funcionar en Citrix contra el backend común (L13 de `odd/tasks/1854-pg-ensayo-legacy.md`). Falta fijar su ventana. El propietario decidió el 2026-12-01 que **AGEDO no forma parte de la flota**: su front no se sanea ni se certifica. Su backend `AGEDO20_Datos` sigue en el backend común, porque Gestión de Riesgos, Expedientes y Condor vinculan sus tablas. **SICA no tiene repositorio, entorno de pruebas ni backend controlado:** no puede certificarse (D1) hasta tenerlos; su ensayo aislado, `a2w_sica`, ya está generado.
