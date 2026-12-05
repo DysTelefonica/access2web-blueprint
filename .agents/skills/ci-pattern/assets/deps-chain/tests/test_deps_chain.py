@@ -10,10 +10,14 @@ lista de ficheros cambiados, no la historia de git.
 
 from __future__ import annotations
 
+import contextlib
+import io
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from check_deps_chain import (  # noqa: E402
@@ -21,6 +25,7 @@ from check_deps_chain import (  # noqa: E402
     check,
     declares_dependencies,
     locks_of,
+    main,
     notes,
     regeneration_command,
 )
@@ -287,6 +292,108 @@ class TestRegenerationCommand(unittest.TestCase):
                                      "app/requirements-dev.lock": "httpx==0.27.0\n"})
             command = regeneration_command(repo, repo / "app" / "requirements-dev.lock", "app")
             self.assertIn("--extra dev", command)
+
+
+UV_BIN = "/fake/uv"
+UV_LOCK_NEW = "httpx==0.28.0\nanyio==4.0.0\n"
+DEV_LOCK_OLD = "# uv export --extra dev\nhttpx==0.27.0 --hash=sha256:x\nanyio==4.0.0 --hash=sha256:y\n"
+
+
+def _export_runner(outputs: dict[str, str] | None = None, fail: str | None = None):
+    """Doble de `subprocess.run`: `uv export` devuelve el texto segun el flag (sin uv real)."""
+    outputs = outputs or {}
+
+    def run(cmd, **_kwargs):
+        if fail is not None:
+            return subprocess.CompletedProcess(cmd, 2, "", fail)
+        key = "runtime" if "--no-dev" in cmd else "dev"
+        return subprocess.CompletedProcess(cmd, 0, outputs.get(key, UV_LOCK_NEW), "")
+
+    return run
+
+
+def _run_main(files: dict[str, str], changed: list[str], args: list[str], which, runner):
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = _repo(Path(tmp), files)
+        listing = Path(tmp) / "changed.txt"
+        listing.write_text("\n".join(changed), encoding="utf-8")
+        err = io.StringIO()
+        with (mock.patch("check_deps_chain.shutil.which", return_value=which),
+              mock.patch("check_deps_chain.subprocess.run", side_effect=runner),
+              contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO())):
+            code = main(["--repo", str(repo), "--changed-files", str(listing), *args])
+        return code, err.getvalue()
+
+
+def _lock_files(dev_lock: str = DEV_LOCK_OLD) -> dict[str, str]:
+    return {"app/pyproject.toml": MANIFEST, "app/uv.lock": "version = 1\n",
+            "app/requirements-dev.lock": dev_lock}
+
+
+class TestLockToLockSync(unittest.TestCase):
+    """#1951: uv.lock cambia y el lock derivado se queda atras (caso access2web #5549)."""
+
+    CHANGED = ["app/uv.lock"]
+
+    def _go(self, args, files=None, which=UV_BIN, runner=None):
+        return _run_main(files or _lock_files(), self.CHANGED, args,
+                         which, runner or _export_runner({"dev": UV_LOCK_NEW}))
+
+    def test_a_stale_derived_lock_warns_and_exits_zero(self) -> None:
+        code, err = self._go(["--mode", "warn"])
+        self.assertEqual(code, 0, err)
+        self.assertIn("aviso:", err)
+        for text in ("app/requirements-dev.lock", "httpx", "0.27.0", "0.28.0", "uv export"):
+            self.assertIn(text, err)
+
+    def test_a_stale_derived_lock_fails_in_enforce(self) -> None:
+        code, err = self._go(["--mode", "enforce"])
+        self.assertEqual(code, 1, err)
+        for text in ("app/requirements-dev.lock", "httpx", "0.27.0", "0.28.0"):
+            self.assertIn(text, err)
+
+    def test_synchronised_locks_are_green_in_both_modes(self) -> None:
+        files = _lock_files("httpx==0.28.0 --hash=sha256:x\nanyio==4.0.0 --hash=sha256:y\n")
+        for mode in ("warn", "enforce"):
+            code, err = self._go(["--mode", mode], files)
+            self.assertEqual((code, err), (0, ""), mode)
+
+    def test_the_default_mode_is_warn(self) -> None:
+        code, err = self._go([])
+        self.assertEqual(code, 0, err)
+        self.assertIn("aviso:", err)
+
+    def test_missing_uv_warns_in_warn_and_fails_in_enforce(self) -> None:
+        msg = "falta uv: no se comprueba la sincronía entre locks (HR-76)"
+        code, err = self._go(["--mode", "warn"], which=None)
+        self.assertEqual(code, 0, err)
+        self.assertIn(msg, err)
+        code, err = self._go(["--mode", "enforce"], which=None)
+        self.assertEqual(code, 2, err)
+        self.assertIn(msg, err)
+
+    def test_a_failing_export_is_a_broken_measurement_in_both_modes(self) -> None:
+        for mode in ("warn", "enforce"):
+            code, err = self._go(["--mode", mode], runner=_export_runner(fail="uv.lock corrupto"))
+            self.assertEqual(code, 2, (mode, err))
+            self.assertIn("uv.lock corrupto", err)
+            self.assertIn("app/uv.lock", err)
+            self.assertNotIn("falta uv", err)
+
+    def test_a_lock_without_header_follows_its_name_as_in_1848(self) -> None:
+        """Sin cabecera, `dev` en el nombre exporta el extra dev; el resto, `--no-dev`."""
+        seen: list[list[str]] = []
+        inner = _export_runner({"dev": "httpx==0.27.0\n", "runtime": "httpx==0.1.0\n"})
+
+        def run(cmd, **kwargs):
+            seen.append(list(cmd))
+            return inner(cmd, **kwargs)
+
+        files = {**_lock_files("httpx==0.27.0\n"), "app/requirements.lock": "httpx==0.1.0\n"}
+        code, err = self._go(["--mode", "enforce"], files, runner=run)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(sorted("--no-dev" in cmd for cmd in seen), [False, True])
+        self.assertTrue(any("--extra" in cmd and "dev" in cmd for cmd in seen))
 
 
 if __name__ == "__main__":

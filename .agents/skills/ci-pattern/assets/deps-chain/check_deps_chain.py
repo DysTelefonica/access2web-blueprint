@@ -24,14 +24,19 @@ instala una version y la imagen lleva otra (``DysTelefonica/access2web-blueprint
 al subir SQLAlchemy a 2.1.6, que dejo de traer ``greenlet``, la imagen murio al
 arrancar y ``e2e-smoke`` dio rojo).
 
-Stdlib exclusivamente, sin red y sin ejecutar ``git``: recibe la lista de
-ficheros cambiados del PR y lee el arbol.
+Stdlib exclusivamente y sin red: solo ejecuta ``uv export --frozen`` sobre el
+``uv.lock`` local (#1951) y nunca ``git``; recibe la lista de ficheros cambiados
+del PR y lee el arbol.
 """
 
 from __future__ import annotations
 
+import re
 import shlex
+import shutil
+import subprocess
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -279,6 +284,140 @@ def check(repo: Path, changed_files: list[str], base_repo: Path | None = None) -
     return out
 
 
+#: Mensaje literal cuando falta `uv` (HR-76); en `enforce` es una medición imposible (exit 2).
+MISSING_UV_MESSAGE = "falta uv: no se comprueba la sincronía entre locks (HR-76)"
+_PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.\-]*(?:\[[^\]]*\])?)==([^\s;\\]+)", re.MULTILINE)
+
+
+class UvMissingError(RuntimeError):
+    """`uv` no está en el PATH: el gate no puede medir la sincronía entre locks."""
+
+    def __init__(self) -> None:
+        super().__init__(MISSING_UV_MESSAGE)
+
+
+class ExportFailedError(RuntimeError):
+    """`uv export` falla con uv presente: medición rota (fail-closed, HR-3), exit 2 en ambos modos."""
+
+    def __init__(self, lock: str, cause: object) -> None:
+        super().__init__(f"HR-3: no se puede exportar '{lock}' con uv, la sincronía no se mide: {cause}")
+
+
+class LockUnreadableError(RuntimeError):
+    """Un `requirements*.lock` derivado no se puede leer: no hay medición (HR-3, exit 2)."""
+
+    def __init__(self, lock: str, cause: object) -> None:
+        super().__init__(f"HR-3: no se puede leer '{lock}', la sincronía no se mide: {cause}")
+
+
+def _pins(text: str) -> dict[str, str]:
+    """Los `paquete==versión` de un requirements, por nombre normalizado."""
+    return {name.lower().replace("_", "-"): version for name, version in _PIN.findall(text)}
+
+
+def _export_flag(lock: Path) -> str:
+    """El flag de exportación de un lock derivado: su cabecera manda, y sin ella, el nombre (#1848)."""
+    command = header_export_command(lock)
+    if command is None:
+        return DEV_EXPORT_FLAG if "dev" in lock.name else RUNTIME_EXPORT_FLAG
+    return RUNTIME_EXPORT_FLAG if "--no-dev" in shlex.split(command) else DEV_EXPORT_FLAG
+
+
+#: Opciones comunes de exportación de un lock derivado (#1848): sin proyecto ni salida.
+BASE_EXPORT_OPTIONS = ["--frozen", "--no-emit-project", "--format", "requirements-txt",
+                       "--no-annotate", "--no-header"]
+
+
+def _without_options(tokens: list[str], names: tuple[str, ...]) -> list[str]:
+    """Quita las opciones `names` con su valor (`--x v` o `--x=v`) de una lista de argumentos."""
+    out: list[str] = []
+    skip = False
+    for token in tokens:
+        if skip:
+            skip = False
+        elif token.split("=", 1)[0] in names:
+            skip = "=" not in token
+        else:
+            out.append(token)
+    return out
+
+
+def _export_argv(uv: str, directory: Path, lock: Path) -> list[str]:
+    """El `uv export` de un lock derivado: su cabecera manda (#1848); sin ella, el flag por nombre.
+
+    `--project` va absoluto porque uv corre en un directorio temporal: un repo
+    relativo como `--repo .` no se resuelve desde ahí (#1955).
+    """
+    command = header_export_command(lock)
+    if command is None:
+        tokens = BASE_EXPORT_OPTIONS + _export_flag(lock).split()
+    else:
+        tokens = shlex.split(command)[2:]
+    tokens = _without_options(tokens, ("--project", "--output-file", "--output"))
+    return [uv, "export", "--project", str(directory.resolve()), *tokens]
+
+
+def _export_uv_lock(uv: str, directory: Path, lock: Path, relative: str) -> dict[str, str]:
+    """Exporta el `uv.lock` del directorio con el comando del lock derivado y devuelve sus pines."""
+    with tempfile.TemporaryDirectory() as scratch:
+        result = subprocess.run(  # noqa: S603 - argv fijo, sin shell
+            _export_argv(uv, directory, lock), capture_output=True, text=True, check=False, cwd=scratch)
+    if result.returncode != 0:
+        raise ExportFailedError(relative, (result.stderr or "").strip() or f"exit {result.returncode}")
+    return _pins(result.stdout)
+
+
+def _lock_sync_directories(repo: Path, changed_files: list[str]) -> list[Path]:
+    """Directorios cuyo `uv.lock` o `requirements*.lock` cambia y que tienen `uv.lock` y derivados."""
+    changed = {Path(item).as_posix() for item in changed_files}
+    found: list[Path] = []
+    for uv_lock in sorted(repo.rglob("uv.lock")):
+        directory = uv_lock.parent
+        if any(part in (".venv", "node_modules", ".git") for part in directory.parts):
+            continue
+        derived = [lock for lock in locks_of(directory / "pyproject.toml") if lock.name != "uv.lock"
+                   and lock.name.startswith("requirements")]
+        names = {lock.relative_to(repo).as_posix() for lock in derived}
+        names.add(uv_lock.relative_to(repo).as_posix())
+        if derived and names & changed:
+            found.append(directory)
+    return found
+
+
+def check_lock_sync(repo: Path, changed_files: list[str]) -> list[str]:
+    """#1951: hallazgos de `requirements*.lock` que ya no coinciden con el `uv.lock` de su directorio.
+
+    Lanza :class:`UvMissingError` sin `uv` y :class:`ExportFailedError` si el export falla.
+    """
+    directories = _lock_sync_directories(repo, changed_files)
+    if not directories:
+        return []
+    uv = shutil.which("uv")
+    if uv is None:
+        raise UvMissingError
+    out: list[str] = []
+    for directory in directories:
+        dir_name = directory.relative_to(repo).as_posix()
+        uv_relative = (directory / "uv.lock").relative_to(repo).as_posix()
+        for lock in locks_of(directory / "pyproject.toml"):
+            if lock.name == "uv.lock" or not lock.name.startswith("requirements"):
+                continue
+            relative = lock.relative_to(repo).as_posix()
+            expected = _export_uv_lock(uv, directory, lock, uv_relative)
+            try:
+                actual = _pins(lock.read_text(encoding="utf-8", errors="replace"))
+            except OSError as exc:
+                raise LockUnreadableError(relative, exc) from exc
+            for package in sorted(set(expected) | set(actual)):
+                if expected.get(package) != actual.get(package):
+                    out.append(
+                        f"HR-76: '{relative}' no coincide con '{uv_relative}': {package} "
+                        f"{actual.get(package, 'ausente')} en el lock derivado y "
+                        f"{expected.get(package, 'ausente')} en uv.lock. "
+                        f"Regenere: {regeneration_command(repo, lock, dir_name)}")
+    return out
+
+
 def notes(repo: Path, changed_files: list[str]) -> list[str]:
     """Avisos: lo que el gate no puede medir (un manifiesto sin lock)."""
     out: list[str] = []
@@ -312,6 +451,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="fichero con los caminos cambiados del PR, uno por linea")
     parser.add_argument("--base-repo", default=None,
                         help="copia del repo base: sin ella, cada lock del manifiesto debe moverse")
+    parser.add_argument("--mode", choices=("warn", "enforce"), default="warn",
+                        help="warn (por defecto): el desfase entre locks avisa y sale 0; "
+                             "enforce: sale 1 (#1951)")
     args = parser.parse_args(argv)
     try:
         changed = read_changed_files(Path(args.changed_files))
@@ -325,7 +467,18 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     for item in findings:
         print(item, file=sys.stderr)
-    return 1 if findings else 0
+    try:
+        drift = check_lock_sync(repo, changed)
+    except UvMissingError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2 if args.mode == "enforce" else (1 if findings else 0)
+    except (ExportFailedError, LockUnreadableError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    prefix = "aviso: " if args.mode == "warn" else ""
+    for item in drift:
+        print(f"{prefix}{item}", file=sys.stderr)
+    return 1 if findings or (drift and args.mode == "enforce") else 0
 
 
 if __name__ == "__main__":

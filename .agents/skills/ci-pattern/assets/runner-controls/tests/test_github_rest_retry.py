@@ -16,6 +16,7 @@ import importlib
 import io
 import json
 import os
+import socket
 import sys
 import threading
 import unittest
@@ -67,6 +68,13 @@ class _Handler(BaseHTTPRequestHandler):
         if length:
             self.rfile.read(length)
         path = self.path.split("?")[0]
+        if not path.startswith("/repos/"):
+            # #1963: tráfico ajeno al test (otro proceso del mismo host que llega al puerto):
+            # no es una llamada a la API, no se cuenta y se responde 404.
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         self.server.seen.append(path)
         route = self.server.routes.get(path)
         if callable(route):
@@ -263,6 +271,19 @@ class RetryTableTests(_ApiDoble):
         self.assertEqual(1, len(self.server.seen))
         self.assertEqual([], self.esperas)
         self.assertEqual("", buf.getvalue())
+
+
+class TraficoAjenoTests(_ApiDoble):
+    """#1963: una petición de otro proceso que llega al mismo puerto no es una llamada a la API."""
+
+    def test_una_sonda_ajena_no_cuenta_como_llamada(self) -> None:
+        self.server.routes[RUTA] = (200, [])
+        with socket.create_connection(("127.0.0.1", self.server.server_address[1]), timeout=5) as sonda:
+            sonda.sendall(b"GET / HTTP/1.0\r\n\r\n")
+            while sonda.recv(4096):
+                pass
+        github_rest.get_json(RUTA[1:])
+        self.assertEqual(1, len(self.server.seen), self.server.seen)
 
 
 class IdempotentWriteRetryTests(_ApiDoble):
