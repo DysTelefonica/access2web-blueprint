@@ -1,0 +1,80 @@
+{
+  "contract_version": 1,
+  "protected_branches": ["main"],
+  "runner": {"label": "apap"},
+  "host_capabilities": {
+    "branch_protection": "unavailable", "rulesets": "unavailable", "required_checks": "unavailable"
+  },
+  "labels": [
+    {"name": "audit-2026-07-25", "class": "documented-only"},
+    {"name": "audit-2026-07-30", "class": "documented-only"},
+    {"name": "audit-2026-07-30-reverted", "class": "documented-only"},
+    {"name": "audit-2026-08-31", "class": "documented-only"},
+    {"name": "audit-2026-09-24", "class": "documented-only"},
+    {"name": "audit-2026-09-28", "class": "documented-only"},
+    {"name": "autoaprobado", "class": "documented-only"},
+    {"name": "bug", "class": "documented-only"},
+    {"name": "chain:partial", "class": "host-enforced"},
+    {"name": "ci-audit-2026-09-24", "class": "documented-only"},
+    {"name": "dependencies", "class": "documented-only"},
+    {"name": "documentation", "class": "documented-only"},
+    {"name": "duplicate", "class": "documented-only"},
+    {"name": "enhancement", "class": "documented-only"},
+    {"name": "gap:legacy", "class": "documented-only"},
+    {"name": "good first issue", "class": "documented-only"},
+    {"name": "help wanted", "class": "documented-only"},
+    {"name": "invalid", "class": "documented-only"},
+    {"name": "javascript", "class": "documented-only"},
+    {"name": "live-migration-sandbox", "class": "documented-only"},
+    {"name": "priority:high", "class": "host-enforced"},
+    {"name": "priority:low", "class": "host-enforced"},
+    {"name": "priority:medium", "class": "host-enforced"},
+    {"name": "python:uv", "class": "documented-only"},
+    {"name": "question", "class": "documented-only"},
+    {"name": "safety-net", "class": "documented-only"},
+    {"name": "scan-2026-08-01", "class": "documented-only"},
+    {"name": "size:exception", "class": "host-enforced"},
+    {"name": "status:approved", "class": "host-enforced"},
+    {"name": "status:needs-review", "class": "host-enforced"},
+    {"name": "type:bug", "class": "host-enforced"},
+    {"name": "type:chore", "class": "host-enforced"},
+    {"name": "type:ci", "class": "host-enforced"},
+    {"name": "type:docs", "class": "host-enforced"},
+    {"name": "type:feature", "class": "host-enforced"},
+    {"name": "type:refactor", "class": "host-enforced"},
+    {"name": "ux", "class": "documented-only"},
+    {"name": "wontfix", "class": "documented-only"}
+  ],
+  "required_checks": [{"name": "required", "class": "runner-enforced"}],
+  "merge_methods": {
+    "allow_merge_commit": {"declared": true, "class": "host-enforced"},
+    "allow_squash_merge": {"declared": true, "class": "host-enforced"},
+    "allow_rebase_merge": {"declared": true, "class": "host-enforced"},
+    "allow_auto_merge": {"declared": true, "class": "host-enforced"},
+    "allow_update_branch": {"declared": true, "class": "host-enforced"}
+  },
+  "protection": {
+    "enforce_admins": {"declared": false, "class": "documented-only"},
+    "required_linear_history": {"declared": false, "class": "documented-only"},
+    "required_conversation_resolution": {"declared": false, "class": "documented-only"},
+    "allow_force_pushes": {"declared": false, "class": "documented-only"},
+    "allow_deletions": {"declared": false, "class": "documented-only"}
+  },
+  "rulesets": [],
+  "post_merge_dispatch": ["ci"],
+  "post_merge_verify": [],
+  "merge_freshness": "off",
+  "deploy_backup_publisher": {
+    "check_name": "migration-backup",
+    "app_id": 5902411
+  },
+  "deploy_coolify": {
+    "application_uuid": "fixture-app-uuid-0000"
+  }
+,
+  "advisory_checks": ["pr-gate-gh", "docs-gh", "security-on-deps-gh"],
+  "stop_the_line": {
+    "night_red_enabled": false,
+    "main_red_enabled": false
+  }
+}
