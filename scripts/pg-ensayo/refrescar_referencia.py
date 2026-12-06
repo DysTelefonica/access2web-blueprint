@@ -206,10 +206,11 @@ def refresh_backend(backend, origen, referencia, archive, password, dao, out, er
         )
         if blockers:
             # A link would still reach outside the reference: put the previous copy back.
-            target.unlink()
+            err += problems + blockers
             if archived.is_file():
-                shutil.move(str(archived), str(target))
-            err += blockers
+                os.replace(archived, target)
+            else:
+                target.unlink()
             err.append(f"problem: {backend}: not refreshed; the reference keeps its previous copy")
             return None
         if archived.is_file():
@@ -223,6 +224,8 @@ def refresh_backend(backend, origen, referencia, archive, password, dao, out, er
         }
     except Exception as error:  # noqa: BLE001
         err.append(f"problem: {backend}: {error}")
+        if archived.is_file():
+            err.append(f"problem: {backend}: the previous copy is archived in {archived}")
         return None
     finally:
         temporary.unlink(missing_ok=True)
