@@ -64,6 +64,18 @@ def test_merge_runs_with_the_workflow_token() -> None:
     assert '--pr "$PR_ID"' in merge["run"]
 
 
+def test_merge_is_pinned_to_the_reviewed_head() -> None:
+    # #1783: the dispatch names the reviewed head; the canon refuses to merge any other
+    # head and passes the sha to the merge API (`--esperada`, #1792).
+    sha_input = _triggers(_workflow())["workflow_dispatch"]["inputs"]["sha"]
+    assert sha_input["required"] is True
+    assert sha_input["type"] == "string"
+    merge = _step(_job(), CANON)
+    assert merge["env"]["HEAD_SHA"] == "${{ inputs.sha }}"
+    assert "${{ inputs.sha }}" not in merge["run"]
+    assert '--esperada "$HEAD_SHA"' in merge["run"]
+
+
 def test_only_the_job_gets_write_permissions() -> None:
     assert _workflow()["permissions"] == {"contents": "read"}
     assert _job()["permissions"] == {

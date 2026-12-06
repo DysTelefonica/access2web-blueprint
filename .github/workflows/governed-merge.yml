@@ -21,6 +21,13 @@ on:
         description: "Número del PR que se va a mergear"
         required: true
         type: string
+      # #1783: la cabeza revisada (sha de 40 hex). El verificador no fusiona si el PR está
+      # en otra cabeza y pasa el sha a la API de merge (`--esperada`, #1792): un push entre
+      # la revisión y el merge no entra sin revisar.
+      sha:
+        description: "SHA de 40 hex de la cabeza revisada del PR"
+        required: true
+        type: string
 
 # Una sola cola: dos merges en vuelo no compiten por la base ni por el cierre de issues
 # enlazadas; `cancel-in-progress: false` para no abortar un merge a mitad de cierre
@@ -64,6 +71,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           # El input entra por env, no interpolado en el script (cadete#542).
           PR_ID: ${{ inputs.pr }}
+          HEAD_SHA: ${{ inputs.sha }}
         run: |
           # Solo pasa la forma canónica de un entero positivo; el valor no se imprime.
           case "$PR_ID" in
@@ -75,4 +83,5 @@ jobs:
           python3 .agents/skills/ci-pattern/assets/runner-controls/check_governed_merge.py \
             --repo "$GITHUB_REPOSITORY" \
             --pr "$PR_ID" \
+            --esperada "$HEAD_SHA" \
             --contract .github/host-contract.json
