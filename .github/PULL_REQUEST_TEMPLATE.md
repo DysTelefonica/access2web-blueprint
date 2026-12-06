@@ -57,4 +57,4 @@ Closes #
 - [ ] CI verde contra la base actual: `required`, `quality`, `codeql`, `pr-gate` y los tres de `security`.
 - [ ] Conventional Commits, sin atribución de IA.
 - [ ] La rama remota se preserva tras el merge (nunca `git push origin --delete <rama>`).
-- [ ] El merge lo lanza el administrador que lleva la sesión, con su perfil, por `governed-merge.yml` (`gh workflow run governed-merge.yml -f pr=<N> -f sha=<sha>`).
+- [ ] El merge lo lanza el administrador que lleva la sesión, con su perfil, por `governed-merge.yml` (`gh workflow run governed-merge.yml -f pr=<N> -f sha=<sha>` (`<sha>`: la cabeza revisada de la PR, 40 hex)).

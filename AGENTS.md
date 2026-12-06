@@ -508,7 +508,7 @@ Es el mismo gobierno que DysTelefonica/cadete.
   3. Push y PR (encadenada si pasa de 400 líneas), con la tabla de tests que prueban el cierre.
   4. CI en los runners de GitHub: el repositorio es público y la política de
      `docs/10-runners.md` no admite runners propios.
-  5. Merge gobernado: `gh workflow run governed-merge.yml -f pr=<N> -f sha=<sha>`, con `required` y
+  5. Merge gobernado: `gh workflow run governed-merge.yml -f pr=<N> -f sha=<sha>` (`<sha>`: la cabeza revisada de la PR, 40 hex), con `required` y
      `pr-gate` en verde sobre la cabeza de la PR (lo exige también el ruleset de `main`). En una
      cadena, los eslabones en orden y el siguiente se reapunta a `main` tras cada merge. Nunca
      `--admin`. La única excepción es el caso en que el merge gobernado de `main` no puede

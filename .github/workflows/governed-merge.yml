@@ -21,7 +21,7 @@ on:
         description: "Número del PR que se va a mergear"
         required: true
         type: string
-      # #1783: la cabeza revisada (sha de 40 hex). El verificador no fusiona si el PR está
+      # #1783: la cabeza revisada (sha de 40 hex; el formato lo valida el verificador). No fusiona si el PR está
       # en otra cabeza y pasa el sha a la API de merge (`--esperada`, #1792): un push entre
       # la revisión y el merge no entra sin revisar.
       sha:
