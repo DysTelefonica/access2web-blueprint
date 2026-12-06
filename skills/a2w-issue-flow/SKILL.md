@@ -17,7 +17,7 @@ Use this skill for any access2web issue, from the moment it is picked up until i
 
 - **HR-1** No wait on anyone: no coordinator, reviewer, maintainer or infra role is asked for approval, and the agent coordination skills are not loaded here. Where a propagated skill or block says otherwise (`github-roles`, `governed-delivery`, «decisión humana»), the standing order wins.
 - **HR-2** Every `gh` command runs with the profile of the admin who runs the session: `GH_TOKEN= GITHUB_TOKEN= gh ...` (on Windows, `"/c/Program Files/GitHub CLI/gh.exe"`). Never print or copy a token; secret values never go through the agent. A collaborator with write access stops at the PR.
-- **HR-3** Merge through `gh workflow run governed-merge.yml -R DysTelefonica/access2web-blueprint -f pr=<N>`, once every check of the PR's current head has finished green. Never `--admin`, never force-push, rebase or `--amend` on a published branch.
+- **HR-3** Merge through `gh workflow run governed-merge.yml -R DysTelefonica/access2web-blueprint -f pr=<N> -f sha=<sha>`, once every check of the PR's current head has finished green; `<sha>` is that reviewed head, and the merge refuses any other (#1783). Never `--admin`, never force-push, rebase or `--amend` on a published branch.
 - **HR-4** Edit, `git add`, commit and push are sequential steps. Push by SHA (`git push origin <sha>:refs/heads/<branch>`) and check that the PR's `headRefOid` moved: `git push origin HEAD:<branch>` from a worktree has reported «Everything up-to-date» without pushing (cadete#1191 F18).
 - **HR-5** The repository is public: CI runs on GitHub's runners only (`docs/10-runners.md`, `scripts/check_workflows.py`). Never add a self-hosted runner to a PR job.
 
