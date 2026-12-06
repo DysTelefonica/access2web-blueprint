@@ -132,6 +132,19 @@ def validate_backup_publisher(pin: object) -> None:
            f"todo?: string}} with no other keys; {problem}")
     raise ContractError(msg)
 
+def validate_deploy_coolify(block: object) -> None:
+    """#1976: `deploy_coolify` tiene forma fija; una forma invalida falla cerrado (HR-3)."""
+    if not isinstance(block, dict):
+        problem = "it is not an object"
+    elif set(block) - {"application_uuid"}:
+        problem = f"it has keys outside ['application_uuid']: {sorted(set(block) - {'application_uuid'})}"
+    elif not isinstance(block.get("application_uuid"), str) or not block.get("application_uuid"):
+        problem = "application_uuid is not a non-empty string"
+    else:
+        return
+    msg = f"deploy_coolify must be {{application_uuid: non-empty string}} with no other keys; {problem}"
+    raise ContractError(msg)
+
 def validate_stop_the_line(data: dict) -> None:
     """#1793: la forma de `stop_the_line`, con la misma regla que el merge gobernado.
 
@@ -208,6 +221,8 @@ def validate_contract(data: object) -> dict:
             "(the self-hosted runner that applies runner-enforced rules)")
     if "deploy_backup_publisher" in data:
         validate_backup_publisher(data["deploy_backup_publisher"])
+    if "deploy_coolify" in data:
+        validate_deploy_coolify(data["deploy_coolify"])
     validate_stop_the_line(data)
     contract: dict = {"labels": {}, "required_checks": {}, "merge_methods": {}, "protection": {}, "rulesets": [],
                       "host_capabilities": {cap: caps.get(cap, "available") for cap in CAPABILITIES}}

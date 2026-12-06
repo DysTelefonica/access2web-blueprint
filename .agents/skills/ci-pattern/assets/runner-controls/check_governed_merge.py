@@ -1329,6 +1329,84 @@ def chain_closing_findings(args: argparse.Namespace, pull: dict) -> list[str]:
     return findings
 
 
+# #1971: gancho opcional de solape de workflows. Por defecto inerte; `host-contract`
+# `workflow_file_overlap: true` niega la fusion si otra PR abierta de la base toca el mismo
+# fichero de `.github/workflows/`. Lectura incompleta o valor no booleano: fallo cerrado (HR-3).
+OVERLAP_KEY = "workflow_file_overlap"
+PAGE_SIZE = 100
+OVERLAP_MAX_PAGES = 30
+
+
+def workflow_file_overlap_enabled(contract: dict) -> bool:
+    """El valor del campo: ausente es false; cualquier valor que no sea booleano falla cerrado."""
+    if OVERLAP_KEY not in contract:
+        return False
+    value = contract[OVERLAP_KEY]
+    if not isinstance(value, bool):
+        fail(f"host-contract: '{OVERLAP_KEY}' must be true or false (got {value!r}); "
+             "the workflow overlap gate fails closed on an invalid value (HR-3)")
+    return value
+
+
+def pr_workflow_files(repo: str, number: object) -> set[str]:
+    """Ficheros de `.github/workflows/` de un PR, paginados, con el origen de un renombrado (#1971).
+
+    Un renombrado toca el fichero de origen y el de destino: se cuentan los dos.
+    Una pagina llena sin fin es fallo cerrado.
+    """
+    names: set[str] = set()
+    for page in range(1, OVERLAP_MAX_PAGES + 1):
+        data = gh_json(f"repos/{repo}/pulls/{number}/files?per_page={PAGE_SIZE}&page={page}")
+        if not isinstance(data, list) or not all(
+                isinstance(item, dict) and isinstance(item.get("filename"), str) for item in data):
+            fail(f"the files of PR #{number} are not the API files shape")
+        if not data:  # la pagina vacia cierra el listado: una pagina corta no es necesariamente la ultima
+            return names
+        for item in data:
+            for key in ("filename", "previous_filename"):
+                name = item.get(key)
+                if isinstance(name, str) and name.startswith(WORKFLOWS_DIR):
+                    names.add(name)
+    fail(f"PR #{number} has more than {OVERLAP_MAX_PAGES * PAGE_SIZE} changed files: its workflow files "
+         "cannot be read completely, which fails closed")
+    return names
+
+
+def _age_key(pr: dict, number: object) -> tuple[str, int]:
+    """Orden de la regla (#1971, como pr-gate de APAP_WEB): la creada antes gana; empate, el numero menor."""
+    created = pr.get("created_at")
+    if not isinstance(created, str) or not isinstance(number, int):
+        fail(f"PR #{number} has no created_at: the overlap order cannot be decided (HR-3)")
+    return created, number
+
+
+def workflow_file_overlap_findings(args: argparse.Namespace, pull: dict) -> list[str]:
+    """Regla del dueño (#1971): como máximo una PR abierta por fichero de workflow.
+
+    Un borrador ni bloquea ni queda bloqueado mientras lo es. Entre PRs no borrador gana la mas
+    antigua: la mas nueva queda bloqueada y el mensaje nombra a la que va primero.
+    """
+    base = pull["base"]["ref"]
+    mine = pr_workflow_files(args.repo, args.pr)
+    if not mine:
+        return []
+    my_key = _age_key(pull, pull.get("number"))
+    findings = []
+    for other in open_pulls(args.repo):
+        number = other.get("number")
+        if str(number) == str(args.pr) or other["base"]["ref"] != base or other.get("draft") is True:
+            continue
+        if _age_key(other, number) > my_key:
+            continue  # la mas nueva no bloquea a la mas antigua
+        for name in sorted(mine & pr_workflow_files(args.repo, number)):
+            findings.append(f"PR #{args.pr} (newer) and PR #{number} (older, both open against '{base}') "
+                            f"change {name}: at most one open PR per .github/workflows file (owner rule: "
+                            "«como máximo una PR abierta por fichero de workflow; la segunda se encadena "
+                            f"sobre la primera»); merge PR #{number} first, then update PR #{args.pr} onto "
+                            "the base and run the governed merge again")
+    return findings
+
+
 def gate_findings(args: argparse.Namespace, pull: dict, contract: dict,
                   required: list[str], stale_reason: str | None) -> tuple[list[str], int]:
     """Hallazgos del gate y el atraso de la PR (0 si no se llego a medir, #1440)."""
@@ -1350,6 +1428,8 @@ def gate_findings(args: argparse.Namespace, pull: dict, contract: dict,
         findings = _stop_the_line_findings(args, contract)
     if not findings:  # #1597: la consulta de padres solo cuando nada mas bloquea
         findings = unmerged_parent_findings(args, pull)
+    if not findings and workflow_file_overlap_enabled(contract):  # #1971: gancho opcional
+        findings = workflow_file_overlap_findings(args, pull)
     if findings:
         return findings, 0
     return freshness_findings(args, pull, stale_reason)
@@ -1716,6 +1796,7 @@ def run(args: argparse.Namespace) -> int:
     dispatch_names = _resolve_post_merge_dispatch_names(contract)
     _resolve_post_merge_verify_names(contract)  # #1440: mal tipada falla cerrado antes de la API
     merge_freshness(contract)  # #1397: un valor desconocido falla cerrado antes de la API
+    workflow_file_overlap_enabled(contract)  # #1971: valor invalido falla cerrado antes de la API
     # #1784: una declaración malformada falla cerrado antes de la API; el aviso sale
     # siempre, aunque otra puerta bloquee antes (el operador ve qué señales se apagaron).
     announce_stop_the_line(args, stop_the_line_switch(contract))

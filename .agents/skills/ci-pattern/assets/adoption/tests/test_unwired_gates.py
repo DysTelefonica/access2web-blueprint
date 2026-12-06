@@ -184,9 +184,11 @@ class HrCitingGateTests(unittest.TestCase):
             "HR-54.11",
         )
         # #1844: HR-93 cita la ruta completa de este gate; antes salía solo HR-54.15.
+        # #1975: el resolvedor atribuye por carpeta (assets/runner-controls/), así que HR-95
+        # (#1971, cita check_governed_merge.py de la misma carpeta) también aparece aquí.
         self.assertEqual(
             CLI._hr_citing_gate(SKILL_ROOT, "assets/runner-controls/check_runner_binding.py"),
-            "HR-54.15, HR-93",
+            "HR-54.15, HR-93, HR-95",
         )
 
     def test_lo_que_resolvia_la_primera_linea_no_cambia(self):
