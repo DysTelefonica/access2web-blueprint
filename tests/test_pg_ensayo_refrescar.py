@@ -90,10 +90,11 @@ def _snapshot(world) -> dict:
 
 def _links(origen: Path):
     inside = "MS Access;DATABASE=" + str(origen / "B2.accdb")
+    in_reference = "MS Access;DATABASE=" + str(origen.parent / "access2web-datos" / "B3.accdb")
     return {
         "B1": [
             FakeLink("TbInside", inside),
-            FakeLink("TbElsewhere", "MS Access;DATABASE=C:/otro/X.accdb"),
+            FakeLink("TbElsewhere", in_reference),
             FakeLink("TbOdbc", "ODBC;DRIVER={PostgreSQL};SERVER=h;PWD=x;"),
             FakeLink("TbBroken", inside, fail=True),
         ],
@@ -212,7 +213,7 @@ def test_apply_archives_copies_relinks_and_writes_manifest(mod, world, capsys):
     assert PASSWORD not in captured.out + captured.err
 
 
-def test_relink_repoints_only_links_inside_the_origin(mod, world, capsys):
+def test_relink_repoints_origin_links_and_keeps_reference_links(mod, world, capsys):
     origen, referencia = world
     links = _links(origen)
     dao = FakeDao(links)
@@ -221,17 +222,81 @@ def test_relink_repoints_only_links_inside_the_origin(mod, world, capsys):
         dao_factory=lambda: dao,
         extractor=_fake_extractor([]),
     )
-    captured = capsys.readouterr()
     by_name = {t.Name: t for t in links["B1"]}
     assert by_name["TbInside"].Connect == "MS Access;DATABASE=" + str(referencia / "B2.accdb")
     assert by_name["TbInside"].refreshed == 1
-    assert by_name["TbElsewhere"].Connect == "MS Access;DATABASE=C:/otro/X.accdb"
+    assert by_name["TbElsewhere"].Connect == "MS Access;DATABASE=" + str(referencia / "B3.accdb")
     assert by_name["TbElsewhere"].refreshed == 0
     assert by_name["TbOdbc"].Connect.startswith("ODBC;") and by_name["TbOdbc"].refreshed == 0
-    assert "TbElsewhere" in captured.out + captured.err
     opened = [c for c in dao.calls if c[0] == "open"]
     assert opened[0] == ("open", "B1.accdb", False, False, f";PWD={PASSWORD}")
     assert ("close", str(referencia / "B1.accdb")) in dao.calls
+
+
+def test_external_link_with_a_copy_in_the_reference_is_repointed(mod, world, capsys):
+    # #1987: a production copy links to \\datoste; the reference has that backend.
+    origen, referencia = world
+    link = FakeLink("TbProd", r"MS Access;PWD=x;DATABASE=\\datoste\apps\B3.accdb")
+    code = mod.main(
+        _args(world, "--backends", "B1", "--aplicar", "--erd-dir", str(referencia.parent / "e")),
+        dao_factory=lambda: FakeDao({"B1": [link]}),
+        extractor=_fake_extractor([]),
+    )
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert link.Connect == "MS Access;PWD=x;DATABASE=" + str(referencia / "B3.accdb")
+    assert link.refreshed == 1
+    assert f"link: B1: TbProd -> {referencia / 'B3.accdb'}" in captured.out
+    assert (referencia / "B1.accdb").read_bytes() == b"origin-B1RELINKED"
+
+
+@pytest.mark.parametrize("case", ["no-copy", "refresh-fails"])
+@pytest.mark.parametrize("backend", ["B1", "B2"])  # B1 replaces a copy, B2 is new
+def test_link_that_stays_outside_the_reference_keeps_the_previous_copy(
+    case, backend, mod, world, capsys
+):
+    origen, referencia = world
+    target = r"\\datoste\apps\Missing.accdb" if case == "no-copy" else r"\\datoste\apps\B3.accdb"
+    manifest = referencia / "manifiesto-referencia.json"
+    manifest.write_text(json.dumps({"backends": {}}), encoding="utf-8")
+    extractions = []
+    links = [FakeLink("TbProd", "MS Access;DATABASE=" + target, fail=case == "refresh-fails")]
+    before = _snapshot(world)
+    code = mod.main(
+        _args(world, "--backends", backend, "--aplicar", "--erd-dir", str(referencia.parent / "e")),
+        dao_factory=lambda: FakeDao({backend: links}),
+        extractor=_fake_extractor(extractions),
+    )
+    captured = capsys.readouterr()
+    assert code == 1
+    assert f"problem: {backend}: TbProd: points outside the reference: {target}" in captured.err
+    assert (
+        f"problem: {backend}: not refreshed; the reference keeps its previous copy" in captured.err
+    )
+    assert f"refreshed: {backend}" not in captured.out
+    assert _snapshot(world) == before
+    assert not list((referencia.parent / "access2web-datos-archivo").glob("*/*"))
+    assert extractions == []
+    assert PASSWORD not in captured.out + captured.err
+
+
+@pytest.mark.parametrize("aplicar", [False, True])
+def test_retired_backend_is_refused(aplicar, mod, world, capsys):
+    origen, referencia = world
+    (referencia / "manifiesto-referencia.json").write_text(
+        json.dumps({"backends": {}, "retirados": {"B2": "decision 31 (#1967)"}}), encoding="utf-8"
+    )
+    argv = _args(world, "--backends", "B1", "B2")
+    if aplicar:
+        argv += ["--aplicar", "--erd-dir", str(referencia.parent / "e")]
+    before = _snapshot(world)
+    code = mod.main(argv, dao_factory=lambda: pytest.fail("DAO must not open"))
+    captured = capsys.readouterr()
+    assert code == 2
+    assert captured.err == "error: refused: retired backend: B2 (decision 31 (#1967))\n"
+    assert captured.out == ""
+    assert _snapshot(world) == before
+    assert not (referencia.parent / "access2web-datos-archivo").exists()
 
 
 def test_erd_diff_tables_and_fields(mod):
