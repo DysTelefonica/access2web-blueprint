@@ -94,9 +94,12 @@ def plan_line(backend: str, origen: Path, referencia: Path, manifest: dict) -> s
 def relink(dao, path: Path, password: str, origen: str, referencia: str):
     """Repoint to the reference every Access link that points into the origin.
 
-    Returns (repointed, notes, problems) as lists of lines.
+    A link to any other folder (a production copy links to \\\\datoste) is repointed to the
+    reference's copy of its backend; if there is none or it cannot be refreshed, that link is a
+    blocker and the caller keeps the previous reference copy (#1987).
+    Returns (repointed, notes, problems, blockers) as lists of lines.
     """
-    repointed, notes, problems = [], [], []
+    repointed, notes, problems, blockers = [], [], [], []
     db = dao.OpenDatabase(str(path), False, False, f";PWD={password}")
     try:
         for table in db.TableDefs:
@@ -109,19 +112,28 @@ def relink(dao, path: Path, password: str, origen: str, referencia: str):
                 continue
             # Link paths are Windows paths: compare them with ntpath on any host OS.
             target = found.group(2)
-            if _win(ntpath.dirname(target)) != _win(origen):
-                notes.append(f"aviso: {path.stem}: {table.Name}: apunta fuera del origen: {target}")
+            folder = _win(ntpath.dirname(target))
+            if folder == _win(referencia):
                 continue
             new = str(Path(referencia) / ntpath.basename(target))
+            external = folder != _win(origen)
+            outside = f"problem: {path.stem}: {table.Name}: points outside the reference: {target}"
+            if external and not Path(new).is_file():
+                blockers.append(outside)
+                continue
             table.Connect = connect[: found.start(2)] + new + connect[found.end(2) :]
             try:
                 table.RefreshLink()
                 repointed.append(f"link: {path.stem}: {table.Name} -> {new}")
             except Exception as error:  # noqa: BLE001 - COM errors do not name the table
-                problems.append(f"problem: {path.stem}: {table.Name}: RefreshLink failed: {error}")
+                failed = f"problem: {path.stem}: {table.Name}: RefreshLink failed: {error}"
+                if external:
+                    blockers += [outside, failed]
+                else:
+                    problems.append(failed)
     finally:
         db.Close()
-    return repointed, notes, problems
+    return repointed, notes, problems, blockers
 
 
 def extract_erd(path: Path, out_dir: Path, password: str) -> tuple[int, str]:
@@ -182,14 +194,26 @@ def load_erd(folder: Path, backend: str) -> dict | None:
 def refresh_backend(backend, origen, referencia, archive, password, dao, out, err) -> dict | None:
     source, target = origen / f"{backend}.accdb", referencia / f"{backend}.accdb"
     temporary = referencia / f"{backend}.accdb.refresco-tmp"
+    archived = archive / target.name
     try:
         if target.is_file():
             archive.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(target), str(archive / target.name))
-            out.append(f"archive: {backend}: {archive / target.name}")
+            shutil.move(str(target), str(archived))
         shutil.copyfile(source, temporary)
         os.replace(temporary, target)
-        repointed, notes, problems = relink(dao, target, password, str(origen), str(referencia))
+        repointed, notes, problems, blockers = relink(
+            dao, target, password, str(origen), str(referencia)
+        )
+        if blockers:
+            # A link would still reach outside the reference: put the previous copy back.
+            target.unlink()
+            if archived.is_file():
+                shutil.move(str(archived), str(target))
+            err += blockers
+            err.append(f"problem: {backend}: not refreshed; the reference keeps its previous copy")
+            return None
+        if archived.is_file():
+            out.append(f"archive: {backend}: {archived}")
         out += repointed + notes
         err += problems
         return {
@@ -221,6 +245,10 @@ def run(args, dao_factory=None, extractor=None) -> int:
     manifest = (
         json.loads(manifest_path.read_text(encoding="utf-8-sig")) if manifest_path.is_file() else {}
     )
+    retired = manifest.get("retirados", {})
+    for backend in args.backends:
+        if backend in retired:
+            raise UsageError(f"refused: retired backend: {backend} ({retired[backend]})")
     out, err = [], []
     if not args.aplicar:
         out += [plan_line(b, origen, referencia, manifest) for b in args.backends]

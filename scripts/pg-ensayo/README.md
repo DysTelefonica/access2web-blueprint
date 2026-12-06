@@ -196,7 +196,7 @@ python scripts/pg-ensayo/refrescar_referencia.py --backends Expedientes_datos HP
 | `--manifiesto` | `<referencia>\manifiesto-referencia.json` | Se fusiona con el existente: los backends no refrescados conservan su entrada. |
 | `--aplicar` | — | Ejecuta el refresco. |
 
-Rechaza con código 2, sin tocar nada, un origen o una referencia UNC, un origen igual a la referencia o dentro de ella, un `.laccdb` en alguna de las dos carpetas para un backend elegido, un backend que falta en el origen y, con `--aplicar`, una contraseña vacía. Termina con código 1 si un vínculo falla en `RefreshLink` o la extracción del ERD falla; los vínculos que apuntan fuera del origen se avisan y no se cambian, y los ODBC no se tocan. La contraseña no se imprime nunca.
+Rechaza con código 2, sin tocar nada, un origen o una referencia UNC, un origen igual a la referencia o dentro de ella, un `.laccdb` en alguna de las dos carpetas para un backend elegido, un backend que falta en el origen, un backend que el manifiesto tiene en `retirados` (#1987) y, con `--aplicar`, una contraseña vacía. Termina con código 1 si un vínculo falla en `RefreshLink` o la extracción del ERD falla. Un vínculo a otra carpeta (una copia de producción enlaza con `\\datoste`) se reapunta a la copia de su backend en la referencia; si la referencia no la tiene o `RefreshLink` falla, ese backend no se sustituye: la referencia conserva su copia anterior y el error nombra la tabla y el destino (#1987). Los vínculos que ya apuntan a la referencia y los ODBC no se tocan. La contraseña no se imprime nunca.
 
 ## Cola común con su esquema final (#1972)
 
