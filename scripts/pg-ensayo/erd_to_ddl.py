@@ -165,6 +165,7 @@ def generate(erd: dict, backend: str, schema: str, collation: str, types: dict):
                 pk = quote(object_name(name, index["name"]))
                 lines.append(f"  CONSTRAINT {pk} PRIMARY KEY ({columns})")
         body.append(f"CREATE TABLE IF NOT EXISTS {qtable} (\n" + ",\n".join(lines) + "\n);")
+        text_fields = {f["name"] for f in table["fields"] if f["type"] in TEXT_TYPES}
         for index in sorted(table["indexes"], key=lambda i: i["name"]):
             if index["primary"]:
                 continue
@@ -172,6 +173,15 @@ def generate(erd: dict, backend: str, schema: str, collation: str, types: dict):
             columns = ", ".join(quote(pg_name(f)) for f in index["fields"])
             iname = quote(object_name(name, index["name"]))
             body.append(f"CREATE {kind} IF NOT EXISTS {iname} ON {qtable} ({columns});")
+            # H31 (#1991): Jet's unique index ignores case. Keep the plain index (ODBC
+            # key for tables without PK) and add one on lower() of the text columns.
+            if index["unique"] and collation != "ci" and text_fields & set(index["fields"]):
+                folded = ", ".join(
+                    f"lower({quote(pg_name(f))})" if f in text_fields else quote(pg_name(f))
+                    for f in index["fields"]
+                )
+                ci_name = quote(object_name(name, index["name"], "ci"))
+                body.append(f"CREATE UNIQUE INDEX IF NOT EXISTS {ci_name} ON {qtable} ({folded});")
         body.append("")
     foreign_keys = 0
     for relation in sorted(erd["relations"], key=lambda r: r["name"]):
