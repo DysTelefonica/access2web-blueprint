@@ -459,6 +459,7 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
   - `ALIKE`: o se compara `UCase(campo) ALIKE` con el patrón en mayúsculas, o se crea un índice de expresión `upper(...)` en el servidor, porque sin él la búsqueda pasó de 2-4,5 s a 20-34 s;
   - regla de flota provisional, hasta la decisión de intercalación (T7 de #1854), cuando la unicidad o la comparación tienen que ignorar las mayúsculas: en PostgreSQL, índice único de expresión sobre `lower(columna)`; en Access, el índice de siempre; en el código, comparar `LCase(campo) = LCase(valor)`, con el valor como parámetro;
   - se descartan `citext` (extensión y tipo nuevo que psqlODBC mapea mal) y normalizar el dato guardado (cambia lo que ve el usuario).
+- **Herramienta (2026-12-07, #1991):** el cargador del ensayo (`erd_to_ddl.py`) añade a cada índice único de Access con columnas de texto un índice único sobre `lower()` de esas columnas. Así la unicidad del servidor es la de Jet sin que cada aplicación cree DDL (HR-13). Se aplica en la siguiente recarga de cada base `a2w_*`. Si hay datos que solo difieren en mayúsculas, la creación del índice falla y lista los duplicados.
 - **Check de la matriz:** B6 (`ALIKE`) y B10 (unicidad e igualdad).
 - **Estado:** decidido, con regla provisional hasta la decisión T7 (ver «Pendiente de decidir»).
 - **Obliga a recertificar:** sí, solo el check B6 por el `ALIKE`, y sí, solo el check B10 por la unicidad y la igualdad.

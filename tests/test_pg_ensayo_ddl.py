@@ -189,6 +189,38 @@ def test_indexes_become_primary_key_unique_and_plain_indexes(tmp_path: Path) -> 
     assert 'INDEX IF NOT EXISTS "tblogcache_primarykey"' not in out
 
 
+def _unique(erd: dict, name: str, *fields: str, unique: bool = True) -> dict:
+    erd["tables"][0]["indexes"].append(
+        {"name": name, "primary": False, "unique": unique, "fields": list(fields)}
+    )
+    return erd
+
+
+def test_unique_text_index_also_gets_a_lower_unique_index(tmp_path: Path) -> None:
+    # #1991, H31: Jet compares text without case, so a unique Access index rejects
+    # "A@x" after "a@x". The plain index stays (ODBC key for tables without PK).
+    erd = _unique(_one_table(_field("Correo", 10, size=100), _field("ID", 4)), "UK", "Correo", "ID")
+    out = _ok(erd, tmp_path, "--collation", "none")
+    table = SCHEMA + '."t"'
+    assert f'CREATE UNIQUE INDEX IF NOT EXISTS "t_uk" ON {table} ("correo", "id");' in out
+    assert (
+        f'CREATE UNIQUE INDEX IF NOT EXISTS "t_uk_ci" ON {table} (lower("correo"), "id");'
+    ) in out
+
+
+@pytest.mark.parametrize("case", ["numeric-unique", "text-not-unique", "collation-ci"])
+def test_no_lower_index_when_case_cannot_collide(case, tmp_path: Path) -> None:
+    erd = _one_table(_field("Correo", 10, size=100), _field("ID", 4))
+    if case == "numeric-unique":
+        erd = _unique(erd, "UK", "ID")
+    else:
+        erd = _unique(erd, "UK", "Correo", unique=case == "collation-ci")
+    args = ("--collation", "ci") if case == "collation-ci" else ("--collation", "none")
+    out = _ok(erd, tmp_path, *args)
+    assert "lower(" not in out
+    assert '"t_uk_ci"' not in out
+
+
 def test_long_index_names_fit_postgres_and_stay_distinct(tmp_path: Path) -> None:
     erd = _one_table(_field("IDExpediente", 4))
     erd["tables"][0]["name"] = "TbExpedientesCodigoCompras"
