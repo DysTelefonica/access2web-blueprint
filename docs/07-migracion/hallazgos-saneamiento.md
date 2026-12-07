@@ -335,11 +335,11 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 - **Origen:** [condor#78](https://github.com/DysTelefonica/condor/issues/78) y su PR [condor#79](https://github.com/DysTelefonica/condor/pull/79); [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
 - **Qué pasa:** un `Variant` sin asignar llega como `Empty` a un campo Sí/No obligatorio y el alta falla con el error 3162 contra PostgreSQL.
 - **A quién afecta:** toda aplicación con altas que no asignan un Sí/No obligatorio. La adenda 3 de la issue confirma que el Sí/No omitido en un alta es este hallazgo.
-- **Regla o remedio:** la issue no enuncia el remedio; la corrección de Condor está en la PR condor#79.
-- **Check de la matriz:** la issue no lo asigna; lo nombra «check H22».
+- **Regla o remedio (2026-12-07):** el ayudante de altas (`AltaConID`, receta de H27) convierte `Empty` en `Null` en todos los campos. Si un campo obligatorio (`Field.Required` o `NOT NULL`), que no es la identity, queda sin valor, el alta devuelve `False` **antes del `AddNew`**, sin escribir nada y con el mensaje «AltaConID: <tabla>: <campo> es obligatorio y no tiene valor». No se inventa ningún valor: tampoco un 0 que imite el `False` que Jet da a un `Null` en un Sí/No, porque en PostgreSQL ocultaría un entero obligatorio sin asignar. Es la misma regla que la receta de H27 y H29 aplica a los campos `Required` para no llegar al 3314. Tratar `Empty` como `Null` solo arregla los Sí/No que admiten `Null` (condor#79). Un Sí/No obligatorio lo tiene que asignar la aplicación (B9): por ODBC llega como `smallint NOT NULL` y un `Null` falla con 3162 igual que `Empty`. Medido en `a2w_hps_solicitudes` el 2026-12-07 (`TbJustificaciones.activa`). Se implementa en el asset `access-alta-con-id` ([team-skills#2007](https://github.com/DysTelefonica/team-skills/pull/2007)).
+- **Check de la matriz:** la issue no lo asigna; lo nombra «check H22». La prueba es un alta con el Sí/No sin asignar. Si el campo admite `Null`, el alta pasa en `.accdb` y en PostgreSQL. Si es obligatorio, se espera el error explícito antes del `AddNew`, con 0 filas escritas en los dos motores.
 - **Estado:** abierto.
 - **Obliga a recertificar:** sí, solo el check H22.
-- **Evidencia:** [condor#78](https://github.com/DysTelefonica/condor/issues/78); [condor#79](https://github.com/DysTelefonica/condor/pull/79); [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
+- **Evidencia:** [condor#78](https://github.com/DysTelefonica/condor/issues/78); [condor#79](https://github.com/DysTelefonica/condor/pull/79); [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936); medición en [HPS_SOLICITUDES#92](https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/92).
 
 ### H23. Transacciones DAO anidadas sobre vínculos ODBC
 
