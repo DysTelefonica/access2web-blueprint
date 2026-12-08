@@ -31,7 +31,8 @@ Fuente: tabla `TbAplicaciones` de `Lanzadera_Datos`, leída con DAO en solo lect
 
 - **Sirdee** (id 1): otro departamento, por decisión 6 de la épica.
 - **AGEDO** (id 4): por decisión 6 de la épica, «no se usa». Sus tablas (`TbDocumentos`, `TbDocumentosID`) las consume Gestión de Riesgos, que sí migra.
-- **SICA** (id 20) y **Gestión Contratos** (id 18): por decisión del propietario sobre el catálogo.
+- **Gestión Contratos** (id 18): por decisión del propietario sobre el catálogo.
+- **SICA** (id 20): el propietario la derogó el 2026-12-08 y sale de la flota; no se sanea, certifica ni migra, y su repositorio DysTelefonica/SICA queda archivado.
 
 ## Lo que el volcado destapa
 
