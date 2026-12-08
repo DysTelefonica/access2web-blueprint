@@ -19,7 +19,9 @@ from __future__ import annotations
 
 import html.parser
 import importlib.util
+import json
 import re
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -148,3 +150,113 @@ def test_el_verificador_avisa_cuando_una_cifra_se_queda_corta(tmp_path: Path) ->
         assert VERIFICADOR.main([]) == 1
     finally:
         VERIFICADOR.CUADERNO = original
+
+
+# --- El relato del cuaderno: certificaciones, retiradas y producción --------
+
+#: Matriz de prueba: tres certificadas y una pendiente.
+MATRIZ_DE_PRUEBA = {
+    "corte": "2026-12-06",
+    "aplicaciones": [
+        {
+            "nombre": "No Conformidades",
+            "certificacion": {"estado": "certificada", "detalle": "criterios v5 · 2026-12-08"},
+            "cola_correo": {"estado": "no"},
+        },
+        {
+            "nombre": "HPS",
+            "certificacion": {"estado": "certificada", "detalle": "criterios v5 · 2026-12-08"},
+            "cola_correo": {"estado": "no"},
+        },
+        {
+            "nombre": "Solicitudes HPS",
+            "certificacion": {"estado": "certificada", "detalle": "criterios v5 · 2026-12-07"},
+            "cola_correo": {"estado": "no"},
+        },
+        {
+            "nombre": "Brass",
+            "certificacion": {"estado": "pendiente", "detalle": "ciclo v5 abierto el 2026-12-06"},
+            "cola_correo": {"estado": "no"},
+        },
+    ],
+}
+
+#: Catálogo de prueba: la flota conocida, con SICA ya retirada.
+CATALOGO_DE_PRUEBA = """# Catálogo de prueba
+
+| Id | Nombre | Front | Backend | Visible en la lanzadera | En el alcance |
+|---|---|---|---|---|---|
+| 1 | No Conformidades | a | b | Sí | Sí |
+| 2 | HPS | a | b | Sí | Sí |
+| 3 | Solicitudes HPS | a | b | Sí | Sí |
+| 4 | Brass | a | b | Sí | Sí |
+| 5 | SICA | a | b | Sí | No |
+"""
+
+#: Cuaderno de prueba con la viñeta de certificaciones que se le pasa.
+CUADERNO_DE_PRUEBA = """<!DOCTYPE html>
+<html lang="es"><body>
+<section class="slide" id="d10">
+<ul class="body">
+<li><strong>Las certificadas:</strong> {vineta}</li>
+</ul>
+<p>corte de datos: 6 de diciembre de 2026</p>
+</section>
+</body></html>
+"""
+
+
+@contextmanager
+def _entorno_de_prueba(tmp_path: Path, vineta: str):
+    """Monta un cuaderno y una matriz de prueba y los enchufa en el verificador.
+
+    Las pruebas no dependen de los datos del momento: si el cuaderno de
+    verdad cambia, estas siguen diciendo lo mismo.
+    """
+    (tmp_path / "matriz.json").write_text(
+        json.dumps(MATRIZ_DE_PRUEBA, ensure_ascii=False), encoding="utf-8"
+    )
+    (tmp_path / "catalogo.md").write_text(CATALOGO_DE_PRUEBA, encoding="utf-8")
+    (tmp_path / "cuaderno.html").write_text(
+        CUADERNO_DE_PRUEBA.format(vineta=vineta), encoding="utf-8"
+    )
+    constantes = ("CUADERNO", "MATRIZ", "CATALOGO", "AVANCE", "HALLAZGOS", "FASES", "SEMANAL")
+    valores = {
+        "CUADERNO": tmp_path / "cuaderno.html",
+        "MATRIZ": tmp_path / "matriz.json",
+        "CATALOGO": tmp_path / "catalogo.md",
+        "AVANCE": tmp_path / "no-existe-avance.md",
+        "HALLAZGOS": tmp_path / "no-existe-hallazgos.md",
+        "FASES": tmp_path / "no-existe-fases.json",
+        "SEMANAL": tmp_path / "no-existe-semanal",
+    }
+    originales = {nombre: getattr(VERIFICADOR, nombre) for nombre in constantes}
+    try:
+        for nombre, valor in valores.items():
+            setattr(VERIFICADOR, nombre, valor)
+        yield
+    finally:
+        for nombre, valor in originales.items():
+            setattr(VERIFICADOR, nombre, valor)
+
+
+def test_el_verificador_avisa_de_una_certificacion_que_la_matriz_no_tiene(
+    tmp_path: Path, capsys
+) -> None:
+    """Un cuaderno que certifica lo que la matriz no da por certificado, se señala."""
+    with _entorno_de_prueba(tmp_path, "No Conformidades, HPS, Solicitudes HPS y Brass"):
+        assert VERIFICADOR.main([]) == 1
+    salida = capsys.readouterr().out
+    assert "Brass" in salida, salida
+    assert "certificada" in salida, salida
+
+
+def test_el_verificador_avisa_de_una_certificacion_que_el_cuaderno_omite(
+    tmp_path: Path, capsys
+) -> None:
+    """Un cuaderno que se calla una certificación de la matriz, se señala."""
+    with _entorno_de_prueba(tmp_path, "No Conformidades y HPS"):
+        assert VERIFICADOR.main([]) == 1
+    salida = capsys.readouterr().out
+    assert "Solicitudes HPS" in salida, salida
+    assert "certificada" in salida, salida
