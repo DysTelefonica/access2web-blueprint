@@ -30,8 +30,7 @@ Fuente: tabla `TbAplicaciones` de `Lanzadera_Datos`, leída con DAO en solo lect
 ## Aplicaciones que el propietario marcó como fuera del alcance
 
 - **Sirdee** (id 1): otro departamento, por decisión 6 de la épica.
-- **AGEDO** (id 4): por decisión 6 de la épica, «no se usa». Sus tablas (`TbDocumentos`, `TbDocumentosID`) las consume Gestión de Riesgos, que sí migra.
-- **Gestión Contratos** (id 18): por decisión del propietario sobre el catálogo.
+- **AGEDO** (id 4) y **Gestión Contratos** (id 18): el propietario los sacó de la flota el 2026-12-09 («se quedan fuera de la flota de aplicaciones a certificar ni a migrar»), igual que SICA; no se certifican ni se migran y se retiran de la lanzadera de producción. Las tablas de AGEDO (`TbDocumentos`, `TbDocumentosID`, en `AGEDO20_Datos`) las consumen aplicaciones que sí migran (Gestión de Riesgos, AGEDYS y Brass), por lo que su backend se mantiene como dependencia.
 - **SICA** (id 20): el propietario la derogó el 2026-12-08 y sale de la flota; no se sanea, certifica ni migra, y su repositorio DysTelefonica/SICA queda archivado.
 
 ## Lo que el volcado destapa
