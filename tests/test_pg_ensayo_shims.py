@@ -625,3 +625,25 @@ def test_without_convertir_the_full_transitive_closure_is_still_planned() -> Non
     lines, _, _ = module.plan_backend("App_Datos", catalogs, "", pg_tables, None)
     assert "link: TbB -> otro_legacy.tbb" in lines
     assert not any(line.startswith("sin convertir") for line in lines)
+
+
+def test_a_quarantine_table_is_not_linked_and_is_reported_as_such() -> None:
+    module = _module(SCRIPT, "make_shims")
+    catalogs = {"NoConformidades_Datos": {"TbA": ("", ""), "zzCUARENTENA_TbB": ("", "")}}
+    assert module.resolve("NoConformidades_Datos", "zzCUARENTENA_TbB", catalogs) == (
+        "quarantine",
+        "NoConformidades_Datos",
+        "",
+    )
+    pg_tables = {("noconformidades_legacy", "tba"): (True, None)}
+    lines, problems, links = module.plan_backend("NoConformidades_Datos", catalogs, "", pg_tables)
+    assert lines == [
+        "== NoConformidades_Datos.accdb",
+        "link: TbA -> noconformidades_legacy.tba",
+        "cuarentena: NoConformidades_Datos.zzCUARENTENA_TbB (fuera del ensayo, sin enlace)",
+    ]
+    assert problems == []
+    assert links == [("TbA", "noconformidades_legacy", "tba", None)]
+    assert module.folder_targets(catalogs, "") == [
+        ("NoConformidades_Datos", "noconformidades_legacy", "tba")
+    ]

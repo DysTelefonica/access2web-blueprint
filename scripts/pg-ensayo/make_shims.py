@@ -16,7 +16,7 @@ import time
 from pathlib import Path, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).parent))
-from erd_to_ddl import default_schema, pg_name, quote  # noqa: E402
+from erd_to_ddl import default_schema, in_quarantine, pg_name, quote  # noqa: E402
 
 REFERENCE_COPY = PureWindowsPath(r"C:\00repos\access2web-datos")
 SHARED_FOLDER = PureWindowsPath(r"C:\00repos\datos")
@@ -243,6 +243,8 @@ def resolve(
     ('access', owner, ''): it stays an Access link.
     """
     owner, name, seen = _find(catalogs, backend), table, set()
+    if in_quarantine(table):
+        return "quarantine", owner, ""
     while True:
         found = _find(catalogs[owner], name)
         if found is None:
@@ -334,6 +336,9 @@ def plan_backend(
         kind, schema, table = resolve(backend, name, catalogs, prefix, pg_tables, convert)
         if kind == "problem":
             problems.append(f"problem: {backend}: {name}: {schema}")
+            continue
+        if kind == "quarantine":
+            lines.append(f"cuarentena: {backend}.{name} (fuera del ensayo, sin enlace)")
             continue
         if kind == "access":
             lines.append(f"sin convertir: Access: {backend}.{name} -> {schema}.accdb")

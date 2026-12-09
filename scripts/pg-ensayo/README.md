@@ -138,6 +138,8 @@ Reglas:
 - La contraseña no se imprime nunca: toda salida enmascara `PWD=` y los valores de las dos variables.
 - Cada backend convertido y verificado sin diferencias se compacta con `DBEngine.CompactDatabase` en un fichero nuevo de la misma carpeta (`<backend>.compact-tmp.accdb`), que sustituye al original solo si la compactación termina bien (`compact: Backend.accdb: N -> M bytes`, tamaño antes de convertir y después de compactar). Sin compactar, las páginas de las tablas borradas seguirían guardando sus datos, también los personales. La compactación conserva la contraseña y el orden de intercalación del `.accdb`.
 
+Las tablas en cuarentena (nombre que empieza por `zzCUARENTENA_`) quedan fuera del ensayo: `erd_to_ddl.py` no las crea, `load_legacy.py` no las carga y `make_shims.py` no las enlaza; los tres las informan como `cuarentena` (#2031).
+
 ## Ensayo por aplicación
 
 Cada aplicación se certifica contra su propia base de datos del ensayo, `a2w_<app>`, con los esquemas `<propietario>_legacy` de siempre, así que dos aplicaciones que escriben en el mismo backend (HPS y Solicitudes HPS en los de `hpst` y `solicitudes_hps`; AGEDYS ECO y AGEDYS Técnico en el de `agedys`) no mezclan sus evidencias ni tienen que turnarse (decisión del propietario, 2026-12-01; H19 y H20 de `docs/07-migracion/hallazgos-saneamiento.md`). Con los nombres sin prefijo, la cadena de conexión cabe y el `search_path` necesita como mucho un esquema. `ensayo_app.py` encadena las herramientas anteriores; no las sustituye.

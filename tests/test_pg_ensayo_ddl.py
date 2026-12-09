@@ -401,3 +401,16 @@ def test_noconformidades_ddl_applies_twice_to_the_rehearsal_container(tmp_path: 
         assert count.stdout.decode().strip() == str(len(local))
     finally:
         _psql(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE;')
+
+
+def test_quarantine_tables_are_skipped_and_reported_and_the_others_are_unchanged(tmp_path) -> None:
+    erd = _one_table(_field("Id", 4))
+    erd["tables"].append(copy.deepcopy(erd["tables"][0]) | {"name": "zzCUARENTENA_TbHuerfana"})
+    result = _run(erd, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert 'CREATE TABLE IF NOT EXISTS "noconformidades_legacy"."t" (' in result.stdout
+    assert '"zzcuarentena_tbhuerfana"' not in result.stdout
+    header = '-- Quarantine tables, out of the rehearsal: "zzCUARENTENA_TbHuerfana"'
+    assert header in result.stdout
+    assert "1 tables, 0 linked skipped, 1 quarantine skipped" in result.stderr
+    assert "-- Quarantine tables" not in _ok(_one_table(_field("Id", 4)), tmp_path)
