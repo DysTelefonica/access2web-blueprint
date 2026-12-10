@@ -68,6 +68,7 @@ FUERA_DE_ALCANCE = (
     "no se usa",
     "retirad",
     "sale de la flota",
+    "salieron de la flota",
     "queda fuera",
     "otro departamento",
     "no participa",
