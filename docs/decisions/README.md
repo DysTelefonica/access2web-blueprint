@@ -30,6 +30,7 @@ Tras el título, una lista con estas claves:
 | [D92](2026-11-04-d92-tablas-con-forma-legacy-compartidas.md) | adoptada | 2026-11-04 | usuario (dueño del producto) |
 | [D93](2026-11-05-d93-dos-esquemas-por-aplicacion.md) | adoptada | 2026-11-05 | usuario (dueño del producto) |
 | [D94](2026-11-30-d94-literal-de-fecha-en-el-sql-de-vba.md) | adoptada | 2026-11-30 | usuario (dueño del producto), a propuesta de AGEDYS ECO |
+| [D96](2026-12-10-d96-servidor-de-aplicaciones-citrix.md) | adoptada | 2026-12-10 | usuario (dueño del producto) |
 
 ### D1–D29 migradas desde 08
 
