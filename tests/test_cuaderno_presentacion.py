@@ -132,9 +132,14 @@ def test_el_cuaderno_no_nombra_a_ninguna_persona() -> None:
         assert nombre not in texto, f"el cuaderno nombra a {nombre}"
 
 
-def test_el_verificador_dice_que_el_cuaderno_esta_al_dia() -> None:
-    """Con los datos del repositorio, el cuaderno no puede estar desfasado."""
-    assert VERIFICADOR.main([]) == 0
+def test_el_verificador_dice_que_el_cuaderno_esta_al_dia(tmp_path: Path) -> None:
+    """Un cuaderno que cuadra con sus fuentes se acepta, sin mirar el día.
+
+    La prueba no usa el cuaderno del repositorio: así el verificador se puede
+    probar aunque el cuaderno de verdad se actualice en otro pull request.
+    """
+    with _entorno_de_prueba(tmp_path, "No Conformidades, HPS y Solicitudes HPS"):
+        assert VERIFICADOR.main([]) == 0
 
 
 def test_el_verificador_avisa_cuando_una_cifra_se_queda_corta(tmp_path: Path) -> None:
