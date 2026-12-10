@@ -135,8 +135,8 @@ def test_el_cuaderno_no_nombra_a_ninguna_persona() -> None:
 def test_el_verificador_dice_que_el_cuaderno_esta_al_dia(tmp_path: Path) -> None:
     """Un cuaderno que cuadra con sus fuentes se acepta, sin mirar el día.
 
-    La prueba no usa el cuaderno del repositorio: así el verificador se puede
-    probar aunque el cuaderno de verdad se actualice en otro pull request.
+    No usa el cuaderno del repositorio: el verificador se puede probar aunque
+    el cuaderno de verdad se actualice en otro pull request.
     """
     with _entorno_de_prueba(tmp_path, "No Conformidades, HPS y Solicitudes HPS"):
         assert VERIFICADOR.main([]) == 0
@@ -145,8 +145,8 @@ def test_el_verificador_dice_que_el_cuaderno_esta_al_dia(tmp_path: Path) -> None
 def test_el_verificador_avisa_cuando_una_cifra_se_queda_corta(tmp_path: Path) -> None:
     """Un cuaderno con una cifra desfasada tiene que ser señalado, no aceptado."""
     texto = CUADERNO.read_text(encoding="utf-8")
-    desfasado = texto.replace("61 de 240 tareas", "60 de 240 tareas")
-    assert desfasado != texto, "el cuaderno no dice «61 de 240 tareas»"
+    desfasado = texto.replace("99 de 269 tareas", "98 de 269 tareas")
+    assert desfasado != texto, "el cuaderno no dice «99 de 269 tareas»"
     copia = tmp_path / "01-diapositivas.html"
     copia.write_text(desfasado, encoding="utf-8")
     original = VERIFICADOR.CUADERNO

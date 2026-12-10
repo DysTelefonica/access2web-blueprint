@@ -717,3 +717,18 @@ def test_criterion_5_the_local_skill_is_linked_from_the_local_part_of_agents_md(
     assert "informe semanal" in local
     skill = (ROOT / "skills" / "a2w-seguimiento-semanal" / "SKILL.md").read_text(encoding="utf-8")
     assert "description: 'Trigger: informe semanal, reunión semanal con la gerencia" in skill
+
+
+def test_a_not_planned_issue_is_left_out_of_the_counts_and_listed_in_the_snapshot(
+    tmp_path: Path,
+) -> None:
+    dropped = {**_issue("SICA", 3, "closed", "fix: retirada"), "stateReason": "NOT_PLANNED"}
+    issues = [_issue("BRASS", 7, "open", IDCORREO), dropped]
+    phases = _phases(tmp_path, {"2026-12": "2026-12-21"})
+    result = _run(tmp_path, {"issues": issues}, "2026-12-11", phases)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.startswith("Hito 2026-12: 0/1 (0 %)")
+    snapshot = json.loads((tmp_path / "out" / "semanal" / "2026-12-11.json").read_text("utf-8"))
+    assert [i["key"] for i in snapshot["issues"]] == ["BRASS#7"]
+    assert [i["key"] for i in snapshot["descartadas"]] == ["SICA#3"]
+    assert "SICA" not in _page(tmp_path, "2026-12-11")

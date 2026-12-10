@@ -335,3 +335,12 @@ def test_strict_nul_exits_1_listing_the_fields_and_loads_nothing(nul_backend) ->
     assert "NUL eliminados" not in strict.stdout
     assert "Prueba_Datos -> " + schema + ": rolled back" in strict.stderr
     assert connection.execute(f'SELECT count(*) FROM "{schema}".TbPadre').fetchone()[0] == 0
+
+
+def test_quarantine_tables_are_not_loaded_and_the_others_are_unchanged() -> None:
+    ddl = _module(DDL_SCRIPT, "erd_to_ddl")
+    erd = {"tables": [{"name": n, "linked": False} for n in ("TbB", "zzCUARENTENA_TbA", "TbA")]}
+    erd["tables"].append({"name": "zzCUARENTENA_Vinculada", "linked": True})
+    kept, quarantined = ddl.local_tables(erd)
+    assert [t["name"] for t in kept] == ["TbA", "TbB"]
+    assert quarantined == ["zzCUARENTENA_TbA"]

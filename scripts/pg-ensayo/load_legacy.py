@@ -18,7 +18,14 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from erd_to_ddl import DB_AUTO_INCR_FIELD, TEXT_TYPES, default_schema, pg_name, quote  # noqa: E402
+from erd_to_ddl import (  # noqa: E402
+    DB_AUTO_INCR_FIELD,
+    TEXT_TYPES,
+    default_schema,
+    local_tables,
+    pg_name,
+    quote,
+)
 
 ACE_DRIVER = "Microsoft Access Driver (*.mdb, *.accdb)"
 DB_BOOLEAN, DB_DATE, DB_BINARY, DB_GUID, DB_VARBINARY = 1, 8, 11, 15, 17
@@ -168,7 +175,7 @@ def run(args: argparse.Namespace) -> int:
         erd = json.loads(args.erd.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as error:
         raise UsageError(f"cannot read {args.erd}: {error}") from error
-    tables = sorted((t for t in erd["tables"] if not t["linked"]), key=lambda t: t["name"])
+    tables, quarantined = local_tables(erd)
     schema = args.schema or default_schema(args.backend)
 
     import psycopg
@@ -213,6 +220,7 @@ def run(args: argparse.Namespace) -> int:
         finally:
             access.close()
         lines, code = report(counts)
+        lines += [f"cuarentena: {name} (fuera del ensayo, no se carga)" for name in quarantined]
         nul_fields = [(f"{t}.{f}", n) for (t, f), n in sorted(nuls.items())]
         if args.strict_nul:
             errors += [f"error: --strict-nul: {k} = {n} valores con NUL" for k, n in nul_fields]

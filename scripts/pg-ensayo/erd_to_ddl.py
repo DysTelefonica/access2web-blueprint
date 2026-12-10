@@ -29,6 +29,8 @@ MAX_IDENTIFIER_BYTES = 63
 BOOLEAN_LITERALS = {"true": "-1", "yes": "-1", "-1": "-1"}
 BOOLEAN_LITERALS |= {"false": "0", "no": "0", "0": "0"}
 ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+# Orphan tables renamed by the production quarantine: out of the rehearsal (no reader, no move).
+QUARANTINE_PREFIX = "zzCUARENTENA_"
 
 
 class DdlError(Exception):
@@ -37,6 +39,17 @@ class DdlError(Exception):
 
 class NameCollision(DdlError):
     """Two tables or two columns of a backend share their PostgreSQL name."""
+
+
+def in_quarantine(name: str) -> bool:
+    return name.startswith(QUARANTINE_PREFIX)
+
+
+def local_tables(erd: dict) -> tuple[list[dict], list[str]]:
+    """(local tables to rehearse sorted by name, quarantined local table names sorted)."""
+    local = [t for t in erd["tables"] if not t["linked"]]
+    kept = sorted((t for t in local if not in_quarantine(t["name"])), key=lambda t: t["name"])
+    return kept, sorted(t["name"] for t in local if in_quarantine(t["name"]))
 
 
 def pg_name(name: str) -> str:
@@ -115,7 +128,7 @@ def translate_default(field: dict) -> str | None:
 def generate(erd: dict, backend: str, schema: str, collation: str, types: dict):
     """Return (sql, warnings, summary) for the local tables of one backend."""
     qschema = quote(schema)
-    tables = sorted((t for t in erd["tables"] if not t["linked"]), key=lambda t: t["name"])
+    tables, quarantined = local_tables(erd)
     problems = collisions(tables)
     if problems:
         raise NameCollision("\n".join(problems))
@@ -221,6 +234,11 @@ def generate(erd: dict, backend: str, schema: str, collation: str, types: dict):
             "-- Linked tables, not created (they belong to their own backend): "
             + ", ".join(quote(n) for n in linked)
         )
+    if quarantined:
+        header.append(
+            "-- Quarantine tables, out of the rehearsal: "
+            + ", ".join(quote(n) for n in quarantined)
+        )
     if without_pk:
         header.append(
             "-- Tables without primary key (not updatable through ODBC without a key): "
@@ -229,6 +247,7 @@ def generate(erd: dict, backend: str, schema: str, collation: str, types: dict):
     header += [f"CREATE SCHEMA IF NOT EXISTS {qschema};", ""]
     summary = (
         f"{backend}: {len(tables)} tables, {len(linked)} linked skipped, "
+        f"{len(quarantined)} quarantine skipped, "
         f"{len(without_pk)} without primary key, {identities} identity columns, "
         f"{foreign_keys} foreign keys, {len(warnings)} warnings"
     )
