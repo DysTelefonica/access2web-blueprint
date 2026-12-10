@@ -486,8 +486,6 @@ def main(argv: list[str] | None = None) -> int:
 
     # 6. el relato: las certificaciones
     textos = bloques(html)
-    nombres = [str(app.get("nombre", "")) for app in aplicaciones if app.get("nombre")]
-    vineta = vineta_de_certificaciones(textos, nombres)
     problemas.extend(comprobar_certificaciones(html, textos, aplicaciones))
 
     # el mismo problema puede salir de dos bloques: se cuenta una vez.
