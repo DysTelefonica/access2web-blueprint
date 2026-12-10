@@ -155,3 +155,51 @@ def test_the_html_shows_progress_per_group_and_escapes_issue_text(tmp_path: Path
     assert "<script>" not in page
     assert 'href="avance.md"' in page
     assert 'href="../../uat/assets/style-base.css"' in page
+
+
+def _not_planned(repo: str, number: int, title: str) -> dict[str, object]:
+    return {**_issue(repo, number, "closed", title), "stateReason": "NOT_PLANNED"}
+
+
+def test_a_not_planned_issue_is_neither_done_nor_pending_and_is_listed_apart(
+    tmp_path: Path,
+) -> None:
+    result = _run(tmp_path, [*SAMPLE, _not_planned("Lanzadera", 41, "fix: descartada")])
+    assert result.returncode == 0, result.stderr
+    markdown, html_page = _outputs(tmp_path)
+    assert "### Lanzadera (1/2)" in markdown
+    assert "- [x] [Lanzadera#41]" not in markdown and "- [ ] [Lanzadera#41]" not in markdown
+    assert "### Descartadas (no planificadas)" in markdown
+    discarded = markdown.split("### Descartadas (no planificadas)", 1)[1].split("##", 1)[0]
+    assert "[Lanzadera#41](https://github.com/DysTelefonica/Lanzadera/issues/41)" in discarded
+    assert "Descartadas (no planificadas)" in html_page and "Lanzadera#41" in html_page
+
+
+def test_a_not_planned_issue_from_an_unmapped_repo_does_not_fail_and_is_listed(
+    tmp_path: Path,
+) -> None:
+    result = _run(tmp_path, [*SAMPLE, _not_planned("SICA", 3, "fix: retirada")])
+    assert result.returncode == 0, result.stderr
+    markdown, _ = _outputs(tmp_path)
+    assert "### Lanzadera (1/2)" in markdown and "### Expedientes (0/1)" in markdown
+    assert "[SICA#3](https://github.com/DysTelefonica/SICA/issues/3)" in markdown
+
+
+def test_a_completed_closed_issue_still_counts_as_done(tmp_path: Path) -> None:
+    done = {**_issue("Lanzadera", 42, "closed", "fix: hecha"), "stateReason": "COMPLETED"}
+    result = _run(tmp_path, [*SAMPLE, done])
+    assert result.returncode == 0, result.stderr
+    markdown, _ = _outputs(tmp_path)
+    assert "### Lanzadera (2/3)" in markdown
+    assert "- [x] [Lanzadera#42]" in markdown
+    assert "Descartadas" not in markdown
+
+
+def test_an_open_issue_from_an_unmapped_repo_still_fails_next_to_a_discarded_one(
+    tmp_path: Path,
+) -> None:
+    issues = [*SAMPLE, _not_planned("SICA", 3, "fix: retirada"), _issue("SICA", 9, "open", "fix")]
+    result = _run(tmp_path, issues)
+    assert result.returncode == 2
+    assert "repositories not mapped to any group: SICA" in result.stderr
+    assert list((tmp_path / "out").iterdir()) == []

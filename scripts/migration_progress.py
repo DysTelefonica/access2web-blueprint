@@ -4,7 +4,9 @@
 Reads the phase definition (``docs/07-migracion/seguimiento/fases.json``) and the
 issues labelled for phase 1, and writes ``avance.md`` (full checklist) and
 ``avance.html`` (aggregates for management). Done/pending is never edited by
-hand: a closed issue counts as done; static tasks carry their own flag.
+hand: a closed issue counts as done; static tasks carry their own flag. An issue
+closed as «not planned» is neither done nor pending: it is left out of the counts
+and of the repository check, and listed apart as discarded.
 
 Everything is validated before anything is written: an issue from a repository
 that no group maps, or an invalid ``esfuerzo`` of a milestone, fails the run and
@@ -32,7 +34,10 @@ SEARCH_LIMIT = 1000
 GH_TIMEOUT_SECONDS = 120
 COMMAND = "python scripts/migration_progress.py"
 STATUS_PILL = {"revisada": "rag-green", "hecha": "rag-green", "en curso": "rag-amber"}
+NOT_PLANNED = "NOT_PLANNED"
 EFFORT_KEYS = {"jornadas", "observaciones"}
+
+DISCARDED_TITLE = "Descartadas (no planificadas)"
 
 Issue = dict[str, Any]
 Group = dict[str, Any]
@@ -64,12 +69,27 @@ def run_gh(command: list[str]) -> list[Issue]:
 
 
 def fetch_issues(gh: str, label: str) -> list[Issue]:
+    issues = search_issues(gh, label, [])
+    # gh search cannot print stateReason: the not-planned ones come from a second search.
+    not_planned = {
+        (i["repository"]["name"], i["number"])
+        for i in search_issues(gh, label, ['reason:"not planned"'])
+    }
+    return [
+        {**i, "stateReason": NOT_PLANNED} if (i["repository"]["name"], i["number"]) in not_planned
+        else i
+        for i in issues
+    ]
+
+
+def search_issues(gh: str, label: str, query: list[str]) -> list[Issue]:
     # Without --state, gh search returns open and closed issues alike.
     return run_gh(
         [
             gh,
             "search",
             "issues",
+            *query,
             "--owner",
             "DysTelefonica",
             "--label",
@@ -118,6 +138,11 @@ def is_done(issue: Issue) -> bool:
     return str(issue["state"]).lower() == "closed"
 
 
+def is_discarded(issue: Issue) -> bool:
+    """Closed as «not planned»: neither done nor pending."""
+    return str(issue.get("stateReason") or "").upper() == NOT_PLANNED
+
+
 def repo_index(groups: list[Group]) -> dict[str, int]:
     return {repo: position for position, group in enumerate(groups) for repo in group["repos"]}
 
@@ -158,10 +183,20 @@ def counts(items: list[Issue], tasks: list[dict[str, Any]]) -> tuple[int, int]:
 def build_phases(definition: dict[str, Any], issues: list[Issue]) -> list[dict[str, Any]]:
     phases = []
     for phase in definition["phases"]:
-        groups = classify(issues, phase["issues"]) if "issues" in phase else []
+        planned = [issue for issue in issues if not is_discarded(issue)]
+        groups = classify(planned, phase["issues"]) if "issues" in phase else []
+        discarded = sort_issues([issue for issue in issues if is_discarded(issue)])
         every_issue = [issue for group in groups for issue in group["issues"]]
         done, total = counts(every_issue, phase.get("tasks", []))
-        phases.append({**phase, "groups": groups, "done": done, "total": total})
+        phases.append(
+            {
+                **phase,
+                "groups": groups,
+                "discarded": discarded if "issues" in phase else [],
+                "done": done,
+                "total": total,
+            }
+        )
     return phases
 
 
@@ -196,6 +231,10 @@ def markdown_phase(phase: dict[str, Any]) -> list[str]:
             f"- {box(is_done(i))} [{issue_ref(i)}]({i['url']}) {i['title']}"
             for i in group["issues"]
         ]
+        lines += [""]
+    if phase["discarded"]:
+        lines += [f"### {DISCARDED_TITLE}", ""]
+        lines += [f"- [{issue_ref(i)}]({i['url']}) {i['title']}" for i in phase["discarded"]]
         lines += [""]
     return lines
 
@@ -264,6 +303,15 @@ def html_group(group: Group) -> list[str]:
     ]
 
 
+def html_discarded(issues: list[Issue]) -> list[str]:
+    items = [
+        f'<li><a href="{html.escape(i["url"])}">{html.escape(issue_ref(i))}</a> '
+        f"{html.escape(i['title'])}</li>"
+        for i in issues
+    ]
+    return [f"<h3>{DISCARDED_TITLE}</h3><ul>{''.join(items)}</ul>"] if items else []
+
+
 def html_groups(phases: list[dict[str, Any]]) -> list[str]:
     lines = []
     for phase in (p for p in phases if p["groups"]):
@@ -274,7 +322,7 @@ def html_groups(phases: list[dict[str, Any]]) -> list[str]:
         ]
         for group in phase["groups"]:
             lines += html_group(group)
-        lines += ["</tbody></table></section>"]
+        lines += ["</tbody></table>", *html_discarded(phase["discarded"]), "</section>"]
     return lines
 
 

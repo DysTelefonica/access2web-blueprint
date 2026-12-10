@@ -885,10 +885,13 @@ def generate(args: Any) -> list[dict[str, Any]]:
     saneamiento = load_saneamiento(args.phases, hito_defs)
     issues, flagged = load_input(args, definition)
     phases = mp.build_phases(definition, issues)
+    discarded = [i for i in issues if mp.is_discarded(i)]
+    issues = [i for i in issues if not mp.is_discarded(i)]
     hitos = build_hitos(definition, phases, cut)
     flags = collect_flags(issues, flagged)
     weekly_dir = args.out_dir / "semanal"
     snapshot = make_snapshot(args.date, phases, hitos, issues, flags)
+    snapshot["descartadas"] = [issue_entry(i, None) for i in mp.sort_issues(discarded)]
     if saneamiento is not None:
         snapshot["saneamiento"] = saneamiento_rows(saneamiento)
     report = build_report(hitos, flags, snapshot, previous_snapshot(weekly_dir, args.date))
