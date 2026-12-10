@@ -318,6 +318,56 @@ def certificadas_de_la_matriz(aplicaciones: list[dict]) -> list[str]:
     return certificadas
 
 
+def nombres_de_la_flota() -> list[str] | None:
+    """Las aplicaciones que la lanzadera conoce, según su catálogo.
+
+    Se leen de la tabla de aplicaciones de producción del catálogo, no de una
+    lista escrita a mano: si el catálogo cambia de formato, el verificador lo
+    dice en vez de dar un verde por omisión.
+    """
+    if not CATALOGO.is_file():
+        return None
+    nombres: list[str] = []
+    for linea in CATALOGO.read_text(encoding="utf-8").splitlines():
+        if not linea.startswith("|"):
+            continue
+        celdas = [celda.strip() for celda in linea.strip().strip("|").split("|")]
+        if len(celdas) != 6:
+            continue
+        nombre = celdas[1].replace("**", "").replace("`", "").strip()
+        if not nombre or nombre in {"Id", "---"}:
+            continue
+        if nombre not in nombres:
+            nombres.append(nombre)
+    return nombres
+
+
+def ausentes_de_la_matriz(aplicaciones: list[dict]) -> list[str] | None:
+    """Las aplicaciones de la flota que la matriz ya no recoge.
+
+    Son las que se han retirado: si el cuaderno las nombra, tiene que
+    decirlo como retiradas, no como algo que falta.
+    """
+    flota = nombres_de_la_flota()
+    if flota is None:
+        return None
+    en_matriz = [str(app.get("nombre", "")) for app in aplicaciones]
+    en_matriz_mayus = [nombre.lower() for nombre in en_matriz]
+    ausentes = []
+    for nombre in flota:
+        if not nombre:
+            continue
+        minuscula = nombre.lower()
+        if minuscula in en_matriz_mayus:
+            continue
+        # «AGEDYS» es el nombre de una aplicación que ya no está, pero también
+        # está dentro de «AGEDYS ECO»: ese caso lo cubre la matriz.
+        if any(minuscula in otra for otra in en_matriz_mayus):
+            continue
+        ausentes.append(nombre)
+    return ausentes
+
+
 def vineta_de_certificaciones(textos: list[tuple[str, str]], nombres: list[str]) -> str | None:
     """La viñeta del cuaderno que afirma qué está certificado.
 
@@ -372,6 +422,18 @@ def recuento_de_certificaciones(texto: str) -> int | None:
     return NUMEROS.get(declarado)
 
 
+def tiene_fecha_de_referencia(app: dict) -> bool:
+    """Si la matriz da una fecha de versión o de referencia para esa aplicación."""
+    partes = []
+    for seccion in ("certificacion", "cola_correo"):
+        datos = app.get(seccion) or {}
+        for clave in ("estado", "detalle"):
+            valor = datos.get(clave)
+            if valor:
+                partes.append(str(valor))
+    return bool(re.search(r"20\d{2}-\d{1,3}(?:-\d{1,2})?", " ".join(partes)))
+
+
 def comprobar_certificaciones(
     html: str, textos: list[tuple[str, str]], aplicaciones: list[dict]
 ) -> list[str]:
@@ -404,6 +466,71 @@ def comprobar_certificaciones(
             f"El cuaderno declara {declarado} certificaciones y la matriz tiene "
             f"{len(certificadas)}: {', '.join(certificadas) or 'ninguna'}."
         )
+    return problemas
+
+
+def comprobar_produccion(
+    textos: list[tuple[str, str]], aplicaciones: list[dict], ausentes: list[str]
+) -> list[str]:
+    """Que lo que el cuaderno llama «en producción» tiene respaldo en la matriz."""
+    problemas: list[str] = []
+    nombres = [str(app.get("nombre", "")) for app in aplicaciones if app.get("nombre")]
+    por_nombre = {str(app.get("nombre", "")): app for app in aplicaciones}
+    for _, texto in textos:
+        for frase in re.split(r"(?<=[.;])\s+", texto):
+            if not re.search(r"en producci[oó]n", frase, re.IGNORECASE):
+                continue
+            nombrados = menciones(frase, nombres + ausentes)
+            for nombre in sorted(nombrados):
+                if nombre in ausentes:
+                    problemas.append(
+                        f"El cuaderno nombra «{nombre}» en producción, pero no está en la matriz."
+                    )
+                    continue
+                app = por_nombre.get(nombre)
+                if app is None or not tiene_fecha_de_referencia(app):
+                    problemas.append(
+                        f"El cuaderno nombra «{nombre}» en producción, pero la matriz "
+                        "no tiene fecha de versión ni de referencia para ella."
+                    )
+                elif (
+                    not str((app.get("certificacion") or {}).get("estado", ""))
+                    .lower()
+                    .startswith("certificada")
+                ):
+                    problemas.append(
+                        f"El cuaderno nombra «{nombre}» en producción, pero la matriz "
+                        "todavía la da por pendiente de certificar."
+                    )
+    return problemas
+
+
+def comprobar_retiradas(
+    textos: list[tuple[str, str]], ausentes: list[str], vineta: str | None
+) -> list[str]:
+    """Que las aplicaciones retiradas se digan como retiradas, no como pendientes."""
+    problemas: list[str] = []
+    for nombre in ausentes:
+        patron = re.compile(rf"(?<!{LIMITE}){re.escape(nombre)}(?!{LIMITE})", re.IGNORECASE)
+        for _, texto in textos:
+            for frase in re.split(r"(?<=[.;])\s+", texto):
+                if not patron.search(frase):
+                    continue
+                minuscula = frase.lower()
+                if not any(marca in minuscula for marca in FUERA_DE_ALCANCE):
+                    problemas.append(
+                        f"El cuaderno habla de «{nombre}», que ya no está en la matriz, "
+                        "sin decir que está retirada o fuera de alcance."
+                    )
+                elif any(marca in minuscula for marca in PENDIENTE):
+                    problemas.append(
+                        f"El cuaderno deja «{nombre}» como algo pendiente, pero ya no "
+                        "está en la matriz."
+                    )
+        if vineta and patron.search(vineta):
+            problemas.append(
+                f"La viñeta de certificaciones nombra «{nombre}», que ya no está en la matriz."
+            )
     return problemas
 
 
@@ -484,11 +611,20 @@ def main(argv: list[str] | None = None) -> int:
                         f"La aplicación «{nombre}» (ventana {ventana}) no aparece en el cuaderno."
                     )
 
-    # 6. el relato: las certificaciones
+    # 6, 7 y 8. el relato: certificaciones, producción y retiradas
     textos = bloques(html)
     nombres = [str(app.get("nombre", "")) for app in aplicaciones if app.get("nombre")]
     vineta = vineta_de_certificaciones(textos, nombres)
+    ausentes = ausentes_de_la_matriz(aplicaciones) if MATRIZ.is_file() else None
+    if ausentes is None:
+        problemas.append(
+            f"No se encuentra el catálogo de aplicaciones de la flota ({CATALOGO}); "
+            "no se puede comprobar qué se ha retirado."
+        )
+        ausentes = []
     problemas.extend(comprobar_certificaciones(html, textos, aplicaciones))
+    problemas.extend(comprobar_produccion(textos, aplicaciones, ausentes))
+    problemas.extend(comprobar_retiradas(textos, ausentes, vineta))
 
     # el mismo problema puede salir de dos bloques: se cuenta una vez.
     problemas = list(dict.fromkeys(problemas))
