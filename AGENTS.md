@@ -487,6 +487,15 @@ retrasos, bloqueos o riesgos), cargue
 [`skills/a2w-seguimiento-semanal/SKILL.md`](skills/a2w-seguimiento-semanal/SKILL.md): es propia
 de este repositorio y no se propaga a team-skills.
 
+Para el saneamiento a PostgreSQL y la certificación de la flota del lado de blueprint, cargue
+[`skills/a2w-saneamiento-certificacion/SKILL.md`](skills/a2w-saneamiento-certificacion/SKILL.md)
+(propia de este repositorio; no se propaga) cuando el trabajo mencione: saneamiento, certificación
+D1, certificar, veredicto, recertificación, criterios v5/v6, hallazgos, matriz de saneamiento,
+recarga del ensayo, `a2w_<app>`, log por pid, rojos ocultos, `cola_final`, `ensayo_app`, refrescar
+referencia, copia de referencia, cierre del círculo, script de producción, autonumérico, D1
+definitiva, umbrella de certificación (en inglés: sanitation, D1 certification, verdict,
+recertification, hidden reds, reference copy, production script, AutoNumber).
+
 ### Orden permanente del propietario: sin roles, cada administrador de punta a punta
 
 Orden del propietario (2026-11-19), con sus palabras: «todo lo que hemos definido de gobierno de
