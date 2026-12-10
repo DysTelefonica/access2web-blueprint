@@ -230,6 +230,26 @@ El legacy define el **suelo mínimo de capacidad de negocio**, no el objetivo de
 | Modernizar auditoría de Lanzadera: preservar eventos de autenticación y apertura; retirar telemetría de SSID / ubicación física / coordenadas. | APROBADO | `product/lanzadera-audit-disposition` |
 | UAT en Lanzadera: el ciclo detallado (workflow, visibilidad, entorno, aprobaciones, promoción) queda ABIERTO; la gobernanza global-admin-only ya está APROBADA. | APROBADO (apertura de diseño) | `product/module-uat-lifecycle` |
 
+## Despliegue de la coexistencia
+
+Mientras convivan Access y la web, los usuarios entran por Citrix a un único servidor de aplicaciones Windows, en la misma red que la máquina web ([D96](decisions/2026-12-10-d96-servidor-de-aplicaciones-citrix.md), decisión 32 de la [épica](07-migracion/epica-coexistencia-postgresql.md)).
+
+```text
+Puesto del usuario: cliente Citrix
+        │
+        ▼
+Servidor de aplicaciones (Windows Server 2019)          Máquina web (misma red)
+  ParaLanzadera.accde                                     Web nueva (contenedores)
+    └─► %APPDATA%\Aplicaciones DYSN\<aplicación>               │
+         (front .accde por usuario)                             │
+              │  ensayo: backends .accdb en disco local         │
+              │  producción: tablas vinculadas por ODBC         │
+              └──────────────────────────────────────────────► PostgreSQL común
+  Automatización (tareas programadas) ──► SMTP
+```
+
+En el ensayo, los backends `.accdb` están en discos del servidor y PostgreSQL aún no interviene. En producción no queda ningún backend `.accdb`.
+
 ## Resultado del estudio
 
 | Decisión | Estado | Origen |
