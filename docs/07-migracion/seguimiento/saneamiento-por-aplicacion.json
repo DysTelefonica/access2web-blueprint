@@ -1,5 +1,5 @@
 {
-  "corte": "2026-12-06",
+  "corte": "2026-12-10",
   "nota": "Versión manual con la evidencia de cada celda: la generación automática llega con la matriz (T8).",
   "cola_correo": {"escritores": 11, "listos": 1, "hito": "2026-12", "evidencia": {"#1740": "https://github.com/DysTelefonica/access2web-blueprint/issues/1740#issuecomment-7310826491"}},
   "hitos_comunes": {"citrix": "2027-04", "certificacion": "2027-05"},
