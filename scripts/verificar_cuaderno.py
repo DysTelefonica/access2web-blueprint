@@ -264,10 +264,8 @@ def variantes(nombre: str) -> list[str]:
 
 
 def menciones(texto: str, nombres: list[str]) -> set[str]:
-    """Qué nombres de la lista aparecen en el texto, sin solaparse.
-
-    Los nombres más largos se buscan primero y se tapan al aparecer: así
-    «Solicitudes HPS» no cuenta como una mención de «HPS».
+    """Qué nombres de la lista aparecen en el texto, sin solaparse: los más
+    largos se buscan primero, para que «Solicitudes HPS» no cuente como «HPS».
     """
     por_variante: dict[str, list[str]] = {}
     for nombre in nombres:
