@@ -29,7 +29,7 @@ Reparto de papeles:
 
 - **HR-1** Never print, copy or commit a secret: passwords come from `DYSFLOW_BACKEND_PASSWORD`, `ACCDB_PASSWORD`, `PGENSAYO_DSN` or `%USERPROFILE%\.a2w\pgensayo.env`, and a log excerpt is masked before it goes into an issue.
 - **HR-2** Never edit the main checkout: every change goes through a worktree from `origin/main` and a PR, following `skills/a2w-issue-flow/SKILL.md`.
-- **HR-3** Never apply DDL to production: structure reaches production only as an idempotent VBE script that the owner runs at the destination.
+- **HR-3** Never apply DDL to production: structure reaches production only as a versioned, idempotent Windows PowerShell 5.1 script that the owner runs at the destination (prompts for the backend password, never touches a front binary).
 - **HR-4** Never reload `a2w_<app>` while a session uses it: `ensayo_app.py --recargar` refuses with another client connected, and the front of the app must be closed first.
 - **HR-5** Never write into `C:\00repos\datos` (owner's production copy and reference source) nor make structural changes (DDL, renames, links) in shared test copies: a branch that needs one makes its own copy.
 - **HR-6** Never declare «certificada» without evidence: the verdict cites the report, the SHA of both halves, the criteria version, the pid-based log reading and the matrix row.
@@ -49,7 +49,7 @@ Reparto de papeles:
 | The log shows no `ERROR:` but a hidden red (§4) | Verdict «no certificada»; the hidden red is the finding. |
 | D1 definitive on a release tag | Review the delta from the certified SHA; repeat the PostgreSQL half only if the delta reaches the server. |
 | `ensayo_app.py --recargar` refuses because of a connected session | Ask for the app front to be closed; do not terminate sessions. |
-| A structural change of a production table was decided in the cycle | It ships as a VBE script in the release (§5); the cycle closes only with the circle closed (§6). |
+| A structural change of a production table was decided in the cycle | It ships as a PowerShell 5.1 script in the release (§5); the cycle closes only with the circle closed (§6). |
 | A table has other writers than the app | Coordinated conversion in its own issue, as #1741; only check B4 is repeated later. |
 | `refrescar_referencia.py` fails in `RefreshLink` for a backend | That backend is blocked (known bug #2028); report it, do not work around it by hand. |
 | The owner has not brought the modified backend to `C:\00repos\datos` | The cycle stays open; do not simulate the circle with the old copy. |
@@ -88,11 +88,11 @@ Reparto de papeles:
 
 ## §5 Regla de flota: estructura de producción
 
-Cada cambio de estructura de una tabla de producción decidido en un ciclo (autonumérico, claves, cuarentena, índices) viaja en la release como un script VBE idempotente que el propietario ejecuta en el destino:
+Cada cambio de estructura de una tabla de producción decidido en un ciclo (autonumérico, claves, cuarentena, índices) viaja en la release como un script de Windows PowerShell 5.1 versionado e idempotente que el propietario ejecuta en el destino (decisión del 2026-12-10 «Para todas: PowerShell 5.1», que sustituye a la de la mañana, un script dentro del VBE). Pide la contraseña del backend (nunca la imprime) y no modifica ningún binario del front:
 
-1. Simulacro, copia de seguridad, todo o nada y segunda ejecución que responde «nada que hacer».
-2. Las notas de la release incluyen paso, comprobación y reversión.
-3. Los IDs no autonuméricos con un único escritor se convierten en el mismo ciclo que el D1, si es posible, con `access-ids-autonumericos` de team-skills (`.bas` común). Con varios escritores, conversión coordinada como #1741.
+1. Simulacro por defecto, copia de seguridad verificada, todo o nada con restauración, comprobación posterior y segunda ejecución que responde «nada que hacer».
+2. Las notas de la release incluyen los comandos literales, la comprobación y la reversión; las pruebas son Pester bajo 5.1, contra copias.
+3. Los IDs no autonuméricos con un único escritor se convierten en el mismo ciclo que el D1, si es posible, con `Convertir-CampoAutonumerico.ps1` de `access-ids-autonumericos` de team-skills (PowerShell 5.1 común). Con varios escritores, conversión coordinada como #1741.
 
 Texto completo de la regla (a, b, c): sección «Regla de flota» de `docs/07-migracion/hallazgos-saneamiento.md`.
 
@@ -141,7 +141,7 @@ Lectura de log:
 | Dar por válido un log sin separar pids | Atribuir por esquema `*_legacy`; otras aplicaciones comparten el contenedor. |
 | Recargar `a2w_<app>` con el front abierto | Cerrar el front; Access conserva la conexión ODBC un rato. |
 | Olvidar `cola_final` tras una recarga | Ejecutarla siempre antes de las pruebas de correo de D1. |
-| Aplicar DDL en producción desde una sesión | Entregarlo como script VBE de la release y que lo ejecute el propietario. |
+| Aplicar DDL en producción desde una sesión | Entregarlo como script PowerShell 5.1 de la release y que lo ejecute el propietario. |
 | Dar el círculo por cerrado con la copia vieja de referencia | Esperar el backend modificado en `C:\00repos\datos` y repetir §6. |
 | Editar a mano el registro de hallazgos desde otra tarea | Aportar el hallazgo con su evidencia y consolidarlo como tarea propia. |
 | Pegar en una issue una cadena de conexión con contraseña | Enmascarar `PWD=` y no copiar ficheros `.env`. |
