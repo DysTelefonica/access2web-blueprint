@@ -17,13 +17,14 @@ Campos de cada entrada: Id, fecha, origen, qué pasa, a quién afecta, regla o r
 
 Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirve para recertificar lo que esté certificado si esa prueba no ha pasado, igual que si se descubre algo nuevo».
 
-- **Los criterios de certificación están versionados.** La versión 1 recoge los hallazgos H1 a H18, a 2026-12-01. La versión 2 (2026-12-01) añade H19 y la actualización de H10. La versión 3 (2026-12-01) añade H20. La versión 4 (2026-12-02) añade H21. La versión 5 (2026-12-04) añade H22 y H24 a H32, y amplía H20 con la longitud que añade el nombre de la base ([#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936)). Cada hallazgo nuevo que añade o cambia una comprobación abre la versión siguiente, con su fecha.
+- **Los criterios de certificación están versionados.** La versión 1 recoge los hallazgos H1 a H18, a 2026-12-01. La versión 2 (2026-12-01) añade H19 y la actualización de H10. La versión 3 (2026-12-01) añade H20. La versión 4 (2026-12-02) añade H21. La versión 5 (2026-12-04) añade H22 y H24 a H32, y amplía H20 con la longitud que añade el nombre de la base ([#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936)). La versión 6 (2026-12-10) añade H33. Las concreciones del 2026-12-10 de H4, H8, H9, H25, H27 y H28 no abren versión. Cada hallazgo nuevo que añade o cambia una comprobación abre la versión siguiente, con su fecha.
 - **Cada hallazgo declara si obliga a recertificar**, en uno de estos tres valores:
   - «sí, D1 completa», cuando cambian el esquema, los cascarones o el DDL;
   - «sí, solo el check X», cuando es una verificación que las pasadas anteriores no podían ver;
   - «no».
 - **Cada informe de certificación indica la versión de los criterios** con la que se hizo.
 - **Una aplicación certificada con una versión anterior** a un hallazgo que obliga a recertificar pasa a «por revisar (Hn)» en la matriz ([#1856](https://github.com/DysTelefonica/access2web-blueprint/issues/1856#issuecomment-7312414119)) y en la tabla de dirección del informe semanal. Se repite solo la comprobación afectada, salvo que el hallazgo diga «D1 completa».
+- **Eje aparte: compatibilidad con el servidor de aplicaciones Citrix.** La compatibilidad con Citrix (ADR D96: build del Access Runtime, necesidades de Office, ubicaciones de confianza del Trust Center, contraseña del front y lanzamiento exactamente como la Lanzadera) es un eje de certificación distinto, que se define tras la UAT del ensayo ([#2048](https://github.com/DysTelefonica/access2web-blueprint/issues/2048)). No forma parte de D1 ni de la versión de los criterios.
 - **Primer caso:** No Conformidades se certificó con los criterios de la versión 0 ([No_conformidades#223](https://github.com/DysTelefonica/No_conformidades/issues/223)). Queda por revisar por H7 y H8 y repetirá D1 completa cuando se regeneren el esquema y los cascarones (H7).
 
 ## Resumen
@@ -62,6 +63,7 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 | H30 | Funciones que ACE evalúa en local | B7 | decidido | sí, solo el check B7 |
 | H31 | PostgreSQL distingue mayúsculas en `ALIKE`, en la unicidad y en la igualdad de texto | B6, B10 | decidido, con regla provisional hasta T7 | sí, solo B6 y solo B10 |
 | H32 | Un Sí/No llega a Null en un `LEFT JOIN` sin pareja | B10/tipos | decidido | sí, solo el check B10/tipos |
+| H33 | El error 3155 es el fallo genérico de INSERT por ODBC | B4/errores | decidido | sí, solo esa comprobación |
 
 ## Hallazgos
 
@@ -112,6 +114,7 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 - **Estado:** abierto.
 - **Obliga a recertificar:** no; las certificaciones ya listan las tablas sin clave.
 - **Evidencia:** [comentario en #1854](https://github.com/DysTelefonica/access2web-blueprint/issues/1854#issuecomment-7306628864); [comentario en AGEDYS_ECO#22](https://github.com/DysTelefonica/AGEDYS_ECO/issues/22#issuecomment-7311064044); [comentario en #1741](https://github.com/DysTelefonica/access2web-blueprint/issues/1741#issuecomment-7309168032).
+- **Concreción (2026-12-10, no es un criterio nuevo ni obliga a recertificar):** una tabla sin clave primaria es de solo lectura por ODBC y falla con el error 3027, también cuando solo se usa como tabla de trabajo; es el caso de `tbauxproyectosriesgos` en Gestión de Riesgos (check B9). Una tabla de trabajo se crea en el front, local a cada usuario, no en el backend. Evidencia: Gestión de Riesgos, 2026-12-10.
 
 ### H5. Datos borrados en páginas libres del cascarón
 
@@ -160,6 +163,7 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 - **Estado:** decidido.
 - **Obliga a recertificar:** sí, solo D1: revisar el log del servidor de la franja del arnés.
 - **Evidencia:** [comentario en No_conformidades#223](https://github.com/DysTelefonica/No_conformidades/issues/223#issuecomment-7311682199); [respuesta](https://github.com/DysTelefonica/No_conformidades/issues/223#issuecomment-7312182268).
+- **Concreción (2026-12-10, no es un criterio nuevo ni obliga a recertificar; vale también para H25):** los rojos escondidos. El log del servidor puede mostrar errores que el cliente no ve, porque el test sale en verde: literal de fecha vacío (`SET Fecha= ,`), `NULL` o `''` en columnas Sí/No o en indicadores de texto, y `=True` o `=False`. Además, ACE rehace fila a fila un `UPDATE` que PostgreSQL ha rechazado (Expedientes, lote 04, 2026-12-09 15:06:28Z), lo que es lento y no es atómico. La lectura del log busca estos patrones y no solo las líneas `ERROR`. Blueprint lee el log por `pid`, a partir del identificador de la ejecución, el `pid` del ejecutor y la ventana UTC que envía la aplicación. Evidencia: Expedientes, lote 04 del 2026-12-09, leído por blueprint con esa lectura.
 
 ### H9. `Date()±N` en un `SET` dentro de `db.Execute`
 
@@ -172,6 +176,7 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 - **Estado:** abierto.
 - **Obliga a recertificar:** sí, solo B5: buscar el patrón en el código de producción.
 - **Evidencia:** [comentario en No_conformidades#223](https://github.com/DysTelefonica/No_conformidades/issues/223#issuecomment-7311682199); [respuesta](https://github.com/DysTelefonica/No_conformidades/issues/223#issuecomment-7312182268).
+- **Concreción (2026-12-10, no es un criterio nuevo ni obliga a recertificar; check B7):** en el SQL, las fechas van siempre como literal o como `NULL`, nunca como `Date()` o `Now()` ni como literal vacío. Rige también para los fixtures de los tests. Evidencia: la misma lectura de log que en H8.
 
 ### H10. Texto de unos 600 caracteres en un `UPDATE`
 
@@ -411,6 +416,7 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 - **Estado:** en curso (receta publicada, pendiente de validar en Access).
 - **Obliga a recertificar:** sí, solo el check B4, en las aplicaciones que lean el identificador por otra vía.
 - **Evidencia:** DysTelefonica/Automatizacion, `feat/vbs-a-ps1` @ `87e9197`; DysTelefonica/HPS_SOLICITUDES, `release/2026-003.rc1` @ `7e618f2`; [#1959](https://github.com/DysTelefonica/access2web-blueprint/issues/1959); [team-skills#1943](https://github.com/DysTelefonica/team-skills/pull/1943); [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
+- **Concreción (2026-12-10, no es un criterio nuevo ni obliga a recertificar; vale también para H28):** nunca se envía un ID explícito a una columna identity. `Max+1` o el ID de un fixture no mueven la secuencia, y un alta posterior choca con la clave primaria (Gestión de Riesgos, b49, 2026-12-10, correo «Publicación de edición»). Además, cuando el servidor asigna la clave, ACE vuelve a leer la fila nueva por los valores de todas las columnas comparables, y un `NULL` nunca coincide: da el error 3167 (Expedientes, T11). Se resolvió con `nextval` más ID explícito, con `AltaConID` o con `INSERT … RETURNING`.
 
 ### H28. El alta sobre una tabla identity vinculada deja filas huérfanas y da el error 3167
 
@@ -477,6 +483,28 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 - **Estado:** decidido.
 - **Obliga a recertificar:** sí, solo el check B10/tipos.
 - **Evidencia:** [AGEDYS_ECO#78](https://github.com/DysTelefonica/AGEDYS_ECO/issues/78) (comentario 7415157152, `fac339c`); [#1936](https://github.com/DysTelefonica/access2web-blueprint/issues/1936).
+
+### H33. El error 3155 es el fallo genérico de INSERT por ODBC
+
+- **Fecha:** 2026-12-10.
+- **Origen:** [#1998](https://github.com/DysTelefonica/access2web-blueprint/issues/1998) y [Expedientes#354](https://github.com/DysTelefonica/Expedientes/issues/354).
+- **Qué pasa:** el error 3155 es el fallo genérico de un `INSERT` por ODBC, tanto para una clave duplicada como para una clave ajena. El número de error de Access no distingue los dos casos.
+- **A quién afecta:** toda aplicación que interprete el 3155 como «duplicado» (o como «clave ajena») para decidir el mensaje o el reintento.
+- **Regla o remedio:** se clasifica por el `SQLSTATE` de `DBEngine.Errors`: `23505` es duplicado y `23503` es clave ajena.
+- **Check de la matriz:** B4/errores.
+- **Estado:** decidido.
+- **Obliga a recertificar:** sí, solo esa comprobación.
+- **Evidencia:** [#1998](https://github.com/DysTelefonica/access2web-blueprint/issues/1998); [Expedientes#354](https://github.com/DysTelefonica/Expedientes/issues/354).
+
+## Reglas de los datos de prueba
+
+No son un hallazgo ni cambian la versión de los criterios (2026-12-10).
+
+- **IDs explícitos en los fixtures.** Un fixture con ID explícito no deja la secuencia por debajo de su ID: se corrige con `setval` o se usa un suelo de entrada de sandbox, como el de Expedientes (1e9).
+- **Mediciones.** Una prueba de medición no escribe filas reales: usa transacción con `rollback` o restaura el estado, y compara una suma de comprobación antes y después.
+- **Copias de prueba compartidas.** No se hacen cambios estructurales (DDL, renombrados, vínculos) en ellas. La rama que necesite uno hace su propia copia.
+- **Dónde se prueba (decisión del propietario, 2026-12-10).** Las pruebas contra PostgreSQL se ejecutan en la copia de ensayo (`<APP>-pg` y `a2w_<app>`); las pruebas contra el backend Access, en el backend local de siempre.
+- **Recargas de `a2w_<app>`.** Las hace blueprint, con el ERD del 2026-12-09 y la `cola_final`. Las tablas `zzCUARENTENA_*` quedan fuera del ensayo ([#2032](https://github.com/DysTelefonica/access2web-blueprint/issues/2032)).
 
 ## Pendiente de decidir
 
