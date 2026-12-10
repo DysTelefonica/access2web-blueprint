@@ -76,7 +76,8 @@ def fetch_issues(gh: str, label: str) -> list[Issue]:
         for i in search_issues(gh, label, ['reason:"not planned"'])
     }
     return [
-        {**i, "stateReason": NOT_PLANNED} if (i["repository"]["name"], i["number"]) in not_planned
+        {**i, "stateReason": NOT_PLANNED}
+        if (i["repository"]["name"], i["number"]) in not_planned
         else i
         for i in issues
     ]
