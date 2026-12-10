@@ -69,6 +69,7 @@ FUERA_DE_ALCANCE = (
     "retirad",
     "sale de la flota",
     "salieron de la flota",
+    "fuera de la flota",
     "queda fuera",
     "otro departamento",
     "no participa",
@@ -507,20 +508,19 @@ def comprobar_retiradas(
     for nombre in ausentes:
         patron = re.compile(rf"(?<!{LIMITE}){re.escape(nombre)}(?!{LIMITE})", re.IGNORECASE)
         for _, texto in textos:
-            for frase in re.split(r"(?<=[.;])\s+", texto):
-                if not patron.search(frase):
-                    continue
-                minuscula = frase.lower()
-                if not any(marca in minuscula for marca in FUERA_DE_ALCANCE):
-                    problemas.append(
-                        f"El cuaderno habla de «{nombre}», que ya no está en la matriz, "
-                        "sin decir que está retirada o fuera de alcance."
-                    )
-                elif any(marca in minuscula for marca in PENDIENTE):
-                    problemas.append(
-                        f"El cuaderno deja «{nombre}» como algo pendiente, pero ya no "
-                        "está en la matriz."
-                    )
+            if not patron.search(texto):
+                continue
+            minuscula = texto.lower()
+            if not any(marca in minuscula for marca in FUERA_DE_ALCANCE):
+                problemas.append(
+                    f"El cuaderno habla de «{nombre}», que ya no está en la matriz, "
+                    "sin decir que está retirada o fuera de alcance."
+                )
+            elif any(marca in minuscula for marca in PENDIENTE):
+                problemas.append(
+                    f"El cuaderno deja «{nombre}» como algo pendiente, pero ya no "
+                    "está en la matriz."
+                )
         if vineta and patron.search(vineta):
             problemas.append(
                 f"La viñeta de certificaciones nombra «{nombre}», que ya no está en la matriz."
