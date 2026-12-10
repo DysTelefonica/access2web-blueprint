@@ -506,6 +506,29 @@ No son un hallazgo ni cambian la versión de los criterios (2026-12-10).
 - **Dónde se prueba (decisión del propietario, 2026-12-10).** Las pruebas contra PostgreSQL se ejecutan en la copia de ensayo (`<APP>-pg` y `a2w_<app>`); las pruebas contra el backend Access, en el backend local de siempre.
 - **Recargas de `a2w_<app>`.** Las hace blueprint, con el ERD del 2026-12-09 y la `cola_final`. Las tablas `zzCUARENTENA_*` quedan fuera del ensayo ([#2032](https://github.com/DysTelefonica/access2web-blueprint/issues/2032)).
 
+## Regla de flota: cambios de estructura en producción e IDs a autonumérico
+
+Es una regla, no un hallazgo: no cambia la versión de los criterios y no obliga a recertificar (decisión del propietario, 2026-12-10).
+
+- **Regla (a): IDs a autonumérico.** Cada aplicación convierte toda tabla de **su** backend cuyo ID no es autonumérico y cuyo **único escritor** es esa aplicación. Los escritores se establecen con evidencia en todos los repositorios de la flota y en Automatización. La conversión la hace un único script común, un `.bas` que se ejecuta desde el VBE y es idempotente, publicado en la skill [`access-ids-autonumericos`](https://github.com/DysTelefonica/team-skills/tree/main/skills/access-ids-autonumericos) de team-skills.
+- **Regla (b): en el mismo ciclo que el D1, si es posible.**
+  1. La aplicación convierte su copia de prueba local de Access con el script: simulacro, ejecución real y segunda ejecución, que debe responder «nada que hacer».
+  2. Blueprint aplica la misma identidad en `a2w_<app>`.
+  3. El D1 certifica B4 sobre el esquema convertido, con el front tolerante a `Long` y a autonumérico (`access-alta-con-id`).
+  4. La release lleva el script y el propietario lo ejecuta al desplegar.
+- **Cuando no es posible** (hay otros escritores, y entonces la conversión es coordinada, como [#1741](https://github.com/DysTelefonica/access2web-blueprint/issues/1741), en su propia issue; o lo decide el propietario) la conversión pasa a una release posterior y solo se repite B4.
+- **Regla (c): toda estructura de producción va en la release.** Todo cambio de estructura de las tablas de producción decidido en un ciclo (conversión a autonumérico, claves, cuarentena, índices) viaja en la release como un script VBE idempotente que ejecuta el propietario al desplegar. Las notas de la release incluyen simulacro, copia de seguridad, todo o nada, comprobación y reversión.
+- **Orden por aplicación.** Inventario de los IDs no autonuméricos y de sus escritores, con evidencia → lista → conversión de la copia de prueba de Access con el script, en el ciclo → blueprint aplica la identidad en `a2w_<app>` → B4 del D1 sobre el esquema convertido → release con el script, que ejecuta el propietario.
+- **Cierre del círculo.** Tras ejecutar el script en producción, el propietario lleva el backend de producción modificado a la carpeta local de origen (`C:\00repos\datos`). Blueprint entonces:
+  1. lo explora con dysflow y la extracción del ERD, y comprueba que la estructura es exactamente la que el script debe dejar (los IDs listados son autonuméricos, filas, IDs y máximo no cambian y las relaciones siguen), e informa de toda diferencia;
+  2. refresca la copia de referencia con `refrescar_referencia.py`, que revincula sus tablas vinculadas al entorno local (ver [copia de referencia](fase-0/copia-referencia.md));
+  3. extrae el ERD nuevo y recarga las `a2w_<app>` afectadas.
+
+  Esa es la evidencia de que el cambio llegó a producción tal como se certificó.
+- **Aplicaciones ya certificadas** (No Conformidades, HPS, Solicitudes HPS y Expedientes): lo hacen en su recertificación o en su siguiente ciclo, y solo se repite B4. Expedientes ya lo sigue en [#289](https://github.com/DysTelefonica/Expedientes/issues/289) (`modMigracion289`, para 2026-011).
+
+Véase H13 y H27 para el comportamiento de ACE y la receta de altas.
+
 ## Pendiente de decidir
 
 - **Mapeo de tipos e intercalación** (T7 de #1854): cómo se compara sin distinguir mayúsculas (H6, H31), junto con la decisión de identificadores en minúsculas (H7). Hasta que se decida rige la regla provisional de H31 para `ALIKE`, la unicidad y la igualdad de texto.
