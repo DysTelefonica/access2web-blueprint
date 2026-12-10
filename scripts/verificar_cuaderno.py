@@ -35,8 +35,7 @@ MATRIZ = SEGUIMIENTO / "saneamiento-por-aplicacion.json"
 FASES = SEGUIMIENTO / "fases.json"
 SEMANAL = SEGUIMIENTO / "semanal"
 #: Catálogo de aplicaciones de la lanzadera: dice qué aplicaciones conoce la
-#: flota y cuáles se han retirado de ella. Sirve para distinguir «no hay datos»
-#: de «ya no está en la flota».
+#: flota y cuáles se han retirado de ella.
 CATALOGO = RAIZ / "docs" / "07-migracion" / "fase-0" / "catalogo-aplicaciones.md"
 
 #: Como se nombra cada grupo en el cuaderno, cuando no es el mismo nombre.
@@ -52,8 +51,7 @@ ALIAS = {
 #: Etiquetas de bloque del cuaderno cuyo texto se lee para buscar menciones.
 BLOQUES = ("li", "p", "td", "h3", "div")
 
-#: Etiquetas que, si aparecen dentro de un bloque, lo convierten en un
-#: contenedor: su texto se atribuye a los bloques de dentro, no al contenedor.
+#: Etiquetas que, dentro de un bloque, lo convierten en un contenedor.
 CONTENEDORES = ("li", "p", "td", "h3", "div")
 
 #: Frases que declaran una aplicación como retirada o fuera de alcance.
@@ -239,9 +237,8 @@ def sin_etiquetas(fragmento: str) -> str:
 def bloques(html: str) -> list[tuple[str, str]]:
     """El texto de cada bloque del cuaderno: viñetas, párrafos, celdas, cajas.
 
-    Las cajas (`div`) solo cuentan si no contienen otros bloques: si no, su
-    texto se atribuiría a los bloques de dentro y una frase de una viñeta se
-    mezclaría con otra de la misma diapositiva.
+    Las cajas (`div`) solo cuentan si no contienen otros bloques, para que su
+    texto no se mezcle con el de los bloques de dentro.
     """
     textos: list[tuple[str, str]] = []
     for etiqueta in BLOQUES:
@@ -319,10 +316,8 @@ def certificadas_de_la_matriz(aplicaciones: list[dict]) -> list[str]:
 
 
 def vineta_de_certificaciones(textos: list[tuple[str, str]], nombres: list[str]) -> str | None:
-    """La viñeta del cuaderno que afirma qué está certificado.
-
-    Se localiza por la palabra «certificad» y no por su posición: la que más
-    aplicaciones nombra es la del resumen de certificaciones.
+    """La viñeta del cuaderno que afirma qué está certificado: se localiza por
+    la palabra «certificad» y la que más aplicaciones nombra es la del resumen.
     """
     for buscadas in ("li", "p", "td"):
         candidatas = [
