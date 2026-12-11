@@ -5,7 +5,7 @@
 | Fase | Nombre | Estado | Hechas | Total |
 |---|---|---|---|---|
 | 0 | Inventario | revisada | 4 | 4 |
-| 1 | Saneamiento en Access | en curso | 99 | 269 |
+| 1 | Saneamiento en Access | en curso | 106 | 270 |
 | 2 | Unificar el acceso a datos | pendiente | 0 | 5 |
 | 3 | Ensayo en Citrix con todos los backends | revisada (diseño revisado, pendiente de ejecutar) | 0 | 7 |
 | 4 | Traslado único de todos los datos a PostgreSQL | pendiente | 0 | 5 |
@@ -22,7 +22,7 @@
 
 ## Fase 1. Saneamiento en Access
 
-**Estado:** en curso · **Hechas:** 99/269
+**Estado:** en curso · **Hechas:** 106/270
 
 ### Preparación
 
@@ -30,7 +30,7 @@
 - [ ] Confirmar el perfil de Automatización que usa el servidor real
 - [ ] Validación del plan de aplicación por el propietario (fase-1/plan-aplicacion.md)
 
-### Bloque A. IDCorreo (5/15)
+### Bloque A. IDCorreo (6/15)
 
 - [ ] [access2web-blueprint#1740](https://github.com/DysTelefonica/access2web-blueprint/issues/1740) refactor(platform): IDCorreo autonumérico en la cola común de correo
 - [ ] [access2web-blueprint#1741](https://github.com/DysTelefonica/access2web-blueprint/issues/1741) refactor(platform): IDCorreo autonumérico y clave primaria en TbCorreosEnviados de Correos_datos
@@ -43,39 +43,40 @@
 - [ ] [GESTION_RIESGOS#338](https://github.com/DysTelefonica/GESTION_RIESGOS/issues/338) refactor: dejar de calcular IDCorreo al encolar correos
 - [ ] [HPS#52](https://github.com/DysTelefonica/HPS/issues/52) refactor: dejar de calcular IDCorreo al encolar correos
 - [x] [HPS_SOLICITUDES#2](https://github.com/DysTelefonica/HPS_SOLICITUDES/issues/2) refactor: dejar de calcular IDCorreo al encolar correos
-- [ ] [Lanzadera#27](https://github.com/DysTelefonica/Lanzadera/issues/27) refactor: dejar de calcular IDCorreo al encolar correos
+- [x] [Lanzadera#27](https://github.com/DysTelefonica/Lanzadera/issues/27) refactor: dejar de calcular IDCorreo al encolar correos
 - [x] [No_conformidades#186](https://github.com/DysTelefonica/No_conformidades/issues/186) refactor: dejar de calcular IDCorreo al encolar correos
 - [ ] [REGISTROS#2](https://github.com/DysTelefonica/REGISTROS/issues/2) refactor: dejar de calcular IDCorreo al encolar correos
 - [x] [seguridad#10](https://github.com/DysTelefonica/seguridad/issues/10) refactor: dejar de calcular IDCorreo al encolar correos
 
-### Lanzadera (5/14)
+### Lanzadera (9/15)
 
 - [x] [Lanzadera#24](https://github.com/DysTelefonica/Lanzadera/issues/24) refactor: retirar los vídeos-guías, los cuestionarios y la ayuda de la Lanzadera
 - [ ] [Lanzadera#25](https://github.com/DysTelefonica/Lanzadera/issues/25) refactor: retirar el registro de conexiones y de aperturas de la Lanzadera
 - [x] [Lanzadera#26](https://github.com/DysTelefonica/Lanzadera/issues/26) refactor: retirar la configuración del directorio de ayuda de las aplicaciones
-- [ ] [Lanzadera#28](https://github.com/DysTelefonica/Lanzadera/issues/28) refactor: sustituir la asignación MAX+1 por una fuente de ID atómica
+- [x] [Lanzadera#28](https://github.com/DysTelefonica/Lanzadera/issues/28) refactor: sustituir la asignación MAX+1 por una fuente de ID atómica
 - [ ] [Lanzadera#29](https://github.com/DysTelefonica/Lanzadera/issues/29) refactor: extraer credenciales del código y definir cómo se proporcionan en Citrix
 - [ ] [Lanzadera#30](https://github.com/DysTelefonica/Lanzadera/issues/30) refactor: revisar la vida de las conexiones antes de ODBC
 - [ ] [Lanzadera#31](https://github.com/DysTelefonica/Lanzadera/issues/31) refactor: decidir qué hacer con getEsUsuarioAutorizado de Contratos antes de conservarla o
 - [ ] [Lanzadera#32](https://github.com/DysTelefonica/Lanzadera/issues/32) refactor: declarar con integridad referencial las relaciones que ya cumplen los datos (0
 - [x] [Lanzadera#33](https://github.com/DysTelefonica/Lanzadera/issues/33) refactor: borrar las consultas de prueba Consulta1 a Consulta4 del backend.
-- [ ] [Lanzadera#34](https://github.com/DysTelefonica/Lanzadera/issues/34) refactor: poner en cuarentena las 13 tablas huérfanas de Lanzadera_Datos
+- [x] [Lanzadera#34](https://github.com/DysTelefonica/Lanzadera/issues/34) refactor: poner en cuarentena las 13 tablas huérfanas de Lanzadera_Datos
 - [x] [Lanzadera#35](https://github.com/DysTelefonica/Lanzadera/issues/35) test: dejar en verde la suite base sobre el binario de producción
 - [x] [Lanzadera#39](https://github.com/DysTelefonica/Lanzadera/issues/39) feat: módulo de migraciones del backend ejecutable por entorno (local, pruebas, producción)
-- [ ] [Lanzadera#54](https://github.com/DysTelefonica/Lanzadera/issues/54) Contrato D1 v5: alta e identidad, valores por defecto, Sí/No, ALIKE, mayúsculas, transacciones y lectura del log
-- [ ] [Lanzadera#58](https://github.com/DysTelefonica/Lanzadera/issues/58) [UMBRELLA] Ciclo de certificación v5 contra el PostgreSQL del ensayo
+- [x] [Lanzadera#54](https://github.com/DysTelefonica/Lanzadera/issues/54) Contrato D1 v5: alta e identidad, valores por defecto, Sí/No, ALIKE, mayúsculas, transacciones y lectura del log
+- [x] [Lanzadera#58](https://github.com/DysTelefonica/Lanzadera/issues/58) [UMBRELLA] Ciclo de certificación v5 contra el PostgreSQL del ensayo
+- [ ] [Lanzadera#66](https://github.com/DysTelefonica/Lanzadera/issues/66) refactor: conversión coordinada de TbUsuariosAplicaciones.ID a autonumérico (varios escritores)
 
-### Expedientes (7/17)
+### Expedientes (9/17)
 
 - [x] [Expedientes#278](https://github.com/DysTelefonica/Expedientes/issues/278) refactor: retirar los códigos de compras de expediente
 - [x] [Expedientes#282](https://github.com/DysTelefonica/Expedientes/issues/282) refactor: dejar `TbExpedientesAnualidades` única en `Expedientes_datos`
 - [ ] [Expedientes#283](https://github.com/DysTelefonica/Expedientes/issues/283) refactor: declarar clave primaria en las seis tablas que no la tienen
 - [x] [Expedientes#284](https://github.com/DysTelefonica/Expedientes/issues/284) refactor: resolver las tres escrituras del front en tablas de otro backend
 - [x] [Expedientes#285](https://github.com/DysTelefonica/Expedientes/issues/285) refactor: retirar del front los cuatro vínculos que su código no usa
-- [ ] [Expedientes#286](https://github.com/DysTelefonica/Expedientes/issues/286) refactor: aislar el vínculo TbExpedientes1
+- [x] [Expedientes#286](https://github.com/DysTelefonica/Expedientes/issues/286) refactor: aislar el vínculo TbExpedientes1
 - [x] [Expedientes#287](https://github.com/DysTelefonica/Expedientes/issues/287) refactor: obtener el SQL de las once consultas guardadas del backend y mapear sus tablas
 - [x] [Expedientes#288](https://github.com/DysTelefonica/Expedientes/issues/288) refactor: reconciliar TbExpedientesDatosAGEDYS
-- [ ] [Expedientes#289](https://github.com/DysTelefonica/Expedientes/issues/289) refactor: sustituir el generador DameID (máximo más uno) por una identidad
+- [x] [Expedientes#289](https://github.com/DysTelefonica/Expedientes/issues/289) refactor: sustituir el generador DameID (máximo más uno) por una identidad
 - [ ] [Expedientes#290](https://github.com/DysTelefonica/Expedientes/issues/290) refactor: declarar la integridad referencial que falta hacia TbUsuariosAplicaciones
 - [x] [Expedientes#291](https://github.com/DysTelefonica/Expedientes/issues/291) refactor: revisar el RowSource residual de Form_FormE2ECola y las rutinas dormidas del Instalador
 - [ ] [Expedientes#292](https://github.com/DysTelefonica/Expedientes/issues/292) refactor: decidir el destino de TbAuxEstadosMartina
