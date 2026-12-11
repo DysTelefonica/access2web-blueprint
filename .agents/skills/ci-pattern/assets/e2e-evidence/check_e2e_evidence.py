@@ -50,6 +50,18 @@ import sys
 import unicodedata
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-58"
+GATE_RUTA = "assets/e2e-evidence/check_e2e_evidence.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 # Lector estructural del canon, importado por ruta (sin PyYAML), el mismo que
 # usa el gate de imágenes para leer el ci-pattern.yaml del consumer.
 _WP_PATH = Path(__file__).resolve().parents[1] / "workflow-policy" / "check_workflow_policy.py"
@@ -230,9 +242,9 @@ def _missing_e2e(ui_count: int, args: argparse.Namespace) -> int:
         f"'{args.exemption_section}' en el cuerpo de la PR"
     )
     if args.advise:
-        print(f"AVISO (advise, no bloquea): {detail}", file=sys.stderr)
+        print(f"AVISO (advise, no bloquea): {detail}", file=sys.stderr)  # sin-cita: aviso
         return 0
-    print(f"FAIL: {detail}", file=sys.stderr)
+    print(_cita(f"FAIL: {detail}"), file=sys.stderr)
     return 1
 
 
@@ -264,20 +276,20 @@ def main(argv: list[str]) -> int:
 
     repo = Path(args.repo).resolve()
     if not (repo / ".git").exists() and not (repo / ".git").is_file():
-        print(f"FAIL: {repo} no es un repo git", file=sys.stderr)
+        print(_cita(f"FAIL: {repo} no es un repo git"), file=sys.stderr)
         return 2
 
     try:
         ui_globs = args.ui_glob or consumer_ui_globs(repo) or DEFAULT_UI_GLOBS
     except ParamsError as exc:
-        print(f"FAIL: {exc}", file=sys.stderr)
+        print(_cita(f"FAIL: {exc}"), file=sys.stderr)
         return 2
     non_ui_prefixes = args.non_ui_prefix or DEFAULT_NON_UI
 
     try:
         changed = list_changed_paths(repo, args.base, args.head)
     except RuntimeError as exc:
-        print(f"FAIL: {exc}", file=sys.stderr)
+        print(_cita(f"FAIL: {exc}"), file=sys.stderr)
         return 2
 
     ui_changes = [p for p in changed
@@ -287,7 +299,7 @@ def main(argv: list[str]) -> int:
         print(
             f"OK: {len(changed)} paths cambiados, ninguno es UI; "
             f"e2e-evidence no aplica"
-        )
+        )  # sin-cita: informativo
         return 0
 
     # UI cambio: verificar si hay flujo e2e anadido.
@@ -295,21 +307,21 @@ def main(argv: list[str]) -> int:
         added_e2e = list_added_e2e_paths(
             repo, args.base, args.head, args.e2e_dir, args.e2e_pattern)
     except RuntimeError as exc:
-        print(f"FAIL: {exc}", file=sys.stderr)
+        print(_cita(f"FAIL: {exc}"), file=sys.stderr)
         return 2
 
     if added_e2e:
         print(
             f"OK: {len(ui_changes)} paths de UI cambiados, "
             f"{len(added_e2e)} flujo(s) e2e anadido(s) en {args.e2e_dir}"
-        )
+        )  # sin-cita: informativo
         return 0
 
     # Sin flujo e2e: verificar exencion.
     if args.pr_body_file:
         body_path = Path(args.pr_body_file)
         if not body_path.is_file():
-            print(f"FAIL: cuerpo de la PR ausente: {args.pr_body_file}",
+            print(_cita(f"FAIL: cuerpo de la PR ausente: {args.pr_body_file}"),
                   file=sys.stderr)
             return 2
         body = body_path.read_text(encoding="utf-8")
@@ -317,7 +329,7 @@ def main(argv: list[str]) -> int:
             print(
                 f"OK: {len(ui_changes)} paths de UI cambiados, sin e2e, "
                 f"con seccion de exencion '{args.exemption_section}'"
-            )
+            )  # sin-cita: informativo
             return 0
     return _missing_e2e(len(ui_changes), args)
 

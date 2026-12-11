@@ -30,6 +30,18 @@ import json
 import sys
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-59"
+GATE_RUTA = "assets/merge-target/check_merge_target.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 DEFAULT_LABEL = "chain:partial"
 
 
@@ -127,19 +139,19 @@ def main(argv=None) -> int:
         pr = load_event(args.event)
         open_heads = load_open_heads(args.open_prs)
     except Invalid as exc:
-        print(f"ABORT: {exc}", file=sys.stderr)
+        print(_cita(f"ABORT: {exc}"), file=sys.stderr)
         return 2
 
     findings = evaluate(pr, open_heads, args.default_branch, args.chain_label)
     for f in findings:
-        print(f, file=sys.stderr)
+        print(_cita(f), file=sys.stderr)
     if findings:
         return 1
     if pr["base_ref"] != args.default_branch:
         print(f"OK: cadena valida — base '{pr['base_ref']}' es el head de otra "
-              f"PR abierta ({args.chain_label}).")
+              f"PR abierta ({args.chain_label}).")  # sin-cita: informativo
     else:
-        print(f"OK: base = rama por defecto '{args.default_branch}'.")
+        print(f"OK: base = rama por defecto '{args.default_branch}'.")  # sin-cita: informativo
     return 0
 
 

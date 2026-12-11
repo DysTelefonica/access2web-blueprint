@@ -1,11 +1,11 @@
 ---
 name: ai-slop-discipline
-description: "Trigger: cualquier trabajo asistido por IA — escribir o revisar PRs, planificar fixes, redactar issues, modificar código, prosa o tests — y antes de empezar CUALQUIER cambio. Comprobación obligatoria de 23 puntos."
+description: "Trigger: trabajo asistido por IA que produce o revisa un cambio, un PR, una issue o un test. Fija qué se puede entregar: autoría defendible, alcance exacto de la issue, pruebas reales y nada de relleno."
 license: Apache-2.0
 metadata:
   author: ardelperal
   version: "1.0"
-  last_verified: 2026-10-07
+  last_verified: 2026-12-11
   scope: ['universal']
   auto_invoke: ['trabajo asistido por IA', 'empezar cualquier cambio', 'revisar un PR']
   tiers: ['universal']
@@ -15,7 +15,7 @@ metadata:
 
 ## El principio
 
-La persona que presenta el cambio es responsable de TODA decisión de diseño
+La persona que presenta el cambio es responsable de toda decisión de diseño
 y de todo lo que entrega: seguridad, corrección, mantenimiento, defensa en
 revisión. La IA es herramienta de trabajo mecánico —sintaxis, refactors,
 andamiajes de tests—, no autora de diseño.
@@ -38,16 +38,16 @@ retira; no se retira la auditoría.
 - **No engañar**: nada de afirmaciones sin verificar, resultados que no
   ocurrieron, APIs, rutas, evidencias o resultados de test inventados.
 
-## Comprobación antes de empezar cualquier trabajo (23 puntos)
+## Comprobación antes de escribir
 
 Responda cada punto antes de escribir. Si alguna respuesta es «no» o «no
-sé», PARE y pregunte.
+sé», pare y pregunte.
 
 ### Alcance y autoría
 
 1. **Alcance.** ¿Lo que voy a hacer está en los criterios de aceptación de
    la issue? Si no, es fuera de alcance.
-2. **Autoría.** ¿El humano podría defender cada línea como decisión suya?
+2. **Autoría.** ¿Cada línea pasa la prueba de defensa de «El principio»?
    Si no, no la escribo.
 3. **Duplicado.** ¿Ya existe algo que lo haga (función, detector, parser,
    regla, sección)? Si existe, lo reutilizo y no creo una segunda fuente de
@@ -68,7 +68,7 @@ sé», PARE y pregunte.
 8. **Tests reales.** ¿Cada test sale de un caso de la issue o de un fallo
    real, no de un ejemplo que invento yo?
 9. **Afirmaciones verificables.** ¿Cada «funciona», «está en verde» o «no
-   recursa» lo he EJECUTADO y medido? Si no, no lo afirmo.
+   recursa» lo he ejecutado y medido? Si no, no lo afirmo.
 10. **Contexto ligero.** ¿Estoy metiendo en un fichero que lee la IA
     (AGENTS, bloques propagados) contenido que se podría cargar bajo
     demanda? Las reglas completas van en la skill; el índice solo despacha.
@@ -155,9 +155,6 @@ Antes de mostrar el diff a la persona:
 - Por cada línea fuera del alcance de la issue: ¿por qué está aquí?
 
 Si alguna respuesta es «no lo sé», esa línea es candidata a retirarse.
-
-Y para la persona, la prueba de defensa: elija una línea al azar y
-responda si puede defenderla como decisión propia. Si no, se retira.
 
 ## Límite de delegación a subagentes
 

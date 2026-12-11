@@ -944,7 +944,7 @@ class TestCancelInProgress(GateCase):
         self.assertEqual(self.run_gate(text)[0], 1)
 
     def test_an_expression_on_the_ref_passes(self):
-        # #1598: the ref-based form cancels everywhere but main; safe_merge skips a cancelled twin.
+        # #1598: the ref-based form cancels everywhere but main; the merge gate skips a cancelled twin.
         text = self.wf("concurrency:\n  group: wf\n"
                        "  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n")
         code, out = self.run_gate(text)

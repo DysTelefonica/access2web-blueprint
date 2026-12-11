@@ -213,10 +213,13 @@ patrón: dato versionado en `assets/adoption/pattern-catalog.json` con las
 ubicaciones de gobierno que este instala — incluidos los scripts de gate
 consumer-side y el canal de propagación de skills — y los espacios
 `ruleset:<nombre>`), o
-`retired`—, sin tercera opción (HR-46), y `removal_confirmed: true` firma la
+`retired`—, sin tercera opción (HR-46) salvo `local` (#2011: artefacto propio del
+proyecto que no viene del patrón, con `reason` y sin `target`)—, y
+`removal_confirmed: true` firma la
 confirmación del operador. La fase 0 NO exige que los targets existan todavía:
 la instalación y la eliminación del gobierno ajeno ocurren y se verifican en
-la fase 3 (#306). La fase 3 y la fase 5 comprueban además que ninguna instrucción del consumer —`AGENTS.md`, el documento operativo y los ficheros que estos enlazan o citan— mande la documentación del proyecto a una ruta absoluta o externa al repositorio: la documentación vive dentro del repo, bajo `docs/`, y los post-mortems en `docs/postmortems/<AAAA-MM-DD>-<slug>.md` (HR-48, #319).
+la fase 3 (#306). Una entrada de inventario que falta AVISA y no bloquea la
+cadena de adopción (#2011); la fase 3 la sigue exigiendo. La fase 3 y la fase 5 comprueban además que ninguna instrucción del consumer —`AGENTS.md`, el documento operativo y los ficheros que estos enlazan o citan— mande la documentación del proyecto a una ruta absoluta o externa al repositorio: la documentación vive dentro del repo, bajo `docs/`, y los post-mortems en `docs/postmortems/<AAAA-MM-DD>-<slug>.md` (HR-48, #319).
 
 ### Registro operativo del incidente (HR-21)
 
@@ -248,8 +251,13 @@ su política) o su declaración explícita en el contrato del consumer
 del gobierno invoca NO se inventaría ni se retira: el glob genérico lo habría
 forzado. La fase 0 ejecuta además la COBERTURA del inventario
 (#312): escanea las rutas gobernadas del catálogo y las etiquetas del host
-(instantánea JSON declarada en `host_labels`, sin red) y exige una entrada
-por cada artefacto encontrado — una omisión es hallazgo que la nombra.
+(instantánea JSON declarada en `host_labels`, sin red) y mide una entrada
+por cada artefacto encontrado — desde #2011 una omisión AVISA y la nombra, sin
+bloquear la cadena de adopción; la fase 3, donde se instala el árbol, la sigue
+exigiendo. La disposición `local` (#2011) declara un artefacto propio del
+proyecto que NO viene del patrón: motivo obligatorio (`reason`) y sin
+`target`. Casa SOLO con la ruta exacta: un artefacto de carpeta no cubre lo
+que hay debajo.
 
 Cierre: `ci-pattern adoption check --phase 0 <repo>` = 0.
 
@@ -259,8 +267,8 @@ Cierre: `ci-pattern adoption check --phase 0 <repo>` = 0.
 > `CODEBASE-GUIDE.md`, etc. `CONTRIBUTING.md` también: cualquier consumer que
 > lo lleve debe declararlo en `phases[0].inventory` con
 > `{artifact: "CONTRIBUTING.md", disposition: "adopted", target: "CONTRIBUTING.md"}`
-> para silenciar el hallazgo `fase 0: artefacto de gobierno sin entrada de
-> inventario: CONTRIBUTING.md`. **HR-71 (fase 5) no basta sola**: la fase 0 lee
+> para silenciar el aviso `fase 0: artefacto de gobierno sin entrada de
+> inventario: CONTRIBUTING.md` (o declararlo `local` con su motivo, #2011). **HR-71 (fase 5) no basta sola**: la fase 0 lee
 > solo del inventario del contrato, no del manifiesto de docs. Lo mismo aplica
 > a cualquier artefacto nuevo que el consumer incorpore y que el catálogo
 > reconozca como gobernado (consulte `assets/adoption/pattern-catalog.json`).

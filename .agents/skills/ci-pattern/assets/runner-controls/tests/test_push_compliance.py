@@ -307,7 +307,7 @@ class DetectiveTests(unittest.TestCase):
         proc = run_gate(self.root, event, contract(), state)
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertEqual(proc.stdout, (
-            f"  VIOLATION  commit {DIRECT_SHA} — author: Dev A\n"
+            f"[HR-34 assets/runner-controls/check_push_compliance.py]   VIOLATION  commit {DIRECT_SHA} — author: Dev A\n"
             "INCIDENT ISSUE: https://github.com/DysTelefonica/team-skills/issues/42\n"))
         self.assertEqual(proc.stderr, "")
         issue = self.created_issue()

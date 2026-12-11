@@ -5,7 +5,7 @@ license: Apache-2.0
 metadata:
   author: ardelperal
   version: "1.9.0"
-  last_verified: 2026-11-23
+  last_verified: 2026-12-11
   scope: ['universal', 'ops']
   auto_invoke: ['actualizar rama', 'abrir un PR', 'encadenar PRs', 'pedir merge', 'etiquetar un PR']
   tiers: ['universal', 'ops']
@@ -56,7 +56,7 @@ Antes de `gh pr create`, ejecute `ci-pattern pr preflight --draft --pr-body <cue
    `git merge -s ours` y `-X ours`: `-s ours` registra la base como
    fusionada pero conserva el árbol de la rama y descarta los cambios de la
    base, y el merge gobernado puede revertir después en silencio el trabajo
-   de la base (incidente: ardelperal/APAP_WEB, 2026-11).
+   de la base.
 
 2. **El merge lo lanza el agente que lleva la issue, con el perfil de
    el administrador que lleva la sesión, por el camino gobernado**
@@ -64,24 +64,12 @@ Antes de `gh pr create`, ejecute `ci-pattern pr preflight --draft --pr-body <cue
    hace falta una orden aparte: una orden permanente registrada en el
    `AGENTS.md` local del repositorio cuenta como orden registrada.
    `status:approved` no es puerta: la puede poner cualquiera, agentes
-   incluidos (decisión del dueño del 2026-10-23, 17:24, en los comentarios
-   de #1093). Antes de actuar, el agente comprueba que la identidad de `gh`
+   incluidos. Antes de actuar, el agente comprueba que la identidad de `gh`
    en uso puede despachar el workflow gobernado (`actions:write`), que es lo
    único que exige despacharlo: el merge lo ejecuta el `GITHUB_TOKEN` del
-   job, con sus gates (CI en verde, SHA exacto, sin `--admin`). El precheck
-   depende del tipo de identidad —`gh api user --jq .login` responde si la
-   identidad es una persona y falla (no es un usuario) si es un token de
-   instalación—:
-   - **Persona:** `gh api repos/{owner}/{repo} --jq '.permissions.push'`
-     (su rol de colaborador en el repositorio).
-   - **GitHub App (token de instalación):** NO leas `.permissions` del
-     repositorio: ese campo describe el ROL de un colaborador y con un token
-     de instalación sale entero en `false`, así que no dice nada del token. El
-     permiso de despacho está en los `permissions` de la respuesta a la
-     creación del token de instalación
-     (`POST /app/installations/{id}/access_tokens`), donde `actions` debe
-     salir `write`. Si no se tiene a mano esa respuesta, sirve como prueba
-     un despacho con éxito del workflow gobernado del repositorio por esa App.
+   job, con sus gates (CI en verde, SHA exacto, sin `--admin`). La identidad
+   es el `gh` del dueño (`github-roles`); el precheck es su rol de
+   colaborador: `gh api repos/{owner}/{repo} --jq '.permissions.push'`.
 
    Tras la acción, el agente relee el estado del merge con un solo intento;
    si el resultado es incierto, se detiene sin reintentar. El merge exige CI
@@ -89,7 +77,7 @@ Antes de `gh pr create`, ejecute `ci-pattern pr preflight --draft --pr-body <cue
    `python .agents/skills/ci-pattern/assets/runner-controls/wait_ci.py
    --repo <owner/repo> --pr <n> --check <agregador>` (p. ej. `required`): espera a que los checks
    aparezcan y terminen y nunca da verde con checks ausentes o pendientes
-   (`gh pr checks --watch` sale con 1 justo después del push, #1502). —
+   (`gh pr checks --watch` sale con 1 justo después del push). —
    *referencia: `ci-pattern`, flujo §«Pedir un merge».*
 
 3. **Las cadenas**:
@@ -107,8 +95,7 @@ Antes de `gh pr create`, ejecute `ci-pattern pr preflight --draft --pr-body <cue
 
    El merge avanza de abajo arriba: se
    re-apunta el PR siguiente sobre main. Re-apuntar no lanza la CI (dispara
-   `edited`, que el CI no escucha). Bajo el perfil pre-release (#1627,
-   regla 5), un re-apuntado con el head sin cambiar no necesita run: el
+   `edited`, que el CI no escucha). Bajo el perfil pre-release, un re-apuntado con el head sin cambiar no necesita run: el
    merge gobernado da por bueno el run verde que ya existe sobre ese SHA.
    Cuando el eslabón sí necesite un run, la única vía es un commit vacío
    (`git commit --allow-empty`); nunca fusionando main en la rama
@@ -118,7 +105,7 @@ Antes de `gh pr create`, ejecute `ci-pattern pr preflight --draft --pr-body <cue
    *referencia: `ci-pattern`, HR-7 y HR-54.*
 
 4. **Etiqueta `type:*` orientativa, de las que declara el contrato del
-   host.** Ningún gate la exige (team-skills#1093, R1). Una etiqueta que el
+   host.** Ningún gate la exige. Una etiqueta que el
    host no tiene es ruido que ningún gate verá jamás: se documenta o se usa
    la existente, nunca se inventa. — *referencia: `ci-pattern`, HR-34.*
 
@@ -128,8 +115,7 @@ Antes de `gh pr create`, ejecute `ci-pattern pr preflight --draft --pr-body <cue
    comentarios, documentación ni tests para entrar en el presupuesto. —
    *referencia: `ci-pattern`, HR-8 y HR-54.*
 
-   El presupuesto se planifica **antes** de empezar, no se descubre al final
-   (regla del dueño, 2026-11-02). Quien encarga el trabajo estima su tamaño y
+   El presupuesto se planifica **antes** de empezar, no se descubre al final. Quien encarga el trabajo estima su tamaño y
    lo parte en eslabones de una cadena ya en el encargo. Quien lo hace mira el
    tamaño de su diff mientras trabaja y corta el eslabón hacia las 350 líneas.
    El chequeo de tamaño del preflight local es la última red, y la CI nunca
@@ -157,8 +143,7 @@ Antes de `gh pr create`, ejecute `ci-pattern pr preflight --draft --pr-body <cue
 8. **La estrategia de merge la decide el consumer.** `--squash` y `--no-ff`
    son ambas válidas; la invariante del catálogo es que la rama remota
    sobreviva al merge, no la forma del commit en la base activa
-   (Refs DysTelefonica/team-skills#528 §3.13 D1; `slices/partials/web.md`
-   §Divergencias documentadas). Si el partial del consumer prescribe una
+   (`slices/partials/web.md` §Divergencias documentadas). Si el partial del consumer prescribe una
    concreta, gana el partial; en ausencia de prescripción, el agente
    respeta el método configurado en el host o pregunta a el administrador que lleva la sesión.
 
@@ -179,7 +164,7 @@ Reglas sin actor: valen igual con roles o sin ellos.
 - **Push.** Cada push encola la CI entera de la rama. Se juntan los commits de una
   tanda y se empuja una vez; una rama que aún no se fusiona no se pone al día; con
   `merge_freshness` en `off` no se fusiona `main` en la rama salvo conflicto (`DIRTY`)
-  o el mismo fichero de `.github/workflows/` cambiado en las dos (#783); en una
+  o el mismo fichero de `.github/workflows/` cambiado en las dos; en una
   cadena se empuja solo el eslabón siguiente; si un push deja obsoleta la ejecución
   anterior de la propia rama, se cancela, nunca la de una rama ajena.
 - **Preflight.** La CI confirma, no descubre (`ci-pattern` HR-86): antes de cada push
@@ -207,13 +192,7 @@ Reglas sin actor: valen igual con roles o sin ellos.
 
 | Tarea | Skill |
 | --- | --- |
-| Cualquier cambio (obligatorio) | `ai-slop-discipline` |
+| Cualquier cambio: es la capa de «qué se puede escribir»; esta es la de «cómo se entrega» | `ai-slop-discipline` |
 | Adoptar o auditar el patrón, HRs, gates, fases | `ci-pattern` |
 | Clasificar issues, evidencia de PR, políticas de rama | `repository-delivery-governance` |
 | Preflight local y ratchets de calidad | `deterministic-quality-harness` |
-
-## Antes de actuar
-
-Antes de cualquier cambio cargue `ai-slop-discipline` y pase su
-comprobación; ésta es la capa de «cómo se entrega», aquella es la capa de
-«qué se puede escribir».

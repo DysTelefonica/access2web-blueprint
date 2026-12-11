@@ -58,6 +58,18 @@ import urllib.request
 from collections import defaultdict
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-57"
+GATE_RUTA = "assets/migrations-immutable/check_migrations_immutable.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 # Prefijo numerico al inicio del nombre: N, NN, NNN, etc. (sin limite de
 # digitos: 9999 sigue siendo valido si el consumer usa 4 digitos).
 PREFIX_RE = re.compile(r"^(\d+)[_-]")
@@ -319,14 +331,14 @@ def main(argv: list[str]) -> int:
 
     # Validar que el repo es un repo git.
     if not (repo / ".git").exists() and not (repo / ".git").is_file():
-        print(f"FAIL: {repo} no es un repo git", file=sys.stderr)
+        print(_cita(f"FAIL: {repo} no es un repo git"), file=sys.stderr)
         return 2
 
     try:
         return _run(args, repo)
     except RuntimeError as exc:
         # git fallo (base no resuelta, ls-tree de dir inexistente, etc).
-        print(f"FAIL: {exc}", file=sys.stderr)
+        print(_cita(f"FAIL: {exc}"), file=sys.stderr)
         return 2
 
 
@@ -358,8 +370,8 @@ def _run(args, repo: Path) -> int:
             pass  # OK, el consumer no tiene migraciones
         else:
             print(
-                f"FAIL: {args.migrations_dir} existe pero no contiene ficheros "
-                f"que matcheen {args.pattern!r}",
+                _cita(f"FAIL: {args.migrations_dir} existe pero no contiene ficheros "
+                f"que matcheen {args.pattern!r}"),
                 file=sys.stderr,
             )
             return 2
@@ -443,20 +455,20 @@ def _run(args, repo: Path) -> int:
             token = os.environ.get("GITHUB_TOKEN", "").strip()
             if not token:
                 print(
-                    "FAIL: --no-check-reserved-prefixes no esta activado pero "
+                    _cita("FAIL: --no-check-reserved-prefixes no esta activado pero "
                     "GITHUB_TOKEN no esta en el entorno; no se puede "
                     "comprobar si los prefijos nuevos estan reservados por "
                     "otras PRs abiertas. Configura GITHUB_TOKEN o pasa "
-                    "--no-check-reserved-prefixes para opt-out explicito.",
+                    "--no-check-reserved-prefixes para opt-out explicito."),
                     file=sys.stderr,
                 )
                 return 3
             slug = parse_repo_slug(repo)
             if not slug:
                 print(
-                    f"FAIL: no se pudo extraer owner/name del remote "
+                    _cita(f"FAIL: no se pudo extraer owner/name del remote "
                     f"origin del repo {repo}; el check de reservados "
-                    f"necesita el slug del repo para consultar la API.",
+                    f"necesita el slug del repo para consultar la API."),
                     file=sys.stderr,
                 )
                 return 3
@@ -468,7 +480,7 @@ def _run(args, repo: Path) -> int:
                     pattern=args.pattern,
                 )
             except RuntimeError as exc:
-                print(f"FAIL: {exc}", file=sys.stderr)
+                print(_cita(f"FAIL: {exc}"), file=sys.stderr)
                 return 3
             findings.extend(
                 check_reserved_prefix_conflict(
@@ -480,15 +492,15 @@ def _run(args, repo: Path) -> int:
             )
 
     if findings:
-        print(f"FAIL: {len(findings)} hallazgo(s) en migraciones:")
+        print(_cita(f"FAIL: {len(findings)} hallazgo(s) en migraciones:"))
         for f in findings:
-            print(f"  {f}")
+            print(_cita(f"  {f}"))
         return 1
 
     print(
         f"OK: {len(head_files)} migracion(es) en HEAD, "
         f"{len(base_files)} en {args.base}, sin hallazgos"
-    )
+    )  # sin-cita: informativo
     return 0
 
 

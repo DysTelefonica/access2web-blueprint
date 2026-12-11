@@ -13,9 +13,20 @@ import re
 import sys
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-4"
+GATE_RUTA = "assets/local-ci-parity/check_local_ci_parity.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
 
 def fail2(msg):
-    print(f"fail-closed: {msg}", file=sys.stderr)
+    print(_cita(f"fail-closed: {msg}"), file=sys.stderr)
     return 2
 
 
@@ -372,14 +383,14 @@ def main(argv=None):
                             "y el entorno local no declara (local.capabilities)")
 
     for sig in sorted(set(local_f) & set(ci_f)):
-        print(f"  ok  {sig}")
+        print(f"  ok  {sig}")  # sin-cita: informativo
     if findings:
-        print(f"FAIL: paridad local/CI con {len(findings)} hallazgo(s):")
+        print(_cita(f"FAIL: paridad local/CI con {len(findings)} hallazgo(s):"))
         for f in findings:
-            print(f"  ✗ {f}")
+            print(_cita(f"  ✗ {f}"))
         return 1
     print(f"LOCAL/CI PARITY OK: {len(set(local_f) & set(ci_f))} gates comunes "
-          f"(exclusiones aplicadas: {len(used)}).")
+          f"(exclusiones aplicadas: {len(used)}).")  # sin-cita: informativo
     return 0
 
 

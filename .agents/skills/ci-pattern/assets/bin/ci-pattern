@@ -1857,15 +1857,34 @@ def _equivalent_findings(artifact, entry, repo):
     return findings
 
 
+def _local_findings(artifact, entry):
+    """#2011: disposición 'local' — artefacto del PROYECTO que NO viene del
+    patrón. Exige motivo (por qué es propio) y prohíbe 'target': sin destino
+    porque no hay nada del patrón que sustituya."""
+    prefix = f"fase 0: '{artifact}' local"
+    findings = []
+    reason = entry.get("reason")
+    if not isinstance(reason, str) or not reason.strip():
+        findings.append(
+            f"{prefix}: sin 'reason' no vacío: un artefacto local declara por qué "
+            "no viene del patrón")
+    if entry.get("target") is not None:
+        findings.append(
+            f"{prefix}: 'target' no aplica a un artefacto local: no viene del patrón, "
+            "así que no tiene destino en el patrón (quítalo)")
+    return findings
+
+
 def _check_phase_zero(repo, decl, seal=None):
     findings = []
+    notices = []
     declared_paths = _declared_governed_paths(decl)
     inventory = decl.get("inventory")
     if not isinstance(inventory, list) or not inventory:
-        return [
+        return ([
             "fase 0: 'inventory' debe ser una lista no vacía: cada artefacto de "
-            "gobierno del destino con su destino (adopted/retired/equivalent)"
-        ]
+            "gobierno del destino con su destino (adopted/retired/equivalent/local)"
+        ], [])
     for entry in inventory:
         if not isinstance(entry, dict):
             findings.append("fase 0: entrada de inventario no-objeto: " + repr(entry)[:80])
@@ -1875,14 +1894,19 @@ def _check_phase_zero(repo, decl, seal=None):
         if not isinstance(artifact, str) or not artifact.strip():
             findings.append("fase 0: entrada de inventario sin 'artifact' no vacío")
             continue
-        if disposition not in ("adopted", "retired", "equivalent"):
+        if disposition not in ("adopted", "retired", "equivalent", "local"):
             findings.append(
                 f"fase 0: '{artifact}' tiene disposición inválida {disposition!r}; "
-                "solo 'adopted', 'retired' o 'equivalent' (lo que no viene del patrón "
-                "se elimina)"
+                "solo 'adopted', 'retired', 'equivalent' o 'local' (lo que no viene "
+                "del patrón se elimina, salvo 'equivalent' —un gate del consumer lo "
+                "sustituye— o 'local' —artefacto propio del proyecto con motivo—)"
             )
         elif disposition == "equivalent":
             findings.extend(_equivalent_findings(artifact, entry, repo))
+        elif disposition == "local":
+            # #2011: artefacto del proyecto que no viene del patrón: motivo
+            # obligatorio y sin 'target'.
+            findings.extend(_local_findings(artifact, entry))
         elif disposition == "retired":
             # #306: el gobierno ajeno se ELIMINA en la fase 3; la fase 0 solo
             # registra la eliminación confirmada (removal_confirmed). La
@@ -1932,9 +1956,12 @@ def _check_phase_zero(repo, decl, seal=None):
         for name in labels:
             if not any(isinstance(e, dict) and name in (e.get("artifact") or "")
                        for e in inventory):
-                findings.append(
-                    f"fase 0: la etiqueta del host '{name}' no está inventariada "
-                    "(falta una entrada cuyo artifact la nombre)")
+                # #2011: una entrada de inventario que falta AVISA y no bloquea
+                # la cadena de adopción.
+                notices.append(
+                    f"la etiqueta del host '{name}' no está inventariada (falta una "
+                    "entrada cuyo artifact la nombre): aviso, no bloquea la cadena "
+                    "de adopción (#2011)")
     declared_inputs = {ADOPTION_CONTRACT_NAME}
     if isinstance(labels_rel, str) and labels_rel.strip():
         declared_inputs.add(labels_rel.strip())
@@ -1942,8 +1969,11 @@ def _check_phase_zero(repo, decl, seal=None):
         if rel in declared_inputs:
             continue
         if _inventory_entry_covering(inventory, rel) is None:
-            findings.append(
-                f"fase 0: artefacto de gobierno sin entrada de inventario: {rel}")
+            # #2011: un artefacto de gobierno sin entrada de inventario AVISA
+            # y no bloquea la cadena de adopción.
+            notices.append(
+                f"artefacto de gobierno sin entrada de inventario: {rel}: aviso, no "
+                "bloquea la cadena de adopción (#2011)")
     if decl.get("removal_confirmed") is not True:
         findings.append(
             "fase 0: 'removal_confirmed' debe ser true: la lista de eliminación "
@@ -1960,7 +1990,7 @@ def _check_phase_zero(repo, decl, seal=None):
     findings.extend(_seal_labels_findings(
         0, decl.get("host_labels"), (seal or {}).get("host_labels"), repo,
         (seal or {}).get("base_dir")))
-    return findings
+    return findings, notices
 
 
 def _check_evidence_phase(repo, n, decl, seal=None):
@@ -2238,9 +2268,7 @@ OPERATING_DOC_AGENTS_BLOCK = """<!-- ci-pattern-agents:begin -->
 ## Flujo operativo y mandato de no invención
 
 Bloque gobernado: no lo edite a mano; se regenera desde el patrón.
-Antes de actuar, lea la parte del flujo operativo de la situación. Si un paso,
-comando, etiqueta o dato que necesita no está en este documento, NO lo invente:
-deténgase y pregunte en la issue o al mantenedor.
+Antes de actuar, lea la parte del flujo operativo de la situación.
 
 | Situación | Qué leer antes de actuar |
 | --- | --- |
@@ -2257,8 +2285,8 @@ deténgase y pregunte en la issue o al mantenedor.
 | Cualquier paso del ciclo | Sección 10 (ciclo de vida completo) |
 
 **Mandato de no invención:** si un paso, comando, etiqueta o dato que necesita
-no está documentado en el flujo operativo, no lo invente: deténgase y
-pregunte en la issue o al mantenedor.
+no está documentado en el flujo operativo, no lo invente:
+deténgase y pregunte en la issue o al mantenedor.
 
 ## Dónde vive la documentación
 
@@ -2532,7 +2560,7 @@ def _checks_table_rows(jobs):
 
 def _governed_merge_workflow(repo):
     """#351: workflow del consumer cuyo job en SU runner invoca
-    check_governed_merge.py. Reutiliza wired_files de HR-52 (misma
+    check_governed_merge.py. Reutiliza wired_files (misma
     logica, mismo proceso): no se adivina por nombre de fichero."""
     label = _runner_label(repo)
     if not label:
@@ -2838,9 +2866,15 @@ RUNNER_BINDING_GATES = {
 REVIEW_BUDGET_MODULE = "assets/adoption/review_budget.py"
 
 
+# #1755: los gates anteponen `[HR-n assets/<gate>]` a cada mensaje; en un resumen de
+# varias líneas la cita va una sola vez, o come el ancho que lleva la causa.
+_GATE_CITA = re.compile(r"^\[HR-\d+(?:\.\d+)* assets/[^\]\s]+\] ")
+
+
 def _tail(text, lines=3, width=240):
-    chunks = [l for l in (text or "").splitlines() if l.strip()]
-    return " | ".join(chunks[-lines:])[:width]
+    chunks = [l for l in (text or "").splitlines() if l.strip()][-lines:]
+    chunks = chunks[:1] + [_GATE_CITA.sub("", chunk) for chunk in chunks[1:]]
+    return " | ".join(chunks)[:width]
 
 
 def _resolve_adoption_args(args, repo):
@@ -3041,15 +3075,19 @@ def _hr_blocks(lines):
 
     Una entrada HR larga envuelve su cita del asset en la línea siguiente, y
     las sub-reglas (HR-54.5) van indentadas: el bloque va de la línea de la
-    entrada hasta la entrada siguiente.
+    entrada hasta la entrada siguiente o el siguiente encabezado `##` (#1975:
+    sin el corte, la última HR absorbía §3 y sus citas de rutas).
     """
     bloques = []
     for line in lines:
         m = _HR_ENTRY.match(line)
         if m:
             bloques.append([m.group(1), [line]])
-        elif bloques:
+        elif line.startswith(("# ", "## ")):
+            bloques.append(None)
+        elif bloques and bloques[-1] is not None:
             bloques[-1][1].append(line)
+    bloques = [b for b in bloques if b is not None]
     return [(hr, "\n".join(cuerpo)) for hr, cuerpo in bloques]
 
 
@@ -3059,37 +3097,24 @@ def _hr_sort_key(hr):
 
 
 def _hr_citations(skill, rel):
-    """#1844: las HR que citan el gate, como (fuertes, débiles), ordenadas.
+    """#1844 / #1975: las HR que citan la ruta exacta del gate, ordenadas.
 
-    Fuerte: el bloque de la HR cita la ruta completa del gate. Débil: solo cita
-    la carpeta. Una sola pasada sobre todos los bloques: el resultado no depende
-    del orden de las entradas en SKILL.md."""
-    folder = Path(rel).parent.name
-    name = Path(rel).name
+    Una sola pasada sobre todos los bloques: el resultado no depende del orden
+    de las entradas en SKILL.md. La carpeta (`assets/<carpeta>/`) no atribuye:
+    citar un gate de la carpeta no es citar los demás."""
+    ruta = f"assets/{Path(rel).parent.name}/{Path(rel).name}"
     lines = (skill / "SKILL.md").read_text(encoding="utf-8").splitlines()
-    full, folder_only = set(), set()
-    for hr, cuerpo in _hr_blocks(lines):
-        if f"assets/{folder}/{name}" in cuerpo:
-            full.add(hr)
-        elif f"assets/{folder}/" in cuerpo:
-            folder_only.add(hr)
-    folder_only -= full
-    return sorted(full, key=_hr_sort_key), sorted(folder_only, key=_hr_sort_key)
+    return sorted({hr for hr, cuerpo in _hr_blocks(lines) if ruta in cuerpo}, key=_hr_sort_key)
 
 
 def _hr_citing_gate(skill, rel):
-    """#1742 / #1756 / #1844: la(s) HR de SKILL.md que citan el asset del gate.
+    """#1742 / #1756 / #1844 / #1975: la(s) HR de SKILL.md que citan el asset del gate.
 
-    Con citas fuertes (la ruta completa) las lista todas, separadas por coma, sin
-    elegir una por orden de fichero. Las débiles (solo la carpeta) son mención de
-    familia y no afirman nada del gate: solo se usan si no hay ninguna fuerte.
-    Un gate que ninguna entrada HR cita devuelve None: el aviso lo dice, sin inventar."""
-    full, weak = _hr_citations(skill, rel)
-    if full:
-        return ", ".join(full)
-    if weak:
-        return ", ".join(weak)
-    return None
+    Lista todas las que citan su ruta completa, separadas por coma, sin elegir una
+    por orden de fichero. Un gate que ninguna entrada HR cita devuelve None: el
+    aviso lo dice, sin inventar."""
+    citing = _hr_citations(skill, rel)
+    return ", ".join(citing) if citing else None
 
 
 _SCRIPT_SUFFIXES = (".py", ".sh", ".ps1", ".js", ".ts", ".mjs", ".cjs", ".rb", ".pl")
@@ -3795,13 +3820,19 @@ def _inventory_entry_covering(inventory, rel):
     """Entrada de inventario para rel: exacta (artifact/path/target), o por
     prefijo de directorio declarado (p. ej. un entry adopted de
     '.agents/skills/' cubre cada skill vendida; #311). `inventory` puede ser
-    la lista del contrato (fase 0) o el dict rel→entry de la fase 3."""
+    la lista del contrato (fase 0) o el dict rel→entry de la fase 3.
+
+    #2011: una entrada `local` (artefacto propio del proyecto que NO viene
+    del patrón) casa SOLO con la ruta EXACTA: un artefacto de carpeta no
+    puede silenciar en las fases 0 y 3 todo lo que hay debajo."""
     entries = inventory.values() if isinstance(inventory, dict) else inventory
     for candidate in entries:
         if not isinstance(candidate, dict):
             continue
         if any(candidate.get(k) == rel for k in ("artifact", "path", "target")):
             return candidate
+        if candidate.get("disposition") == "local":
+            continue
         prefix = candidate.get("path") if isinstance(candidate.get("path"), str) \
             else candidate.get("target") if isinstance(candidate.get("target"), str) \
             else candidate.get("artifact") if isinstance(candidate.get("artifact"), str) \
@@ -5116,7 +5147,12 @@ def _phase_findings(repo, n, decl, contract, seal=None):
     if not isinstance(decl, dict):
         return [f"fase {n}: sin declaración en el contrato"]
     if n == 0:
-        return _check_phase_zero(repo, decl, seal)
+        findings, notices = _check_phase_zero(repo, decl, seal)
+        # #2011: las entradas de inventario que faltan son AVISO por stderr:
+        # nombran lo que falta y no bloquean la cadena de adopción.
+        for notice in notices:
+            print(f"AVISO fase 0: {notice}", file=sys.stderr)
+        return findings
     if n == 2:
         return _check_env_isolation_phase(repo, decl, seal)
     if n == 1:
