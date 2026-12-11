@@ -120,7 +120,8 @@ def render_index(sources: dict[str, Any]) -> str:
              (f"{resumen}.html", "Resumen del saneamiento para dirección"),
              ("glosario.html", GLOSSARY_LINK),
              ("../catalogo/expedientes-usuarios.html",
-              "Catálogo de funcionalidades de Expedientes: qué se queda y qué se depreca")]  # fmt: skip
+              "Catálogo de funcionalidades de Expedientes: "
+              "qué se queda y qué se depreca")]  # fmt: skip
     table = '<table class="data-table"><thead><tr><th>Fase</th><th>Estado</th><th>Detalle</th>'
     return page(
         "índice del seguimiento de la migración",
