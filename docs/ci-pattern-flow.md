@@ -170,9 +170,7 @@ Cada etapa dice qué hacer, con qué comando y cómo saber que está hecha. Jobs
 ## Flujo operativo y mandato de no invención
 
 Bloque gobernado: no lo edite a mano; se regenera desde el patrón.
-Antes de actuar, lea la parte del flujo operativo de la situación. Si un paso,
-comando, etiqueta o dato que necesita no está en este documento, NO lo invente:
-deténgase y pregunte en la issue o al administrador que lleva la sesión.
+Antes de actuar, lea la parte del flujo operativo de la situación.
 
 | Situación | Qué leer antes de actuar |
 | --- | --- |
@@ -189,8 +187,8 @@ deténgase y pregunte en la issue o al administrador que lleva la sesión.
 | Cualquier paso del ciclo | Sección 10 (ciclo de vida completo) |
 
 **Mandato de no invención:** si un paso, comando, etiqueta o dato que necesita
-no está documentado en el flujo operativo, no lo invente: deténgase y
-pregunte en la issue o al administrador que lleva la sesión.
+no está documentado en el flujo operativo, no lo invente:
+deténgase y pregunte en la issue o al administrador que lleva la sesión.
 
 ## Dónde vive la documentación
 

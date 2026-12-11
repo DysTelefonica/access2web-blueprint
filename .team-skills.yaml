@@ -7,7 +7,7 @@ tiers:
 overlays:
   - shared
 agents_md_path: AGENTS.md
-slice_block_sha256: a959d5e85f944b626b78de2f5d05911937b48cf4c6c1cc7d5644982d484b6cfa
+slice_block_sha256: 15f1dc560e8f06e620ee8e4ef9390dde11eaa0537b7e0aa3c7629af0e9b81413
 include_skills:
   - ai-slop-discipline
   - ci-pattern
