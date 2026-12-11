@@ -496,6 +496,15 @@ referencia, copia de referencia, cierre del círculo, script de producción, aut
 definitiva, umbrella de certificación (en inglés: sanitation, D1 certification, verdict,
 recertification, hidden reds, reference copy, production script, AutoNumber).
 
+Para el catálogo de funcionalidades de una aplicación Access y su paso a la web, cargue
+[`skills/a2w-catalogo-funcionalidades/SKILL.md`](skills/a2w-catalogo-funcionalidades/SKILL.md)
+(propia de este repositorio; no se propaga) cuando el trabajo mencione: catálogo de
+funcionalidades, inventario de funciones, qué se queda y qué se depreca, respuestas de los
+usuarios, «Descargar mis respuestas», versión técnica, versión para usuarios, trazabilidad legacy
+a web, ficha de especificación, capacidad web, identificadores `EXP-nnn`,
+`catalogo_funcionalidades` (en inglés: feature catalogue, function inventory, keep or deprecate,
+user answers, traceability, specification sheet).
+
 ### Orden permanente del propietario: sin roles, cada administrador de punta a punta
 
 Orden del propietario (2026-11-19), con sus palabras: «todo lo que hemos definido de gobierno de
