@@ -95,7 +95,7 @@ def test_inline_script_is_valid_javascript(page: str, tmp_path: Path) -> None:
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not installed")
-    script = re.findall(r"<script>(.*?)</script>", page, re.S)
+    script = re.findall(r"<script>(.*?)</script\s*>", page, re.S | re.I)
     assert len(script) == 1
     source = tmp_path / "inline.js"
     source.write_text(script[0], encoding="utf-8")
