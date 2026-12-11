@@ -53,18 +53,12 @@ def known_apps(data_dir: Path) -> list[str]:
 
 def load_app(app: str, data_dir: Path) -> dict[str, Any]:
     if app not in known_apps(data_dir):
-        raise CatalogError(
-            f"unknown app '{app}'; known apps: {', '.join(known_apps(data_dir))}"
-        )
+        raise CatalogError(f"unknown app '{app}'; known apps: {', '.join(known_apps(data_dir))}")
     data = mp.read_json(data_dir / f"{app}.json")
     ids = [fn["id"] for fn in data["funciones"]]
     areas = {area["id"] for area in data["areas"]}
-    if len(set(ids)) != len(ids) or any(
-        fn["area"] not in areas for fn in data["funciones"]
-    ):
-        raise CatalogError(
-            f"{app}.json: duplicated ids or functions in an unknown area"
-        )
+    if len(set(ids)) != len(ids) or any(fn["area"] not in areas for fn in data["funciones"]):
+        raise CatalogError(f"{app}.json: duplicated ids or functions in an unknown area")
     return data
 
 
@@ -75,9 +69,7 @@ def function_card(fn: dict[str, Any]) -> str:
         f"<span>{label}</span></label>" for key, label in OPTIONS
     )  # fmt: skip
     note = USE_NOTES.get(fn["uso"])
-    note_html = (
-        f'<p class="note">Nota del equipo técnico: {esc(note)}</p>' if note else ""
-    )
+    note_html = f'<p class="note">Nota del equipo técnico: {esc(note)}</p>' if note else ""
     return (
         f'<article class="fn" id="u-{fid}" data-id="{fid}" data-area="{fn["area"]}">'
         f'<header><span class="fid">{fid}</span><h3>{esc(fn["nombre"])}</h3>'
@@ -105,12 +97,8 @@ def area_section(area: dict[str, str], functions: list[dict[str, Any]]) -> list[
 
 def controls(data: dict[str, Any]) -> list[str]:
     total = len(data["funciones"])
-    filters = "".join(
-        f'<option value="{key}">{label}</option>' for key, label in FILTERS
-    )
-    areas = "".join(
-        f'<option value="{a["id"]}">{esc(a["nombre"])}</option>' for a in data["areas"]
-    )
+    filters = "".join(f'<option value="{key}">{label}</option>' for key, label in FILTERS)
+    areas = "".join(f'<option value="{a["id"]}">{esc(a["nombre"])}</option>' for a in data["areas"])
     links = "".join(
         f'<li><a href="#a-{a["id"]}"><span>{esc(a["nombre"])}</span>'
         f'<span data-an="{a["id"]}"></span></a></li>' for a in data["areas"]
@@ -151,9 +139,7 @@ def embedded(data: dict[str, Any]) -> str:
 
 def render(data: dict[str, Any]) -> str:
     name = esc(data["nombre"])
-    css = wr.compact_css(
-        "\n".join(p.read_text(encoding="utf-8") for p in STYLE_SOURCES)
-    )
+    css = wr.compact_css("\n".join(p.read_text(encoding="utf-8") for p in STYLE_SOURCES))
     script = SCRIPT_SOURCE.read_text(encoding="utf-8").strip()
     lines = [
         '<!doctype html>\n<html lang="es">\n<head>\n<meta charset="utf-8" />',
@@ -189,9 +175,7 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
-    parser.add_argument(
-        "app", help="application whose catalogue is generated, e.g. expedientes"
-    )
+    parser.add_argument("app", help="application whose catalogue is generated, e.g. expedientes")
     parser.add_argument("--out-dir", type=Path, default=CATALOG_DIR,
                         help="where <app>-usuarios.html is written (default: the catalogue directory)")  # fmt: skip
     args = parser.parse_args(argv)
@@ -200,9 +184,7 @@ def main(argv: list[str]) -> int:
     except (CatalogError, mp.ProgressError, ValueError, KeyError) as exc:
         print(f"catalogo_funcionalidades: {exc}", file=sys.stderr)
         return 2
-    (args.out_dir / f"{args.app}-usuarios.html").write_text(
-        page, encoding="utf-8", newline="\n"
-    )
+    (args.out_dir / f"{args.app}-usuarios.html").write_text(page, encoding="utf-8", newline="\n")
     return 0
 
 

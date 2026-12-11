@@ -84,9 +84,7 @@ def test_page_is_self_contained_and_has_no_code(page: str) -> None:
 
 
 def test_embedded_data_has_the_fields_the_download_needs(page: str) -> None:
-    raw = re.search(
-        r'<script type="application/json" id="fnlist">(.*?)</script>', page, re.S
-    )
+    raw = re.search(r'<script type="application/json" id="fnlist">(.*?)</script>', page, re.S)
     embedded = json.loads(raw.group(1) if raw else "")
     assert embedded["app"] == "expedientes" and embedded["version"] == "2026-011"
     assert [f["id"] for f in embedded["funciones"]] == IDS
@@ -101,28 +99,20 @@ def test_inline_script_is_valid_javascript(page: str, tmp_path: Path) -> None:
     assert len(script) == 1
     source = tmp_path / "inline.js"
     source.write_text(script[0], encoding="utf-8")
-    env = (
-        {"SYSTEMROOT": r"C:\Windows"} if sys.platform == "win32" else {}
-    )  # unit env is wiped
-    result = subprocess.run(
-        [node, "--check", str(source)], capture_output=True, text=True, env=env
-    )
+    env = {"SYSTEMROOT": r"C:\Windows"} if sys.platform == "win32" else {}  # unit env is wiped
+    result = subprocess.run([node, "--check", str(source)], capture_output=True, text=True, env=env)
     assert result.returncode == 0, result.stderr
 
 
 def test_committed_page_is_up_to_date(page: str) -> None:
     committed = (CATALOGO / "expedientes-usuarios.html").read_text(encoding="utf-8")
-    assert committed == page, (
-        "regenerate: python scripts/catalogo_funcionalidades.py expedientes"
-    )
+    assert committed == page, "regenerate: python scripts/catalogo_funcionalidades.py expedientes"
 
 
 def test_unknown_app_fails_and_writes_nothing(tmp_path: Path) -> None:
     result = _run("inexistente", "--out-dir", str(tmp_path))
     assert result.returncode == 2
-    assert (
-        "unknown app 'inexistente'" in result.stderr and "expedientes" in result.stderr
-    )
+    assert "unknown app 'inexistente'" in result.stderr and "expedientes" in result.stderr
     assert list(tmp_path.iterdir()) == []
 
 
