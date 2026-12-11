@@ -44,6 +44,7 @@ This is the complete technical reference for the blueprint. For getting started,
 | [Stack Target](#stack-target)                    | Backend Python/FastAPI/SQLAlchemy · Frontend HTMX/Jinja2/Alpine.js.              |
 | [Decisiones metodológicas](#decisiones-metodologicas) | D1-D178 acumuladas. Cross-cutting + per-app.                                  |
 | [Migración de binarios](#migracion-de-binarios)  | Cómo staging de binarios .accdb se hace vía R2 (data/staging/*).                |
+| [Catálogo de funcionalidades](#catalogo-de-funcionalidades) | Documento HTML para que los usuarios decidan qué funciones se quedan o se deprecan. |
 | [Bugs dysflow filed](#bugs-dysflow-filed)        | Issues abiertos a DysTelefonica/dysflow que afectan el walkthrough.               |
 | [Walkthrough patterns](#walkthrough-patterns)    | Método v3/v4 de walkthrough de forms + lint manual de geometry.                  |
 | [Diseño UI/UX](#dise%C3%B1o-uiux)                    | Mockups aprobados con Mistica design system + frontend-design skill.             |
@@ -184,6 +185,16 @@ Estado actual del staging:
 - `data/staging/hps/frontend/HPS.accdb` ✅
 
 **Lanzadera**: source-only en este repo (binarios NO staging — D156). Para walkthrough audit de queries/macros se requiere pull de R2.
+
+---
+
+## Catálogo de funcionalidades
+
+Documento para que quienes usan una aplicación Access decidan, función por función, si **se queda** en la web, **se depreca** o **no lo saben**. Es un HTML único y autocontenido, sin código ni enlaces externos, que se abre desde el [índice del seguimiento](docs/07-migracion/seguimiento/index.html).
+
+- **Inventario:** `docs/07-migracion/catalogo/<app>.json` (identificadores `EXP-001…`, área, descripción, dónde está y los datos técnicos de localización). La página para usuarios nunca muestra los datos técnicos; los identificadores sirven para enlazar cada respuesta con ellos.
+- **Regenerar:** `python scripts/catalogo_funcionalidades.py <app>` escribe `docs/07-migracion/catalogo/<app>-usuarios.html` (`--help` describe las opciones). Un test comprueba que el HTML publicado coincide con el generado; para añadir una aplicación basta con su `<app>.json`.
+- **Devolver las respuestas:** cada persona escribe su nombre, pulsa «Descargar mis respuestas» y envía el fichero JSON (`app`, usuario, fecha y, por cada identificador, decisión y comentario) a quien lo ha solicitado. Las respuestas se guardan también en su navegador, por aplicación, hasta que las borre.
 
 ---
 
