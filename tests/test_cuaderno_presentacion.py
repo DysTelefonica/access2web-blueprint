@@ -145,8 +145,8 @@ def test_el_verificador_dice_que_el_cuaderno_esta_al_dia(tmp_path: Path) -> None
 def test_el_verificador_avisa_cuando_una_cifra_se_queda_corta(tmp_path: Path) -> None:
     """Un cuaderno con una cifra desfasada tiene que ser señalado, no aceptado."""
     texto = CUADERNO.read_text(encoding="utf-8")
-    desfasado = texto.replace("99 de 269 tareas", "98 de 269 tareas")
-    assert desfasado != texto, "el cuaderno no dice «99 de 269 tareas»"
+    desfasado = texto.replace("106 de 270 tareas", "105 de 270 tareas")
+    assert desfasado != texto, "el cuaderno no dice «106 de 270 tareas»"
     copia = tmp_path / "01-diapositivas.html"
     copia.write_text(desfasado, encoding="utf-8")
     original = VERIFICADOR.CUADERNO
