@@ -130,10 +130,14 @@ def controls(data: dict[str, Any]) -> list[str]:
 
 
 def embedded(data: dict[str, Any]) -> str:
-    """The JSON the script needs: only id, name and area of each function, never the technical data."""
-    payload = {"app": data["app"], "titulo": f'Catálogo de funcionalidades de {data["nombre"]}',
-               "version": data["version"],
-               "funciones": [{k: fn[k] for k in ("id", "nombre", "area")} for fn in data["funciones"]]}  # fmt: skip
+    """The JSON the script needs: id, name and area of each function, never technical data."""
+    fields = ("id", "nombre", "area")
+    payload = {
+        "app": data["app"],
+        "titulo": f"Catálogo de funcionalidades de {data['nombre']}",
+        "version": data["version"],
+        "funciones": [{k: fn[k] for k in fields} for fn in data["funciones"]],
+    }
     return json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
 
 
@@ -144,18 +148,22 @@ def render(data: dict[str, Any]) -> str:
     lines = [
         '<!doctype html>\n<html lang="es">\n<head>\n<meta charset="utf-8" />',
         '<meta name="viewport" content="width=device-width, initial-scale=1" />',
-        f"<style>\n{css}</style>\n<title>{name}: qué funciones se quedan en la nueva aplicación</title>",
+        f"<style>\n{css}</style>",
+        f"<title>{name}: qué funciones se quedan en la nueva aplicación</title>",
         '</head>\n<body>\n<div class="page cat">',
-        f'<header class="hero" role="banner">\n<div class="eyebrow">Versión del documento: {esc(data["version"])}</div>',
+        '<header class="hero" role="banner">',
+        f'<div class="eyebrow">Versión del documento: {esc(data["version"])}</div>',
         f"<h1>{name}: ¿qué funciones deben pasar a la nueva aplicación web?</h1>",
-        '<p class="lead">Este documento recoge, en lenguaje sencillo, todo lo que hoy permite hacer '
+        '<p class="lead">Este documento recoge, en lenguaje sencillo, todo lo que hoy permite '
+        "hacer "
         f"la herramienta «{name}» y dónde se encuentra cada función. Les pedimos que indiquen, "
         "función por función, si <strong>se queda</strong> en la nueva aplicación web o si "
         "<strong>se depreca</strong> (no se trasladará porque ya no se utiliza).</p>\n</header>",
         '<div class="callout"><strong>Cómo responder</strong><ul>',
-        "<li>Cada función aparece con su explicación y el lugar exacto donde se encuentra hoy.</li>",
-        "<li>Elija <strong>Se queda</strong>, <strong>Se depreca</strong> o <strong>No lo sé</strong>."
-        " Si lo desea, añada un comentario.</li>",
+        "<li>Cada función aparece con su explicación y el lugar exacto donde se encuentra "
+        "hoy.</li>",
+        "<li>Elija <strong>Se queda</strong>, <strong>Se depreca</strong> o "
+        "<strong>No lo sé</strong>. Si lo desea, añada un comentario.</li>",
         "<li>Al terminar, escriba su nombre y pulse «Descargar mis respuestas»; envíe el fichero "
         "a quien se lo ha solicitado.</li></ul></div>",
         '<div class="cat-wrap">\n<aside aria-label="Panel de control">', *controls(data),
@@ -176,8 +184,12 @@ def main(argv: list[str]) -> int:
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
     parser.add_argument("app", help="application whose catalogue is generated, e.g. expedientes")
-    parser.add_argument("--out-dir", type=Path, default=CATALOG_DIR,
-                        help="where <app>-usuarios.html is written (default: the catalogue directory)")  # fmt: skip
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=CATALOG_DIR,
+        help="where <app>-usuarios.html is written (default: the catalogue directory)",
+    )
     args = parser.parse_args(argv)
     try:
         page = render(load_app(args.app, CATALOG_DIR))
