@@ -60,7 +60,11 @@
     "actors": [
       "github-actions[bot]"
     ],
-    "merge_marker": "^Merge PR #\\d+ \\((safe|governed) merge\\)$"
+    "merge_marker": "^Merge PR #\\d+ \\((safe|governed) merge\\)$",
+    "propagation_branches": [
+      "skill-fleet/access2web-blueprint",
+      "skill-fleet/access2web-blueprint-vendored"
+    ]
   },
   "merge_methods": {
     "allow_merge_commit": {
