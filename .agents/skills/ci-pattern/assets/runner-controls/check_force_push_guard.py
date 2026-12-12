@@ -9,7 +9,7 @@ de `ref` está en `protected_branches` y el evento trae `forced: true` o
 Un push ordinario o una rama no protegida devuelve 0 sin llamar a la API;
 cualquier evento malformado o fallo de `gh` falla cerrado con 2 (HR-3).
 Runner-enforced (HR-34); el resto de la rama protegida lo audita el
-detective de HR-49. Solo stdlib; cada llamada a `gh api` lleva timeout.
+detective post-push. Solo stdlib; cada llamada a `gh api` lleva timeout.
 
 #1266: el merge gobernado despacha este guard por `workflow_dispatch` (#817),
 y ese evento no trae `forced`/`deleted` ni el rango de nivel superior: el rango
@@ -32,6 +32,17 @@ from check_push_compliance import (
     protected_branches,
     push_range,
 )
+
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-34"
+GATE_RUTA = "assets/runner-controls/check_force_push_guard.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
 
 
 def event_identity(event: dict) -> tuple[str, dict]:
@@ -110,7 +121,7 @@ def audit(args: argparse.Namespace) -> int:
         fail("event and contract must be JSON objects")
     branch, repo, flags, before, after = event_fields(event)
     if branch not in protected_branches(contract, repo.get("default_branch")):
-        print(f"SKIP: branch '{branch}' is not protected by contract; nothing to guard")
+        print(f"SKIP: branch '{branch}' is not protected by contract; nothing to guard")  # sin-cita: informativo
         return 0
     rango = f"{before} -> {after}"
     findings = []
@@ -125,15 +136,15 @@ def audit(args: argparse.Namespace) -> int:
         if flags is None:
             print(f"OK: dispatch on protected branch '{branch}' audited the range {rango}: "
                   "well-formed range, no force-push nor deletion reported for it; "
-                  "the event carries no 'forced'/'deleted' flag")
+                  "the event carries no 'forced'/'deleted' flag")  # sin-cita: informativo
         else:
-            print(f"OK: push on protected branch '{branch}' is neither forced nor a deletion")
+            print(f"OK: push on protected branch '{branch}' is neither forced nor a deletion")  # sin-cita: informativo
         return 0
     title, body = incident(event, branch, (forced, deleted), findings, (before, after))
     url = gh_open_incident(repo["full_name"], title, body, incident_labels(contract))
     for finding in findings:
-        print(f"  VIOLATION  {finding}")
-    print(f"INCIDENT ISSUE: {url}")
+        print(_cita(f"  VIOLATION  {finding}"))
+    print(f"INCIDENT ISSUE: {url}")  # sin-cita: informativo
     return 1
 
 
@@ -153,7 +164,7 @@ def main() -> int:
     try:
         code = audit(args)
     except FailClosedError as exc:
-        print(f"fail-closed: {exc}", file=sys.stderr)
+        print(_cita(f"fail-closed: {exc}"), file=sys.stderr)
         return 2
     return code
 

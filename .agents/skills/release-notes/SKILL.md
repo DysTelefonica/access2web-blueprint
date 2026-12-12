@@ -5,7 +5,7 @@ license: Apache-2.0
 metadata:
   author: ardelperal
   version: "1.0"
-  last_verified: 2026-10-29
+  last_verified: 2026-12-11
   scope: ['universal', 'docs']
   auto_invoke: ['drafting release notes', 'checking release notes coverage']
   tiers: ['universal', 'docs']
@@ -13,7 +13,7 @@ metadata:
 
 # release-notes
 
-Notas de versión que cualquiera puede leer y saber qué hay de nuevo: cada cosa integrada, la de seguridad, la de producto, los errores y la funcionalidad, sin dejar nada del rango sin contar. El modelo es la release v1.2.1 de `DysTelefonica/cadete` (`docs/releases/v1.2.1.md`). Vale para repositorios web/contenedor y para proyectos VBA/Access; cada perfil define sus fuentes de datos en `references/`.
+Notas de versión que cualquiera puede leer y saber qué hay de nuevo: cada cosa integrada, la de seguridad, la de producto, los errores y la funcionalidad, sin dejar nada del rango sin contar. Vale para repositorios web/contenedor y para proyectos VBA/Access; cada perfil define sus fuentes de datos en `references/`.
 
 ## §1 Activation
 

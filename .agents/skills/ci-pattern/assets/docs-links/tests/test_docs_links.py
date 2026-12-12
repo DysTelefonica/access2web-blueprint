@@ -301,7 +301,8 @@ class DocsLinksReachableTests(unittest.TestCase):
         files = {"docs/aaa-huerfano.md": "# A\n", "docs/zzz-huerfano.md": "# Z\n"}
         found = [f for f in _reach_findings(files) if "huérfano" in f]
         self.assertEqual(len(found), 3, found)
-        self.assertTrue(found[0].split()[1] < found[1].split()[1] < found[2].split()[1], found)
+        # #1755: la cita [HR ruta] va delante; la ruta del documento es el cuarto token.
+        self.assertTrue(found[0].split()[3] < found[1].split()[3] < found[2].split()[3], found)
 
     def test_la_cli_acepta_la_clave_reachable(self):
         with tempfile.TemporaryDirectory() as d:

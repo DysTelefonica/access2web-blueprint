@@ -42,6 +42,18 @@ from urllib.parse import urlencode
 
 from github_rest import MAX_PAGES, GitHubApiError, call, get_json
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-34"
+GATE_RUTA = "assets/runner-controls/check_push_compliance.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 # #1873 v2 (coord 20261204T143954Z-11168): la ruta 3 de #1927 solo vale si el PR trae exclusivamente
@@ -574,7 +586,7 @@ def settled_verdict(push: PushAudit, repo: str, pr_number: object,
         pending = [item for item in findings if _is_waitable(item)]
         if not pending or len(pending) != len(findings) or time.monotonic() >= deadline:
             break
-        print(f"waiting for required checks: {'; '.join(pending)}", file=sys.stderr)
+        print(f"waiting for required checks: {'; '.join(pending)}", file=sys.stderr)  # sin-cita: informativo
         time.sleep(min(push.poll_seconds, max(0.0, deadline - time.monotonic())))
     if findings and all(_is_waitable(item) for item in findings):
         fail(f"PR #{pr_number} (head {head_sha}): tras {push.wait_seconds:.0f}s el CI no publico "
@@ -807,11 +819,10 @@ def incident_report(event: dict, branch: str, commits: list[dict],
     return title, body
 
 
-def audit(args: argparse.Namespace) -> int:
-    event = load_json(args.event, "event")
-    contract = load_json(args.contract, "contract")
-    if not isinstance(event, dict) or not isinstance(contract, dict):
-        fail("event and contract must be JSON objects")
+def find_violations(event: dict, contract: dict, wait_seconds: float,
+                    poll_seconds: float) -> tuple[str, str, list[dict], list[str]] | None:
+    """Audita el push del evento contra el contrato. Devuelve (repo, rama, commits, hallazgos), o None si
+    la rama no está protegida por el contrato. Lo comparten el detective y el auditor de respaldo (#1940)."""
     # #361: la proteccion del contrato decide ANTES del rango. Un push que CREA
     # una rama no gobernada no tiene rango que auditar; una rama protegida
     # creada de cero sigue siendo duda (HR-3), y eso lo resuelve audit_event.
@@ -819,8 +830,7 @@ def audit(args: argparse.Namespace) -> int:
     default_branch = event.get("repository", {}).get("default_branch")
     protected = protected_branches(contract, default_branch)
     if branch not in protected:
-        print(f"SKIP: branch '{branch}' is not protected by contract; nothing to audit")
-        return 0
+        return None
     repo, commits = audit_event(event)
     if commits:
         commits = compare_commits(event, repo)
@@ -831,18 +841,32 @@ def audit(args: argparse.Namespace) -> int:
     _, after = push_range(event)
     covered, covering = merge_coverage(repo, branch, after)
     push = PushAudit(repo, branch, event, after, tracker, required, governed, set(),
-                     covered, tuple(covering), args.wait_seconds, args.poll_seconds)
+                     covered, tuple(covering), wait_seconds, poll_seconds)
     for commit in commits:
         findings += commit_findings(push, commit)
+    return repo, branch, commits, findings
+
+
+def audit(args: argparse.Namespace) -> int:
+    event = load_json(args.event, "event")
+    contract = load_json(args.contract, "contract")
+    if not isinstance(event, dict) or not isinstance(contract, dict):
+        fail("event and contract must be JSON objects")
+    result = find_violations(event, contract, args.wait_seconds, args.poll_seconds)
+    if result is None:
+        _, branch = audit_identity(event)
+        print(f"SKIP: branch '{branch}' is not protected by contract; nothing to audit")  # sin-cita: informativo
+        return 0
+    repo, branch, commits, findings = result
     if not findings:
         print(f"OK: {len(commits)} pushed commit(s) on '{branch}' "
-              "carry a merged PR and green checks")
+              "carry a merged PR and green checks")  # sin-cita: informativo
         return 0
     title, body = incident_report(event, branch, commits, findings)
     url = gh_open_incident(repo, title, body, incident_labels(contract))
     for finding in findings:
-        print(f"  VIOLATION  {finding.splitlines()[0]}")
-    print(f"INCIDENT ISSUE: {url}")
+        print(_cita(f"  VIOLATION  {finding.splitlines()[0]}"))
+    print(f"INCIDENT ISSUE: {url}")  # sin-cita: informativo
     return 1
 
 
@@ -870,7 +894,7 @@ def main() -> int:
             fail("--poll-seconds must be positive")
         code = audit(args)
     except FailClosedError as exc:
-        print(f"fail-closed: {exc}", file=sys.stderr)
+        print(_cita(f"fail-closed: {exc}"), file=sys.stderr)
         return 2
     return code
 

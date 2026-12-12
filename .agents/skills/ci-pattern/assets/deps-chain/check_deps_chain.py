@@ -40,6 +40,18 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-76"
+GATE_RUTA = "assets/deps-chain/check_deps_chain.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 #: Nombres de lock que dependen del manifiesto de su mismo directorio.
 LOCK_NAMES = ("uv.lock", "requirements*.lock", "poetry.lock")
 
@@ -461,23 +473,23 @@ def main(argv: list[str] | None = None) -> int:
         base = Path(args.base_repo) if args.base_repo else None
         findings = check(repo, changed, base)
         for item in notes(repo, changed):
-            print(item, file=sys.stderr)
+            print(_cita(item), file=sys.stderr)
     except (ManifestUnreadableError, ChangedFilesUnreadableError) as exc:
-        print(f"HR-76: {exc}", file=sys.stderr)
+        print(_cita(f"HR-76: {exc}"), file=sys.stderr)
         return 1
     for item in findings:
-        print(item, file=sys.stderr)
+        print(_cita(item), file=sys.stderr)
     try:
         drift = check_lock_sync(repo, changed)
     except UvMissingError as exc:
-        print(str(exc), file=sys.stderr)
+        print(_cita(str(exc)), file=sys.stderr)
         return 2 if args.mode == "enforce" else (1 if findings else 0)
     except (ExportFailedError, LockUnreadableError) as exc:
-        print(str(exc), file=sys.stderr)
+        print(_cita(str(exc)), file=sys.stderr)
         return 2
     prefix = "aviso: " if args.mode == "warn" else ""
     for item in drift:
-        print(f"{prefix}{item}", file=sys.stderr)
+        print(_cita(f"{prefix}{item}"), file=sys.stderr)
     return 1 if findings or (drift and args.mode == "enforce") else 0
 
 

@@ -27,6 +27,32 @@ from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-82"
+GATE_RUTA = "assets/checks-table/check_checks_table.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
+def _cita_hallazgos(funcion):
+    """#1755: cada hallazgo que devuelve `funcion` cita la HR y la ruta del gate."""
+
+    def con_cita(*args, **kwargs):
+        resultado = funcion(*args, **kwargs)
+        if isinstance(resultado, tuple):  # (hallazgos, resumen): solo los hallazgos citan
+            return ([_cita(hallazgo) for hallazgo in resultado[0]], *resultado[1:])
+        return [_cita(hallazgo) for hallazgo in resultado]
+
+    con_cita.__name__ = funcion.__name__
+    con_cita.__doc__ = funcion.__doc__
+    return con_cita
+
+
 #: Claves que admite la declaración `checks_tables` del contrato de adopción.
 CONFIG_KEYS = ("tables",)
 #: Claves que admite cada tabla declarada.
@@ -300,6 +326,7 @@ def _coverage_findings(rows, required, index):
     return findings
 
 
+@_cita_hallazgos
 def check(repo, decl):
     """Los hallazgos de la capa: las tablas declaradas contra los jobs reales."""
     tables = decl.get("tables")

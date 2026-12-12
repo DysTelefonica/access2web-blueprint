@@ -25,7 +25,7 @@ import sys
 from typing import NoReturn
 from urllib.parse import quote
 
-from safe_merge import GH_TIMEOUT, MergeFailClosedError, gh_json, run_command
+from gh_exec import GH_TIMEOUT, MergeFailClosedError, gh_json, run_command
 
 RERUNNABLE = ("cancelled", "failure", "timed_out")
 STALE = "ran on {0}, but the head of {1} is now {2}: push instead; a rerun repeats the old SHA"

@@ -4,8 +4,8 @@ description: "Trigger: worktree reorg per project, clean main. Reorganize git wo
 license: Apache-2.0
 metadata:
   author: ardelpeal
-  version: 2.1.0
-  last_verified: 2026-11-20
+  version: 2.2.0
+  last_verified: 2026-12-11
   scope: ['universal']
   auto_invoke: ['reorganizing worktrees per project']
   tiers: ['universal']
@@ -51,6 +51,23 @@ This is the **classic git layout** plus a sibling container for linked worktrees
 - Main is the **project root itself** — no `00_main` prefix, no separate directory. The project root **is** the main worktree.
 - The sibling container is `<project>-worktrees\` (literal dash + `worktrees`, lowercase). It is a **sibling of the project root**, not a child.
 - If the container does not exist, create it before moving worktrees into it.
+
+## Default Layout and the Per-Repo Opt-in
+
+The sibling container `<project>-worktrees/<wt-name>` is the **default** for every repository: the worktree of an agent lives in the sibling container `~/repos/<repo>-worktrees/<name>`.
+
+A repository may use a different location only through an explicit **per-repo opt-in**: `<checkout>/.wt/<wt-name>`, created with `wt-new`. The opt-in is valid only when **both** hold:
+
+1. The repository asked for it (its owner's decision, recorded in its own docs).
+2. It passed the A/B of its own gates: the same gates pass when run from the container and from `.wt/`.
+
+Without a recorded opt-in, use the container.
+
+Rules that apply in every case:
+
+- **No migration.** Existing worktrees stay where they are. Only new worktrees may follow the opt-in.
+- **`wt-new` is not installed on every machine.** Where it is missing, the container is always the path.
+- **The session root is the checkout or the worktree itself, never the container.** The container is not a git repository: starting a session there loses the repository's `AGENTS.md` and the git working directory.
 
 ## Execution Order (strict)
 
@@ -106,7 +123,7 @@ Why: the runtime resolves `frontendFile` under the worktree that physically owns
 
 ### Phase 1.6 — Pin the engram project identity (ALWAYS)
 
-Engram must resolve the same canonical project from `main`, from every linked worktree and from the sibling container. The layout alone does not guarantee it (engram 3.7.2, observed 2026-11-20):
+Engram must resolve the same canonical project from `main`, from every linked worktree and from the sibling container. The layout alone does not guarantee it:
 
 | cwd | Default resolution | Why |
 |---|---|---|
@@ -207,7 +224,7 @@ git -C $p worktree prune
 
 # Uso desde PowerShell (ajuste paths):
 #   $bundleDir = "C:\backups\ci-pattern"
-#   python3 "$env:HOME\.agents\skills\ci-pattern\assets\runner-controls\safe_cleanup.py" \
+#   python3 "<repo>\.agents\skills\ci-pattern\assets\runner-controls\safe_cleanup.py" \
 #       --repo-dir $p \
 #       --branch <branch-name> \
 #       [--worktree <path-to-wt>] \
@@ -356,13 +373,5 @@ For orphan dirs without git tracking:
 
 ## Cross-References
 
-- See memory `cadete-expedientes-reorg-lessons-learned` (Engram, observation #21298) for the original set of gotchas discovered.
-- See memory `pattern/cadete-reorganization-2026-07-23-per-project-folder-structure` (Engram, #21298) for the pattern as a workflow.
 - The user's shared AGENTS.md (`~/.config/opencode/AGENTS.md`, `~/.codex/AGENTS.md`, `~/.claude/CLAUDE.md`) references this skill — the AI auto-loads it when needed via the `available_skills` mechanism.
 
-## Changelog
-
-- **v2.1** (2026-11-20): new Phase 1.6 pins the engram project identity with `engram projects alias set` for the main folder key and the sibling container, plus its verification and gotcha #14. Without it, engram resolved `00_<proj>` from main and worktrees and `unsorted` from the container (DysTelefonica/team-skills#1782).
-
-- **v2.0** (2026-08-13): inverted convention. Main stays at the project root (classic git layout); linked worktrees live in a sibling `<project>-worktrees\` container **outside** the repo. `.git\` remains a directory. Supersedes the v1 "main inside `00_main/` + nested worktrees + `.git` FILE" layout.
-- **v1.0** (2026-07-23): initial convention. Main in `<project>/00_main/`, linked worktrees in `<project>/<wt-name>/`, `.git` as a FILE pointing to `00_main/.git`.

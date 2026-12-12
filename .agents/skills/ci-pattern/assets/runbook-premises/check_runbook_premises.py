@@ -30,6 +30,18 @@ import re
 import sys
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-42"
+GATE_RUTA = "assets/runbook-premises/check_runbook_premises.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 FENCE = re.compile(r"^\s*(```|~~~)")
 SINGLE_QUOTED = re.compile(r"'([^']+)'")
 PREMISE_KEYS = frozenset({"premise_patterns"})
@@ -114,19 +126,19 @@ def main(argv):
         patterns = load_patterns(args.patterns)
         files = runbook_files(root)
     except GateError as exc:
-        print(f"RUNBOOK-PREMISES ERROR: {exc}", file=sys.stderr)
+        print(_cita(f"RUNBOOK-PREMISES ERROR: {exc}"), file=sys.stderr)
         return 2
     report = []
     for path in files:
         scan_runbook(path, path.relative_to(root).as_posix(), patterns, report)
     if report:
-        print(f"HR-42 FAIL: {len(report)} finding(s) — runbook premises without "
-              "seed or verification commands")
+        print(_cita(f"HR-42 FAIL: {len(report)} finding(s) — runbook premises without "
+              "seed or verification commands"))
         for line in report:
-            print(f"  - {line}")
+            print(_cita(f"  - {line}"))
         return 1
     print(f"RUNBOOK-PREMISES OK: {len(files)} runbook file(s) audited — every "
-          "state premise carries its seed or verification command.")
+          "state premise carries its seed or verification command.")  # sin-cita: informativo
     return 0
 
 

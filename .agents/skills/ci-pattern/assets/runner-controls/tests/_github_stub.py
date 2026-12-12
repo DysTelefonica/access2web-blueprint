@@ -81,6 +81,10 @@ def _route(method: str, path: str, query: dict, body: dict, state: dict, base: s
     if method == "POST" and "/issues/" in path and path.endswith("/comments"):
         state.setdefault("comments", []).append({"path": path, "body": body.get("body", "")})
         return 201, {"id": 1}, {}
+    if method == "PATCH" and "/issues/" in path and "body" in body and "state" not in body:
+        # #1940: el auditor de respaldo reescribe el cuerpo de la issue de estado.
+        state.setdefault("patched_issues", []).append({"number": int(path.rsplit("/", 1)[1]), "body": body["body"]})
+        return 200, {"number": int(path.rsplit("/", 1)[1])}, {}
     if method == "PATCH" and "/issues/" in path and not path.endswith("/comments"):
         # #835: PATCH `/issues/{n}` puede recibir 422 cuando el cierre
         # automático de GitHub por la palabra `Closes` ya cerró la issue

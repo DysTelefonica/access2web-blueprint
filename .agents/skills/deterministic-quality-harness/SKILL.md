@@ -5,7 +5,7 @@ license: Apache-2.0
 metadata:
   author: ardelperal
   version: 2.3
-  last_verified: 2026-11-19
+  last_verified: 2026-12-11
   scope: ['universal', 'docs']
   auto_invoke: ['auditing CI quality gates', 'setting ratchet baselines']
   tiers: ['universal', 'docs']
@@ -96,9 +96,8 @@ complete destination map, adoption locks, commands, and scope limits live in
 | Derived cache | `assets/scripts/cache_consistency.py`, `assets/tests/test_cache_consistency.py` | Read-only cache-vs-source comparison (Hard Rule 20). |
 | Contract tests | `assets/tests/test_ci_workflow.py`, `assets/tests/test_gate_smoke.py`, `assets/tests/test_gate_liveness.py`, `assets/tests/test_adoption_preflight.py`, `assets/tests/test_policy_time.py`, `assets/tests/test_quality_policy.py`, `assets/tests/test_quality_report_contract.py`, `assets/tests/fixtures/**` | Wiring, failure, liveness, policy, and evidence proof. |
 
-Keep every `HARNESS-PROVENANCE` marker. The marker names the skill version the asset was published with, so a version bump re-stamps every non-exempt asset to the new version (#790). Re-resolve action SHAs and scanner digests during an
+Keep every `HARNESS-PROVENANCE` marker. The marker names the skill version the asset was published with, so a version bump re-stamps every non-exempt asset to the new version. Re-resolve action SHAs and scanner digests during an
 explicit upgrade; do not replace them with floating references. The provenance consistency policy
 is enforced by `tests/test_skill_contract.py`; strict JSON payloads and sentinel files are listed
 with reasons in `tests/provenance-exemptions.json`.
 
-Design origins and deliberate upstream divergences: [Origins and history](references/origins-and-history.md).

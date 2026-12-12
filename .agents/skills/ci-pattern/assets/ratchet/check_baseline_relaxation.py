@@ -53,6 +53,18 @@ from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-15"
+GATE_RUTA = "assets/ratchet/check_baseline_relaxation.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 EXIT_OK = 0
 EXIT_RELAXED = 1
 EXIT_UNREADABLE = 2
@@ -348,7 +360,7 @@ def main(argv: list[str] | None = None) -> int:
     env_base = os.environ.get("GITHUB_BASE_REF", "")
     base_ref = args.base_ref or (f"origin/{env_base}" if env_base else "")
     if not base_ref:
-        print("check_baseline_relaxation: base comparison NOT performed (no base ref).")
+        print("check_baseline_relaxation: base comparison NOT performed (no base ref).")  # sin-cita: informativo
         return EXIT_OK
     warnings: list[str] = []
     try:
@@ -356,15 +368,15 @@ def main(argv: list[str] | None = None) -> int:
             args.root, base_ref, args.gate_glob, warnings=warnings
         )
     except BaseUnreadableError as exc:
-        print(f"FAIL check_baseline_relaxation: cannot read base {base_ref}: {exc}")
+        print(_cita(f"FAIL check_baseline_relaxation: cannot read base {base_ref}: {exc}"))
         return EXIT_UNREADABLE
     for warning in warnings:
-        print(f"WARNING: {warning}", file=sys.stderr)
+        print(f"WARNING: {warning}", file=sys.stderr)  # sin-cita: aviso
     for violation in violations:
-        print(f"FAIL: {violation}")
+        print(_cita(f"FAIL: {violation}"))
     if violations:
         return EXIT_RELAXED
-    print(f"check_baseline_relaxation: OK (compared with {base_ref})")
+    print(f"check_baseline_relaxation: OK (compared with {base_ref})")  # sin-cita: informativo
     return EXIT_OK
 
 

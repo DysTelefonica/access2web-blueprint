@@ -4,7 +4,7 @@
 #
 # Detección por push: un push a main siempre dispara este workflow. Sin cron: cada ejecución audita
 # un push completo, y un cron sin estado solo vería el último commit (#1932). Si el runner está caído
-# más de 24 h, el hueco lo cubre el auditor con estado (seguimiento #1940) o el detective de
+# más de 24 h, el hueco lo cubre el auditor con estado push-backup.template.yml (#1940) o el detective de
 # main-pr-only; ver el README de prerelease.
 #
 # Runner: vars.CI_DETECTIVE_RUNNER (etiqueta de un runner propio; en un repo privado de org gratis

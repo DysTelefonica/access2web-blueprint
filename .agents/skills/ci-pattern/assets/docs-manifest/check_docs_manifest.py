@@ -15,6 +15,32 @@ import json
 import re
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-70"
+GATE_RUTA = "assets/docs-manifest/check_docs_manifest.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
+def _cita_hallazgos(funcion):
+    """#1755: cada hallazgo que devuelve `funcion` cita la HR y la ruta del gate."""
+
+    def con_cita(*args, **kwargs):
+        resultado = funcion(*args, **kwargs)
+        if isinstance(resultado, tuple):  # (hallazgos, resumen): solo los hallazgos citan
+            return ([_cita(hallazgo) for hallazgo in resultado[0]], *resultado[1:])
+        return [_cita(hallazgo) for hallazgo in resultado]
+
+    con_cita.__name__ = funcion.__name__
+    con_cita.__doc__ = funcion.__doc__
+    return con_cita
+
+
 CONTRACT_KEYS = ("extend",)
 EMBEDDED_BEGIN = "<!-- ci-pattern-agents:begin -->"
 EMBEDDED_END = "<!-- ci-pattern-agents:end -->"
@@ -181,6 +207,7 @@ def _routing_active(doc, contract, repo):
     return False
 
 
+@_cita_hallazgos
 def check(repo, manifest, contract):
     declared = contract.get("docs_manifest")
     findings = [f"HR-70: la clave '{k}' del contrato no se admite: lo del canon no se quita"

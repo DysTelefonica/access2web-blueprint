@@ -20,6 +20,18 @@ import json
 import sys
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-89"
+GATE_RUTA = "assets/prerelease/check_prerelease_profile.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 ALLOWED_FIELDS = {"schema_version", "enabled"}
 USAGE_ARGC = 2  # programa + una ruta
 
@@ -86,17 +98,17 @@ def load_declaration(path):
 def main(argv):
     _pin_output_encoding()
     if len(argv) != USAGE_ARGC:
-        print("uso: check_prerelease_profile.py <prerelease.json>", file=sys.stderr)
+        print(_cita("uso: check_prerelease_profile.py <prerelease.json>"), file=sys.stderr)
         return 2
     path = Path(argv[1])
     declaration, problem = load_declaration(path)
     if problem is not None:
-        print(problem, file=sys.stderr)
+        print(_cita(problem), file=sys.stderr)
         return 2
 
     errors = validate(declaration)
     for error in errors:
-        print(f"{path}: {error}", file=sys.stderr)
+        print(_cita(f"{path}: {error}"), file=sys.stderr)
     return 2 if errors else 0
 
 

@@ -43,7 +43,7 @@ dispatch post-merge se ejecutan igual, y el 2 sale al final con la causa.
 La operacion completa, con los codigos de salida y que hacer con el rojo, esta
 en ``references/integrated-tree-evidence.md`` (raiz del skill).
 Runner-enforced (HR-34); lo que no pase
-por aqui lo detecta el detective post-push (HR-49). Solo stdlib; cada
+por aqui lo detecta el detective post-push. Solo stdlib; cada
 llamada a ``gh api`` lleva timeout.
 """
 import argparse
@@ -84,6 +84,18 @@ from workflow_overlap import WORKFLOWS_DIR, shared_workflow_files
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from stop_the_line_contract import StopTheLine, StopTheLineShapeError  # noqa: E402
 from stop_the_line_contract import stop_the_line_switch as parse_stop_the_line  # noqa: E402
+
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-34"
+GATE_RUTA = "assets/runner-controls/check_governed_merge.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
 
 # Las nueve palabras de cierre de GitHub (close, closes, closed, fix, fixes,
 # fixed, resolve, resolves, resolved) seguidas de su referencia `#N`: sin la
@@ -234,7 +246,7 @@ def close_linked_issues(repo: str, pull: dict, number: object, sha: str) -> None
     if any(isinstance(label, dict) and label.get("name") == "chain:partial"
            for label in pull.get("labels") or []):
         print(f"NOT CLOSED: PR #{number} is a chain intermediate (chain:partial): "
-              "only the chain tip closes its issues")
+              "only the chain tip closes its issues")  # sin-cita: informativo
         return
     if pull["base"]["ref"] != default_branch(repo, pull):
         return
@@ -256,16 +268,16 @@ def close_linked_issues(repo: str, pull: dict, number: object, sha: str) -> None
                 pending.append(f"#{issue} ({exc}; {ISSUES_HINT})")
                 continue
         if raced_already_closed:
-            print(f"CLOSED: #{issue} (raced; already closed by GitHub's Closes auto-close, #835)")
+            print(f"CLOSED: #{issue} (raced; already closed by GitHub's Closes auto-close, #835)")  # sin-cita: informativo
         else:
-            print(f"CLOSED: #{issue} (linked by PR #{number})")
+            print(f"CLOSED: #{issue} (linked by PR #{number})")  # sin-cita: informativo
         try:
             # Sin reintento (#1592): el POST crea el comentario; repetido tras
             # un 5xx que sí se aplicó, lo duplicaría.
             call("POST", f"repos/{repo}/issues/{issue}/comments",
                  {"body": f"Closed by PR #{number} (merge {sha})."})
         except GitHubApiError as exc:
-            print(f"WARNING: closed #{issue} but could not comment: {exc}", file=sys.stderr)
+            print(f"WARNING: closed #{issue} but could not comment: {exc}", file=sys.stderr)  # sin-cita: aviso
     if pending:
         raise IssuesNotClosedError(", ".join(pending))
 
@@ -866,7 +878,7 @@ def run_post_merge_dispatch(repo: str, items: dict[str, DispatchTarget], branch:
         except GitHubApiError as exc:
             failures.append(f"{name} ({exc})")
             continue
-        print(f"DISPATCHED: {name} on {branch} (after {after})")
+        print(f"DISPATCHED: {name} on {branch} (after {after})")  # sin-cita: informativo
     if failures:
         raise PostDispatchFailedError("workflows", "; ".join(failures))
 
@@ -924,8 +936,8 @@ def announce_stop_the_line(args: argparse.Namespace, switch: StopTheLine) -> Non
                             (getattr(args, "main_red_label", MAIN_RED_LABEL),
                              switch.main_red_enabled)):
         if not enabled:
-            print(f"stop-the-line: la señal «{label}» está apagada en el host-contract; "
-                  "no se consulta esa etiqueta ni bloquea el merge", file=sys.stderr)
+            print(_cita(f"stop-the-line: la señal «{label}» está apagada en el host-contract; "
+                  "no se consulta esa etiqueta ni bloquea el merge"), file=sys.stderr)
 
 
 def freshness_reason(contract: dict, dispatch_names: list[str],
@@ -1195,7 +1207,7 @@ def verdict_findings(args: argparse.Namespace, sha: str, required: list[str],
         waiting = [item for item in findings if item.endswith(WAITABLE)]
         if not waiting or len(waiting) != len(findings) or time.monotonic() >= deadline:
             return findings
-        print(f"waiting for required checks: {'; '.join(waiting)}", file=sys.stderr)
+        print(f"waiting for required checks: {'; '.join(waiting)}", file=sys.stderr)  # sin-cita: informativo
         time.sleep(min(args.poll_seconds, max(0.0, deadline - time.monotonic())))
 
 
@@ -1454,8 +1466,8 @@ def _validate_night_args(args: argparse.Namespace) -> None:
 def announce_night_schedule(args: argparse.Namespace) -> None:
     """#1805 C: con --no-night-schedule el gate lo dice en stderr; el veredicto no cambia."""
     if getattr(args, "no_night_schedule", False):
-        print("stop-the-line: --no-night-schedule: las ejecuciones programadas (schedule) "
-              "no cuentan como noche", file=sys.stderr)
+        print(_cita("stop-the-line: --no-night-schedule: las ejecuciones programadas (schedule) "
+              "no cuentan como noche"), file=sys.stderr)
 
 
 def _validate_cli_args(args: argparse.Namespace) -> None:
@@ -1500,7 +1512,7 @@ def _resolve_post_merge_dispatch_names(contract: dict) -> list[str]:
     if isinstance(raw, list):
         if not raw:
             print("WARNING: post_merge_dispatch is an empty list; post-merge dispatch "
-                  "skipped (#817).", file=sys.stderr)
+                  "skipped (#817).", file=sys.stderr)  # sin-cita: aviso
             return []
         return _workflow_names(raw, DISPATCH_KEY)
     if "post_merge_dispatch" in contract:
@@ -1508,7 +1520,7 @@ def _resolve_post_merge_dispatch_names(contract: dict) -> list[str]:
     print("WARNING: post_merge_dispatch is not declared; post-merge dispatch "
           "skipped (#817, "
           "https://github.com/DysTelefonica/team-skills/issues/817).",
-          file=sys.stderr)
+          file=sys.stderr)  # sin-cita: aviso
     return []
 
 
@@ -1549,7 +1561,7 @@ def _validate_post_merge_lists(repo: str, base: str, dispatch_names: list[str],
         if not required.hosts:
             print(f"WARNING: no {DISPATCH_KEY} workflow hosts the required-jobs aggregator "
                   f"({AGGREGATOR_SCRIPT}); the #1440 required-job check does not apply to "
-                  f"{sorted(set(dispatch_names))} (#1568)")
+                  f"{sorted(set(dispatch_names))} (#1568)")  # sin-cita: aviso
     if verify_names:
         required()
         verify, more = validate_post_merge_dispatch(repo, verify_names, VERIFY_KEY, required)
@@ -1635,7 +1647,7 @@ def _publish_not_measured(cause: str) -> None:
     try:
         _write_step_summary(_not_measured_summary(cause))
     except FailClosedError as exc:
-        print(f"INTEGRATED TREE: the cause could not be published to the job summary: {exc}",
+        print(_cita(f"INTEGRATED TREE: the cause could not be published to the job summary: {exc}"),
               file=sys.stderr)
 
 
@@ -1669,13 +1681,13 @@ def integrated_tree_verdict(repo: str, merge_sha: str, head_sha: str,
         head_tree = read_commit_tree(repo, head_sha)
     except FailClosedError as exc:
         cause = str(exc)
-        print(f"INTEGRATED TREE: {NOT_MEASURED}: {cause}")
+        print(_cita(f"INTEGRATED TREE: {NOT_MEASURED}: {cause}"))
         _publish_not_measured(cause)
         return False, cause
     drift = merge_tree != head_tree
     verdict = _verdict_text(drift, moved_base)
     print(f"INTEGRATED TREE: merge commit {merge_sha} tree {merge_tree} | "
-          f"verified head {head_sha} tree {head_tree} | verdict: {verdict}")
+          f"verified head {head_sha} tree {head_tree} | verdict: {verdict}")  # sin-cita: informativo
     red = drift and moved_base is None
     try:
         _write_step_summary(_verdict_summary(merge_sha, merge_tree, head_sha, head_tree, verdict))
@@ -1693,10 +1705,10 @@ def _verdict_code(drift: bool, measure_error: str | None) -> int:
     que ya se midio: el veredicto queda en la linea de stdout.
     """
     if measure_error is not None:
-        print(f"MERGED but the integrated tree was not measured: {measure_error}", file=sys.stderr)
+        print(_cita(f"MERGED but the integrated tree was not measured: {measure_error}"), file=sys.stderr)
         return 2
     if drift:
-        print("MERGED but not the tested tree: the integrated tree is NOT the tree CI reviewed",
+        print(_cita("MERGED but not the tested tree: the integrated tree is NOT the tree CI reviewed"),
               file=sys.stderr)
         return INTEGRATED_TREE_DRIFT
     return 0
@@ -1713,7 +1725,7 @@ def _with_verification(resolved: dict[str, DispatchTarget], verify: dict[str, Di
         return {**resolved, **verify}
     for name in verify:
         print(f"NOT DISPATCHED: {name} ({VERIFY_KEY}): the PR was up to date with '{base}', "
-              "so the integrated tree is the tree CI verified (#1440)")
+              "so the integrated tree is the tree CI verified (#1440)")  # sin-cita: informativo
     return resolved
 
 
@@ -1738,8 +1750,8 @@ def _merge_close_and_dispatch(args: argparse.Namespace, pull: dict, contract: di
     findings += list_findings
     if findings:
         for finding in findings:
-            print(f"  BLOCKED  {finding}")
-        print(f"VERDICT: PR #{args.pr} not merged: contract not satisfied")
+            print(_cita(f"  BLOCKED  {finding}"))
+        print(_cita(f"VERDICT: PR #{args.pr} not merged: contract not satisfied"))
         return 1
     resolved = _with_verification(resolved, verify, behind, pull["base"]["ref"])
     # #933: el `before` del rango es la punta de la base antes del merge. Solo
@@ -1751,7 +1763,7 @@ def _merge_close_and_dispatch(args: argparse.Namespace, pull: dict, contract: di
     # la recibio (ya comprobada contra el head del PR), la del PR si no.
     head_sha = getattr(args, "esperada", None) or pull["head"]["sha"]
     sha = gh_merge(args.repo, args.pr, head_sha)
-    print(f"MERGED: PR #{args.pr} merged by the governed path as {sha}")
+    print(f"MERGED: PR #{args.pr} merged by the governed path as {sha}")  # sin-cita: informativo
     # #1265: el veredicto del arbol integrado se mide y se publica INMEDIATAMENTE
     # despues del merge, antes de cerrar y antes del dispatch: la evidencia sale
     # aunque un paso posterior falle.
@@ -1763,7 +1775,7 @@ def _merge_close_and_dispatch(args: argparse.Namespace, pull: dict, contract: di
     try:
         close_linked_issues(args.repo, pull, args.pr, sha)
     except (MergedNotClosedError, FailClosedError) as exc:
-        print(f"MERGED but not closed: {exc}", file=sys.stderr)
+        print(_cita(f"MERGED but not closed: {exc}"), file=sys.stderr)
         return 3
     # #817: post-merge dispatch via workflow_dispatch (que ``GITHUB_TOKEN``
     # sí dispara). Cada workflow validado se lanza sobre la rama base; el SHA
@@ -1772,7 +1784,7 @@ def _merge_close_and_dispatch(args: argparse.Namespace, pull: dict, contract: di
         try:
             run_post_merge_dispatch(args.repo, resolved, pull["base"]["ref"], sha, before)
         except PostDispatchFailedError as exc:
-            print(f"MERGED but not dispatched: {exc}", file=sys.stderr)
+            print(_cita(f"MERGED but not dispatched: {exc}"), file=sys.stderr)
             return POST_DISPATCH_FAILED
     return _verdict_code(drift, measure_error)
 
@@ -1868,7 +1880,7 @@ def main() -> int:
     try:
         code = run(args)
     except FailClosedError as exc:
-        print(f"fail-closed: {exc}", file=sys.stderr)
+        print(_cita(f"fail-closed: {exc}"), file=sys.stderr)
         return 2
     return code
 
