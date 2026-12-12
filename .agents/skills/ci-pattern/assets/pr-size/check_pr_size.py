@@ -95,6 +95,18 @@ from vendored_budget import (
     is_generated_lockfile as is_generated_lockfile,  # reexport: sigue siendo nombre público del gate
 )
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-54.11"
+GATE_RUTA = "assets/pr-size/check_pr_size.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 # --------------------------------------------------------------------------------------------
 # CONFIGURATION
 # --------------------------------------------------------------------------------------------
@@ -688,20 +700,20 @@ def main(argv: list[str] | None = None) -> int:
         figure, labels, source = measure(args)
     except SupersededError as exc:
         if args.json:
-            print(json.dumps({"gate": "pr_size", "status": "superseded", "detail": str(exc)}))
+            print(json.dumps({"gate": "pr_size", "status": "superseded", "detail": str(exc)}))  # sin-cita: informativo
         else:
-            print(f"OK    PR {exc}; mide el evento más reciente, no este")
+            print(f"OK    PR {exc}; mide el evento más reciente, no este")  # sin-cita: informativo
         return 0
     except RuntimeError as exc:
         if args.json:
-            print(json.dumps({"gate": "pr_size", "status": "error", "detail": str(exc)}))
+            print(json.dumps({"gate": "pr_size", "status": "error", "detail": _cita(exc)}))
         else:
-            print(f"FAIL  {exc}", file=sys.stderr)
+            print(_cita(f"FAIL  {exc}"), file=sys.stderr)
         return 1
 
     overridden = has_override(labels)
     if args.json:
-        print(json.dumps(envelope_for(figure, overridden), indent=2))
+        print(json.dumps(envelope_for(figure, overridden), indent=2))  # sin-cita: informativo
         return 0 if figure.counted <= MAX_CHANGED_LINES or overridden else 1
     return report(figure, source, overridden)
 
@@ -720,17 +732,17 @@ def report(figure: SizeFigure, source: str, overridden: bool) -> int:
     over_budget = counted > MAX_CHANGED_LINES
     if over_budget and overridden:
         print(f"OK    {counted} changed line(s) vs {source} over budget{suffix}{empty}, overridden by the "
-              f"'{OVERRIDE_LABEL}' label")
+              f"'{OVERRIDE_LABEL}' label")  # sin-cita: informativo
     elif over_budget:
-        print(f"FAIL  {counted} changed line(s) vs {source}, budget is {MAX_CHANGED_LINES}{suffix}{empty}")
+        print(_cita(f"FAIL  {counted} changed line(s) vs {source}, budget is {MAX_CHANGED_LINES}{suffix}{empty}"))
     else:
-        print(f"OK    {counted} changed line(s) vs {source}, budget is {MAX_CHANGED_LINES}{suffix}{empty}")
+        print(f"OK    {counted} changed line(s) vs {source}, budget is {MAX_CHANGED_LINES}{suffix}{empty}")  # sin-cita: informativo
     if figure.eol_only:
-        print(f"WARN  {eol_notice(figure.eol_only)}")
+        print(_cita(f"WARN  {eol_notice(figure.eol_only)}"))
     if over_budget and not overridden:
         for path, count in figure.per_file[:10]:
-            print(f"        {count:>6}  {path}")
-        print(f"        split the PR; only the project's coordinator applies the '{OVERRIDE_LABEL}' label")
+            print(_cita(f"        {count:>6}  {path}"))
+        print(_cita(f"        split the PR; only the project's coordinator applies the '{OVERRIDE_LABEL}' label"))
         return 1
     return 0
 

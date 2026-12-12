@@ -222,6 +222,19 @@
         "disposition"
       ],
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {"disposition": {"const": "local"}},
+            "required": ["disposition"]
+          },
+          "then": {
+            "required": ["reason"],
+            "not": {"required": ["target"]}
+          },
+          "$comment": "#2011: un artefacto 'local' es del proyecto y no viene del patrón: motivo obligatorio y sin 'target'. Casa solo con la ruta exacta: un artefacto de carpeta no cubre lo que hay debajo."
+        }
+      ],
       "properties": {
         "artifact": {
           "type": "string",
@@ -232,9 +245,10 @@
           "enum": [
             "adopted",
             "retired",
-            "equivalent"
+            "equivalent",
+            "local"
           ],
-          "description": "Sin tercera opción fuera de estas tres: lo que no viene del patrón se elimina, salvo 'equivalent' (#1747), que declara que un gate del consumer sustituye a un asset canónico con motivo."
+          "description": "Sin cuarta opción fuera de estas cuatro: lo que no viene del patrón se elimina, salvo 'equivalent' (#1747), que declara que un gate del consumer sustituye a un asset canónico con motivo, y 'local' (#2011), que declara un artefacto propio del proyecto que NO viene del patrón, con motivo obligatorio y sin destino. Una entrada 'local' casa SOLO con la ruta exacta: un artefacto de carpeta no cubre lo que hay debajo."
         },
         "target": {
           "type": "string",
@@ -249,7 +263,7 @@
         "reason": {
           "type": "string",
           "minLength": 1,
-          "description": "Obligatorio si disposition=equivalent: motivo no vacío de la equivalencia."
+          "description": "Obligatorio si disposition=equivalent: motivo no vacío de la equivalencia. Obligatorio si disposition=local: motivo no vacío de por qué el artefacto es del proyecto y no viene del patrón."
         },
         "reference": {
           "type": "string",

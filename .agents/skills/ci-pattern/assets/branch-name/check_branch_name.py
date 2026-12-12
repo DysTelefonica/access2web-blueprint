@@ -28,6 +28,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dependabot"))
 from dependabot import is_dependabot_pr  # noqa: E402
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-1"
+GATE_RUTA = "assets/branch-name/check_branch_name.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 DEFAULT_PATTERN = "^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)/[a-z0-9._-]+$"
 ALWAYS_EXEMPT = re.compile(r"main|archive/.+|skill-fleet/[A-Za-z0-9._-]+")
 EXIT_INVALID = 2
@@ -88,12 +100,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         ok, note = evaluate(args.ref, compile_pattern(args.pattern), frozenset(args.allow), args.actor)
     except InvalidInputError as exc:
-        print(f"branch-name: {exc}", file=sys.stderr)
+        print(_cita(f"branch-name: {exc}"), file=sys.stderr)
         return EXIT_INVALID
     if not ok:
-        print(f"AVISO {note} (no bloquea: team-skills#1093, R10)")
+        print(f"AVISO {note} (no bloquea: team-skills#1093, R10)")  # sin-cita: aviso
         return 0
-    print(f"OK    {note or args.ref + ' matches the pattern'}")
+    print(f"OK    {note or args.ref + ' matches the pattern'}")  # sin-cita: informativo
     return 0
 
 

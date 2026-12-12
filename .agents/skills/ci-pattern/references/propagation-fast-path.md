@@ -118,6 +118,11 @@ condición, que ejecuta el job cuando la marca falta o no vale `true`:
     if: needs.propagation-scope.outputs.payload_only != 'true'
 ```
 
+`propagation-scope` corre en todos los eventos (push, `merge_group`,
+`workflow_dispatch`): no le ponga un `if:` por evento. Si se saltara, todos los
+jobs con `needs: [propagation-scope]` se saltarían con él, porque la condición
+de arriba no lleva `always()`.
+
 Si el job ya tenía un `if:`, combínelo con `&&`. Un job con `needs` a otro que
 se salta hereda el salto: declare las dependencias en la política (abajo) en vez
 de repetir condiciones.

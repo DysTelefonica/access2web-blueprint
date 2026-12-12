@@ -56,6 +56,18 @@ if str(_CLIENT_DIR) not in sys.path:
 
 from github_rest import GitHubApiError, call  # noqa: E402
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-19"
+GATE_RUTA = "assets/release-gate/check_release_ci.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 PER_PAGE = 100
 MAX_PAGES = 50
 EXIT_OK = 0
@@ -250,7 +262,7 @@ def main(argv, fetch_runs=None, sleep=time.sleep, clock=time.monotonic) -> int:
     except GateError as exc:
         code, message = EXIT_UNMEASURABLE, f"RELEASE-CI ERROR: {exc}"
     stream = sys.stderr if code == EXIT_UNMEASURABLE else sys.stdout
-    print(message, file=stream)
+    print(_cita(message) if code else message, file=stream)
     return code
 
 

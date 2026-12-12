@@ -5,7 +5,7 @@ license: Apache-2.0
 metadata:
   author: ardelperal
   version: "1.3"
-  last_verified: 2026-10-15
+  last_verified: 2026-12-11
   scope: ['universal', 'ops']
   auto_invoke: ['auditing repository delivery governance', 'bootstrapping issue and pull request templates', 'configuring branch protection or deployment policy']
   tiers: ['universal', 'ops']
@@ -88,9 +88,10 @@ when the task crosses their scope.
   label, ruleset, protection, environment, and deployment state from its
   authoritative surface before declaring success.
 - **HR-19 — Preserve repository templates.** Treat existing issue forms and pull
-  request templates as authoritative. Bootstrap an asset from this skill only
-  when the corresponding repository template is missing and the user explicitly
-  authorizes that file change.
+  request templates as authoritative. Issue forms belong to `github-issues`
+  (`assets/issue-forms/<tipo>/`, its HR-6). Bootstrap the pull request template
+  from this skill only when the repository's template is missing and the user
+  explicitly authorizes that file change.
 - **HR-20 — Adapt portable assets.** Discover the target's existing label
   taxonomy and hosting capabilities before copying an asset. Replace unsupported
   labels, fields, closing syntax, or host-specific paths rather than creating a
@@ -133,8 +134,7 @@ when the task crosses their scope.
   The set of valid `<app>` values and the mapping between `<app>` and
   GitHub labels are documented in `CONTRIBUTING.md` of the repo before the
   first PR is opened; without that declaration the contributor asks the
-  maintainer. The prefix is the consumer's decision, not the agent's
-  (Refs DysTelefonica/team-skills#528 §3.13 D4).
+  maintainer. The prefix is the consumer's decision, not the agent's.
 
 ## §3 Decision Gates
 
@@ -152,8 +152,6 @@ when the task crosses their scope.
 | A contributor cannot apply a required label | Define a maintainer or automation handoff; never tell the contributor to retry unauthorized writes. |
 | A PR exceeds the review budget | Split it, or require a named exception authority and written rationale. |
 | A required job is legitimately inapplicable | Encode and test the skip contract; the aggregate gate must distinguish expected from unexpected skips. |
-| Required checks span more than one CI workflow file and native job dependency can't cross files | Wrap the other workflows as callable/reusable jobs from the aggregator's workflow so one gate depends on all of them. |
-| A slow suite (mutation, deep security scan, e2e) is scheduled but not wired to the release trigger | Add the release/tag-push trigger to that job, or require a recent green run before publish. |
 | Fork or external code runs | Use read-only tokens and no secrets; move privileged work to a trusted post-merge or approval-bound lane. |
 | The repository publishes an artifact | Prefer build-once immutable promotion over rebuilding independently per environment. |
 | The repository does not deploy | Mark deployment controls `not_applicable`; do not invent a deployment lane. |
@@ -172,10 +170,11 @@ when the task crosses their scope.
    skills. Inspect `CONTRIBUTING`, security policy, code owners, issue forms,
    PR template, workflow files, dependency update configuration, release docs,
    deployment runbooks, and tests for workflow semantics when present.
-3. **Select intake assets.** Keep existing repository templates. For a missing
-   GitHub template whose creation is explicitly authorized, start from the
-   matching file in `assets/` and adapt labels, links, terminology, and supported
-   fields before installation.
+3. **Select intake assets.** Keep existing repository templates. A missing issue
+   form is installed by `github-issues` (HR-6). For a missing pull request
+   template whose creation is explicitly authorized, start from
+   `assets/pull-request-template.md` and adapt labels, links and terminology
+   before installation.
 4. **Map the lifecycle.** Produce one ordered flow: idea or defect, duplicate
    search, issue, approval, claim, branch, local validation, PR, labels, review,
    CI, merge, artifact, deployment, verification, rollback, and closure.
@@ -249,10 +248,6 @@ Return every key, including empty arrays and `null` values.
 | Secrets are present in pull-request jobs from external code | Remove secrets and isolate privileged work behind a trusted boundary. |
 | A large PR receives an exception without rationale | Split it or document why the diff is indivisible and who accepted the cost. |
 | Policy changes land without tests or docs | Add semantic checks and update contributor/operator guidance together. |
-| A single required-status-checks list spans jobs from 3+ separate workflow files with no aggregator | Wrap the other workflows as callable jobs so one deterministic gate depends on all of them. |
-| Mutation, e2e, or deep-security suites only run on a weekly cron | Also gate them on the release/tag-push trigger, or require a recent green run before publish. |
-| A job reachable from `pull_request` declares a self-hosted `runs-on` label | Restrict self-hosted runners to jobs whose `if` statically excludes pull-request-triggered events. |
-| An artifact is scanned but never signed before promotion | Sign with a keyless mechanism (Cosign/Sigstore) and verify the signature before deploying. |
 
 ## §7 Companion Skills
 
@@ -265,11 +260,6 @@ Return every key, including empty arrays and `null` values.
 
 ## §8 References
 
-- `assets/bug-report.yml` — GitHub bug issue form with reproduction evidence.
-- `assets/feature-request.yml` — GitHub feature issue form with outcome evidence.
-- `assets/documentation.yml` — GitHub documentation issue form with source evidence.
-- `assets/maintenance.yml` — GitHub maintenance issue form with operational evidence.
-- `assets/refactor.yml` — GitHub refactor issue form with behavior-preservation evidence.
 - `assets/pull-request-template.md` — GitHub pull request evidence contract.
 
 - `../deterministic-quality-harness/SKILL.md` — deterministic gate design.

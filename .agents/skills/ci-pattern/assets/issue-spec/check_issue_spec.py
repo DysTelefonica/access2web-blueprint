@@ -59,6 +59,17 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dependabot"))
 from dependabot import is_dependabot_pr  # noqa: E402
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-54.5"
+GATE_RUTA = "assets/issue-spec/check_issue_spec.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
 
 def _load_github_rest():
     """Carga el cliente compartido `runner-controls/github_rest.py` por ruta (#1592).
@@ -80,8 +91,8 @@ def _load_github_rest():
 
 _REST = _load_github_rest()
 if _REST is None:
-    print("issue-spec: runner-controls/github_rest.py no esta en el catalogo "
-          "(HR-3 fail-closed)", file=sys.stderr)
+    print(_cita("issue-spec: runner-controls/github_rest.py no esta en el catalogo "
+          "(HR-3 fail-closed)"), file=sys.stderr)
     sys.exit(2)
 
 DEPENDS_ON_HINT = (
@@ -436,11 +447,11 @@ def _event_subject(payload: Mapping[str, Any]) -> tuple[str, Mapping[str, Any], 
     pull = payload.get("pull_request") or {}
     pr_number = pull.get("number")
     if "/" not in repository:
-        print("issue-spec: el evento no identifica repository.full_name", file=sys.stderr)
+        print(_cita("issue-spec: el evento no identifica repository.full_name"), file=sys.stderr)
         return None
     if not isinstance(pr_number, int) or pr_number <= 0:
-        print("issue-spec: pr-event: el payload no identifica pull_request.number "
-              "entero positivo; el cuerpo del PR solo se lee por API", file=sys.stderr)
+        print(_cita("issue-spec: pr-event: el payload no identifica pull_request.number "
+              "entero positivo; el cuerpo del PR solo se lee por API"), file=sys.stderr)
         return None
     return repository, pull, pr_number
 
@@ -474,22 +485,22 @@ def pr_event(
     # #1113 E: Dependabot no escribe el enlace a una issue; su PR se exime sin leer
     # el cuerpo ni las issues. Actor y rama tienen que coincidir (ver el helper).
     if is_dependabot_pr((pull.get("user") or {}).get("login"), (pull.get("head") or {}).get("ref")):
-        print("issue-spec: PR de Dependabot exenta del enlace a issue (#1113)")
+        print("issue-spec: PR de Dependabot exenta del enlace a issue (#1113)")  # sin-cita: informativo
         return 0
 
     if body_fetcher is None:
         token = os.environ.get("GITHUB_TOKEN", "")
         if not token:
-            print("issue-spec: pr-event: GITHUB_TOKEN es obligatorio para leer el "
+            print(_cita("issue-spec: pr-event: GITHUB_TOKEN es obligatorio para leer el "
                   "cuerpo actual del PR; el cuerpo del payload queda obsoleto tras "
-                  "ediciones del cuerpo o re-runs del job", file=sys.stderr)
+                  "ediciones del cuerpo o re-runs del job"), file=sys.stderr)
             return 2
         try:
             pull_data = _make_body_fetcher()(repository, pr_number)
         except GitHubApiError as exc:
-            print(f"issue-spec: pr-event: no se pudo leer el cuerpo actual del PR "
+            print(_cita(f"issue-spec: pr-event: no se pudo leer el cuerpo actual del PR "
                   f"por API ({exc}); el cuerpo del payload queda obsoleto tras "
-                  f"ediciones del cuerpo o re-runs del job", file=sys.stderr)
+                  f"ediciones del cuerpo o re-runs del job"), file=sys.stderr)
             return 2
         body = pull_data.get("body") or ""
     else:
@@ -498,11 +509,11 @@ def pr_event(
     fetcher = issue_fetcher if issue_fetcher is not None else _make_fetcher(repository)
     violations = validate_remote(body, repository, fetcher)
     for violation in violations:
-        print(f"issue-spec: {violation}", file=sys.stderr)
+        print(_cita(f"issue-spec: {violation}"), file=sys.stderr)
     if violations:
-        print(f"issue-spec: fallo con {len(violations)} hallazgo(s)", file=sys.stderr)
+        print(_cita(f"issue-spec: fallo con {len(violations)} hallazgo(s)"), file=sys.stderr)
         return 1
-    print("issue-spec: contrato satisfecho")
+    print("issue-spec: contrato satisfecho")  # sin-cita: informativo
     return 0
 
 
@@ -539,7 +550,7 @@ def _pin_output_encoding() -> None:
 
 def _warn_obsolete_flag(flag: str) -> None:
     """Avisa de una flag que #1103 retiro: se acepta, se ignora y hay que quitarla."""
-    print(f"issue-spec: flag obsoleta --{flag}: se ignora; retirela del workflow",
+    print(_cita(f"issue-spec: flag obsoleta --{flag}: se ignora; retirela del workflow"),
           file=sys.stderr)
 
 
@@ -548,7 +559,7 @@ def _run_local(args: argparse.Namespace) -> int:
     try:
         body = _read_body(args.body_file)
     except (OSError, UnicodeDecodeError) as exc:
-        print(f"issue-spec: no se puede leer el cuerpo: {exc}", file=sys.stderr)
+        print(_cita(f"issue-spec: no se puede leer el cuerpo: {exc}"), file=sys.stderr)
         return 2
     violations = validate_body(body, args.repository)
     warnings: list[str] = []
@@ -572,15 +583,15 @@ def _run_local(args: argparse.Namespace) -> int:
     if checked:
         success += " (comprobadas contra la API)"
     for violation in violations:
-        print(f"issue-spec: {violation}", file=sys.stderr)
+        print(_cita(f"issue-spec: {violation}"), file=sys.stderr)
     for warning in warnings:
         # Los avisos van DETRAS de los hallazgos: la primera linea de stderr es
         # el veredicto (el gate de preflight compara esa primera linea).
-        print(f"issue-spec: AVISO: {warning}", file=sys.stderr)
+        print(f"issue-spec: AVISO: {warning}", file=sys.stderr)  # sin-cita: aviso
     if violations:
-        print(f"issue-spec: fallo con {len(violations)} hallazgo(s)", file=sys.stderr)
+        print(_cita(f"issue-spec: fallo con {len(violations)} hallazgo(s)"), file=sys.stderr)
         return 1
-    print(success)
+    print(success)  # sin-cita: informativo
     return 0
 
 
@@ -599,7 +610,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         payload = json.loads(Path(args.event).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        print(f"issue-spec: payload ilegible: {exc}", file=sys.stderr)
+        print(_cita(f"issue-spec: payload ilegible: {exc}"), file=sys.stderr)
         return 2
     return pr_event(payload, body_fetcher=None, issue_fetcher=None)
 

@@ -15,16 +15,18 @@ tabla de casos: `../gh-api-retry/`.
 |---|---|
 | `check_force_push_guard.py` | Guard de force-push y de borrado de una rama protegida por contrato |
 | `check_push_compliance.py` | Detective post-push: lo que llega a la rama protegida debe ser un PR mergeado con sus checks en verde |
+| `check_push_backup.py` | Auditor de respaldo con estado: audita `último SHA auditado..HEAD` con la lógica del detective post-push; plantilla `push-backup.template.yml` (#1940) |
 | `check_governed_merge.py` | Gate pre-merge: el PR entra por el camino gobernado y el merge sale auditado |
 | `check_runner_binding.py` | Enlace entre el runner y el contrato del host; lee además los inputs obligatorios del workflow gobernado |
 | `github_rest.py` | Cliente de la API de GitHub que usan los tres assets de arriba |
-| `safe_merge.py`, `safe_cleanup.py` | Fusión con permisos acotados y limpieza con salvaguarda de Leap |
+| `safe_cleanup.py` | Limpieza con salvaguarda de Leap (la fusión la hace solo `check_governed_merge.py`; `safe_merge.py` se retiró en #1978) |
+| `gh_exec.py` | Llamadas `gh api` compartidas por `rerun_run.py` (no fusiona) |
 | `rerun_run.py` | El coordinador relanza un run caído con un solo comando (#1630) |
 | `tests/` | Suite ejecutable (solo stdlib, sin red) |
 
 El lector de `workflow_dispatch` de `check_runner_binding.py` da los inputs obligatorios con la misma forma de indentación que el gate de dispatch post-merge (`check_governed_merge.py`).
 
-`safe_merge.py` y `rerun_run.py` ejecutan `gh` (como `pr-size` y `ci-pattern report-friction`):
+`rerun_run.py` y `gh_exec.py` ejecutan `gh` (como `pr-size` y `ci-pattern report-friction`):
 toma `$CI_PATTERN_GH` si está fijada, y una ruta `.py` corre con el mismo
 Python; si no, `gh` del PATH, como siempre. Los tests fijan esa variable con la
 ruta del `gh` falso y se niegan a correr, sin hacer ninguna llamada, si el `gh`

@@ -36,6 +36,18 @@ import subprocess
 import sys
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-44"
+GATE_RUTA = "assets/changelog-fragment/check_changelog_fragment.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 FRAGMENT_DIR = "changelog.d"
 # Fase 0, 0.2: un cambio incompatible es `type: major` y lleva una nota de
 # migración, una línea `Migración: …` (o `Migration: …`, con o sin negrita) que
@@ -213,16 +225,16 @@ def main(argv):
                 if reason:
                     report.append(f"HR-44 invalid fragment {path!r}: {reason}")
     except GateError as exc:
-        print(f"CHANGELOG-FRAGMENT ERROR: {exc}", file=sys.stderr)
+        print(_cita(f"CHANGELOG-FRAGMENT ERROR: {exc}"), file=sys.stderr)
         return 2
     if report:
-        print(f"CHANGELOG-FRAGMENT FAIL: {len(report)} finding(s)")
+        print(_cita(f"CHANGELOG-FRAGMENT FAIL: {len(report)} finding(s)"))
         for line in report:
-            print(f"  - {line}")
+            print(_cita(f"  - {line}"))
         return 1
     note = f" (release consolidation of {', '.join(releases)})" if releases else ""
     print("CHANGELOG-FRAGMENT OK: every material skill edit ships a valid "
-          f"fragment between {args.base!r} and {args.head!r}{note}.")
+          f"fragment between {args.base!r} and {args.head!r}{note}.")  # sin-cita: informativo
     return 0
 
 

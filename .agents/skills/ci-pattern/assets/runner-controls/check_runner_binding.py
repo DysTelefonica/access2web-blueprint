@@ -30,6 +30,17 @@ from pathlib import Path
 
 from check_push_compliance import FailClosedError
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-34"
+GATE_RUTA = "assets/runner-controls/check_runner_binding.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
 
 class _RefusalError(FailClosedError):
     """Fail-closed refusal with a fixed message; raise sites pass data only."""
@@ -136,7 +147,7 @@ def block_tokens(block: str) -> set[str]:
 def wired_files(wdir: Path, label: str, asset: str) -> list[Path]:
     """Workflows con al menos un job cuyo runs-on incluye `label` y cuyo
     bloque invoca `asset`. Unica fuente de la deteccion workflow→asset
-    (HR-52); el documento operativo (#351) la reutiliza en el mismo
+    el documento operativo (#351) la reutiliza en el mismo
     proceso en vez de adivinar por nombre de fichero."""
     found: list[Path] = []
     for path in sorted(list(wdir.glob("*.yml")) + list(wdir.glob("*.yaml"))):
@@ -225,12 +236,12 @@ def unbound_findings(areas: dict, wired: set[str], label: str) -> list[str]:
 
 
 def print_report(areas: dict, wired: set[str], label: str) -> None:
-    print("RUNNER BINDING REPORT")
+    print("RUNNER BINDING REPORT")  # sin-cita: informativo
     for area in sorted(areas):
-        print(f"  ok  area '{area}' enforced by {sorted(AREA_ASSETS[area] & wired)} on '{label}'")
+        print(f"  ok  area '{area}' enforced by {sorted(AREA_ASSETS[area] & wired)} on '{label}'")  # sin-cita: informativo
     for asset in ALL_ASSETS:
-        print(f"  ok  compensating asset {asset} wired on '{label}'")
-    print(f"BINDING OK: runner-enforced declarations match the workflows on '{label}'")
+        print(f"  ok  compensating asset {asset} wired on '{label}'")  # sin-cita: informativo
+    print(f"BINDING OK: runner-enforced declarations match the workflows on '{label}'")  # sin-cita: informativo
 
 
 def run(args: argparse.Namespace) -> int:
@@ -242,14 +253,14 @@ def run(args: argparse.Namespace) -> int:
     if not wdir.is_dir():
         raise WorkflowsDirMissingError(wdir)
     if not label:
-        print("SKIP: no runner-enforced rules declared; nothing to bind")
+        print("SKIP: no runner-enforced rules declared; nothing to bind")  # sin-cita: informativo
         return 0
     wired = wired_assets(wdir, label)
     findings = unbound_findings(areas, wired, label)
     if findings:
         for finding in findings:
-            print(f"  UNBOUND  {finding}")
-        print(f"FAIL: {len(findings)} unbound runner-enforced declaration(s)")
+            print(_cita(f"  UNBOUND  {finding}"))
+        print(_cita(f"FAIL: {len(findings)} unbound runner-enforced declaration(s)"))
         return 1
     print_report(areas, wired, label)
     return 0
@@ -264,7 +275,7 @@ def main() -> int:
     try:
         return run(args)
     except FailClosedError as exc:
-        print(f"fail-closed: {exc}", file=sys.stderr)
+        print(_cita(f"fail-closed: {exc}"), file=sys.stderr)
         return 2
 
 

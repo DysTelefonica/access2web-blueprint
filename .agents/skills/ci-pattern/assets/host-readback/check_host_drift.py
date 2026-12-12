@@ -80,6 +80,18 @@ from stop_the_line_contract import (  # noqa: E402
     stop_the_line_switch,
 )
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-34"
+GATE_RUTA = "assets/host-readback/check_host_drift.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 HOST_ENFORCED = "host-enforced"
 DOCUMENTED_ONLY = "documented-only"
 RUNNER_ENFORCED = "runner-enforced"
@@ -574,9 +586,9 @@ def report_label_drift(label_findings: list[str], mode: str) -> list[str]:
         return []
     stream = sys.stdout if mode == "strict" else sys.stderr
     prefix = "DRIFT  " if mode == "strict" else "label-drift warning  "
-    print(f"  label drift ({mode}): {len(label_findings)} finding(s)", file=stream)
+    print(_cita(f"  label drift ({mode}): {len(label_findings)} finding(s)"), file=stream)
     for line in label_findings:
-        print(f"  {prefix}{line}", file=stream)
+        print(_cita(f"  {prefix}{line}"), file=stream)
     return label_findings if mode == "strict" else []
 
 def _pin_output_encoding() -> None:
@@ -610,32 +622,32 @@ def main() -> int:
         ok = ok + label_ok
         notes = notes + label_notes
     except ContractError as exc:
-        print(f"fail-closed: {exc}", file=sys.stderr)
+        print(_cita(f"fail-closed: {exc}"), file=sys.stderr)
         return 2
     if not ok and not findings:
         # HR-18 (liveness de la medición): un sujeto vacío o una medición
         # degenerada no es un PASS. Si el contrato no declara nada que el
         # host verifique y el host no muestra nada no declarado, el
         # readback no midió nada: falla cerrado.
-        print("fail-closed: vacuous readback: the contract declares no host-enforced rule "
-              "and the host snapshots enforce nothing; a degenerate measurement is not a pass (HR-18)",
+        print(_cita("fail-closed: vacuous readback: the contract declares no host-enforced rule "
+              "and the host snapshots enforce nothing; a degenerate measurement is not a pass (HR-18)"),
               file=sys.stderr)
         return 2
-    print("HOST READBACK REPORT")
+    print("HOST READBACK REPORT")  # sin-cita: informativo
     for line in notes:
-        print(f"  {line}")
+        print(_cita(f"  {line}"))
     for line in ok:
-        print(f"  ok  {line}")
-    print(f"documented-only rules (listed, not judged): {len(documented)}")
+        print(f"  ok  {line}")  # sin-cita: informativo
+    print(f"documented-only rules (listed, not judged): {len(documented)}")  # sin-cita: informativo
     for line in documented:
-        print(f"  documented-only  {line}")
+        print(f"  documented-only  {line}")  # sin-cita: informativo
     for line in findings:
-        print(f"  DRIFT  {line}")
+        print(_cita(f"  DRIFT  {line}"))
     # La deriva de etiquetas es la única que sale como aviso mientras los
     # consumers se alinean (#955, lectura de CADETE/BP/APAP). Los hallazgos que
     # ya existían antes de esta regla no se ablandan: siguen siendo DRIFT.
     findings = findings + report_label_drift(label_findings, args.label_drift_mode)
-    print("VERDICT: FAIL" if findings else "VERDICT: PASS")
+    print(_cita("VERDICT: FAIL") if findings else "VERDICT: PASS")
     return 1 if findings else 0
 
 if __name__ == "__main__":

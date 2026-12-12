@@ -13,6 +13,18 @@ import re
 import sys
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-78"
+GATE_RUTA = "assets/ci-images/check_ci_images_pinned.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 # Lector estructural del canon, importado por ruta (sin PyYAML).
 _WP_PATH = Path(__file__).resolve().parents[1] / "workflow-policy" / "check_workflow_policy.py"
 _spec = importlib.util.spec_from_file_location("check_workflow_policy", _WP_PATH)
@@ -188,9 +200,9 @@ def gate(repo: Path, exceptions: dict) -> int:
                 if ref not in excused:
                     findings.append(f"IMAGEN-SIN-DIGEST {label} -> {ref}")
     findings += exception_findings(exceptions, literals)
-    print(f"PINES: on | workflows: {len(files)} | refs: {total} | hallazgos: {len(findings)}")
+    print(f"PINES: on | workflows: {len(files)} | refs: {total} | hallazgos: {len(findings)}")  # sin-cita: informativo
     for line in findings + no_verificadas:
-        print(line)
+        print(_cita(line))
     return 1 if findings else 0
 
 
@@ -198,16 +210,16 @@ def main(argv) -> int:
     _pin_output_encoding()
     repo = Path(argv[1] if len(argv) > 1 else ".")
     if not repo.is_dir():
-        print(f"ERROR: repo inexistente: {repo}", file=sys.stderr)
+        print(_cita(f"ERROR: repo inexistente: {repo}"), file=sys.stderr)
         return 2
     try:
         mode, exceptions = read_contract(repo)
         if mode == "off":
-            print("PINES: off — gate inerte (P56_ci_images_gate ausente u off)")
+            print("PINES: off — gate inerte (P56_ci_images_gate ausente u off)")  # sin-cita: informativo
             return 0
         return gate(repo, exceptions)
     except EntradaInvalidaError as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+        print(_cita(f"ERROR: {exc}"), file=sys.stderr)
         return 2
 
 
