@@ -22,6 +22,18 @@ import re
 import sys
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-77"
+GATE_RUTA = "assets/where-to-work/check_where_to_work.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 #: Filas que la página tiene que declarar, con su sentido.
 REQUIRED_TASKS = ("form", "ci", "schema", "local")
 
@@ -178,13 +190,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         findings = check(Path(args.repo))
     except PageUnreadableError as exc:
-        print(f"::error::no se pudo leer la página: {exc}", file=sys.stderr)
+        print(f"::error::{_cita(f'no se pudo leer la página: {exc}')}", file=sys.stderr)
         return 2
     for finding in findings:
-        print(f"::error::{finding}", file=sys.stderr)
+        print(f"::error::{_cita(finding)}", file=sys.stderr)
     if findings:
         return 1
-    print(f"OK: {DEFAULT_PAGE} declara las filas canónicas y sus rutas existen")
+    print(f"OK: {DEFAULT_PAGE} declara las filas canónicas y sus rutas existen")  # sin-cita: informativo
     return 0
 
 

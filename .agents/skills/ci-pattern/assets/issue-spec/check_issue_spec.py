@@ -35,6 +35,15 @@ Modos:
 
 Un PR de Dependabot (actor `dependabot[bot]` y rama de Dependabot) queda exento
 (#1113): sale 0 sin leer el cuerpo ni las issues.
+
+Exención de PR pequeña (#2101, decisión del dueño 2026-12-12): en `pr-event`, una
+PR sin referencias a issues pasa si cumple las cinco condiciones de
+`small_pr_exemption`: el evento es `pull_request`; el diff no toca `app/`,
+`migration/`, `scripts/`, `ops/` ni `.github/workflows/` (tampoco con el nombre
+anterior de un renombre); suma 50 líneas o menos (adiciones + eliminaciones); la
+PR no lleva `type:bug`; y el cuerpo tiene texto fuera de comentarios HTML. Si la
+API no deja comprobarlo, no hay exención: sale 2. Cualquier otro hallazgo (una
+referencia a una PR, a otro repositorio) se informa igual.
 Exit codes: 0 sin hallazgos · 1 hallazgos · 2 entrada inválida.
 """
 
@@ -59,6 +68,17 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dependabot"))
 from dependabot import is_dependabot_pr  # noqa: E402
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-54.5"
+GATE_RUTA = "assets/issue-spec/check_issue_spec.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
 
 def _load_github_rest():
     """Carga el cliente compartido `runner-controls/github_rest.py` por ruta (#1592).
@@ -80,8 +100,8 @@ def _load_github_rest():
 
 _REST = _load_github_rest()
 if _REST is None:
-    print("issue-spec: runner-controls/github_rest.py no esta en el catalogo "
-          "(HR-3 fail-closed)", file=sys.stderr)
+    print(_cita("issue-spec: runner-controls/github_rest.py no esta en el catalogo "
+          "(HR-3 fail-closed)"), file=sys.stderr)
     sys.exit(2)
 
 DEPENDS_ON_HINT = (
@@ -238,8 +258,9 @@ def rule_reference_is_issue(issue: Mapping[str, Any], number: int) -> str | None
     """Regla 2: `GET /issues/{n}` devuelve `pull_request` cuando el número es una PR."""
     if "pull_request" not in issue:
         return None
-    return (f"#{number}: la referencia resuelve a una pull request, no a una issue; "
-            f"muévala a depends-on de Chain Context. {DEPENDS_ON_HINT}")
+    return (f"#{number} es una pull request, no una issue: enlace la issue que resuelve "
+            f"esta PR (`Closes #<issue>` o `Refs #<issue>`); si esta PR depende de "
+            f"#{number}, póngala en depends-on de Chain Context. {DEPENDS_ON_HINT}")
 
 
 def rule_api_error(number: int, exc: GitHubApiError, what: str = "the issue") -> str:
@@ -285,6 +306,37 @@ def validate_remote(
 
 
 # --------------------------------------------------------------------------------------------
+# #2101: exención de PR pequeña. Solo cuando la PR no enlaza ninguna issue.
+# --------------------------------------------------------------------------------------------
+
+SMALL_PR_MAX_LINES = 50
+SENSITIVE_PREFIXES = ("app/", "migration/", "scripts/", "ops/", ".github/workflows/")
+HTML_COMMENT_RX = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
+
+
+def small_pr_exemption(event_name: str, pull: Mapping[str, Any],
+                       files: list[Mapping[str, Any]]) -> str | None:
+    """``None`` si la PR cumple las cinco condiciones de #2101; si no, la primera que falla."""
+    additions, deletions = pull.get("additions"), pull.get("deletions")
+    paths = [path for item in files
+             for path in (item.get("filename") or "", item.get("previous_filename") or "")
+             if path]
+    labels = {(label or {}).get("name", "") for label in pull.get("labels") or []}
+    checks = (
+        (event_name == "pull_request", "el evento no es pull_request"),
+        (not any(p.startswith(SENSITIVE_PREFIXES) for p in paths),
+         "el diff toca una superficie sensible"),
+        (isinstance(additions, int) and isinstance(deletions, int)
+         and additions + deletions <= SMALL_PR_MAX_LINES,
+         f"el diff pasa de {SMALL_PR_MAX_LINES} líneas"),
+        ("type:bug" not in labels, "la PR lleva la etiqueta type:bug"),
+        (bool(HTML_COMMENT_RX.sub("", pull.get("body") or "").strip()),
+         "el cuerpo no explica el cambio"),
+    )
+    return next((reason for ok, reason in checks if not ok), None)
+
+
+# --------------------------------------------------------------------------------------------
 # GitHub client: solo lectura. `issues: read` basta.
 # --------------------------------------------------------------------------------------------
 
@@ -297,6 +349,11 @@ class GitHubIssueFailedError(GitHubApiError):
 class GitHubPullRequestFailedError(GitHubApiError):
     def __init__(self, repository: str, number: int, exc: BaseException) -> None:
         super().__init__(f"GET /repos/{repository}/pulls/{number} failed: {exc}")
+
+
+class GitHubPullFilesFailedError(GitHubApiError):
+    def __init__(self, repository: str, number: int, exc: BaseException) -> None:
+        super().__init__(f"GET /repos/{repository}/pulls/{number}/files failed: {exc}")
 
 
 class UnsupportedApiUrlError(GitHubApiError):
@@ -399,6 +456,30 @@ class GitHubClient:
         except _REST.GitHubApiError as exc:
             raise GitHubPullRequestFailedError(repository, number, exc) from exc
 
+    def pull_files(self, repository: str, number: int) -> list[Mapping[str, Any]]:
+        """Ficheros del PR, todas las páginas (#2101)."""
+        files: list[Mapping[str, Any]] = []
+        page = 1
+        try:
+            while True:
+                chunk = self._get(
+                    f"/repos/{repository}/pulls/{number}/files?per_page=100&page={page}")
+                files.extend(chunk)
+                if len(chunk) < 100:  # noqa: PLR2004 - tamaño de página pedido
+                    return files
+                page += 1
+        except _REST.GitHubApiError as exc:
+            raise GitHubPullFilesFailedError(repository, number, exc) from exc
+
+
+def _make_files_fetcher() -> Callable[[str, int], list[Mapping[str, Any]]]:
+    """Fetcher de los ficheros del PR desde el entorno (#2101)."""
+    client = GitHubClient(
+        token=os.environ.get("GITHUB_TOKEN", ""),
+        api_url=os.environ.get("GITHUB_API_URL", "https://api.github.com"),
+    )
+    return lambda repository, number: client.pull_files(repository, number)
+
 
 def _make_fetcher(repository: str) -> Callable[[int], Mapping[str, Any]]:
     """Fetcher desde `$GITHUB_TOKEN` y `$GITHUB_API_URL`. Los tests lo sustituyen."""
@@ -436,13 +517,53 @@ def _event_subject(payload: Mapping[str, Any]) -> tuple[str, Mapping[str, Any], 
     pull = payload.get("pull_request") or {}
     pr_number = pull.get("number")
     if "/" not in repository:
-        print("issue-spec: el evento no identifica repository.full_name", file=sys.stderr)
+        print(_cita("issue-spec: el evento no identifica repository.full_name"), file=sys.stderr)
         return None
     if not isinstance(pr_number, int) or pr_number <= 0:
-        print("issue-spec: pr-event: el payload no identifica pull_request.number "
-              "entero positivo; el cuerpo del PR solo se lee por API", file=sys.stderr)
+        print(_cita("issue-spec: pr-event: el payload no identifica pull_request.number "
+              "entero positivo; el cuerpo del PR solo se lee por API"), file=sys.stderr)
         return None
     return repository, pull, pr_number
+
+
+def _fetch_pull(repository: str, pr_number: int,
+                body_fetcher: Callable[[str, int], Mapping[str, Any]] | None,
+                ) -> Mapping[str, Any] | None:
+    """El PR leído por API (#830), o ``None`` tras avisar por stderr (exit 2)."""
+    if body_fetcher is not None:
+        return body_fetcher(repository, pr_number) or {}
+    if not os.environ.get("GITHUB_TOKEN", ""):
+        print(_cita("issue-spec: pr-event: GITHUB_TOKEN es obligatorio para leer el "
+              "cuerpo actual del PR; el cuerpo del payload queda obsoleto tras "
+              "ediciones del cuerpo o re-runs del job"), file=sys.stderr)
+        return None
+    try:
+        return _make_body_fetcher()(repository, pr_number)
+    except GitHubApiError as exc:
+        print(_cita(f"issue-spec: pr-event: no se pudo leer el cuerpo actual del PR "
+              f"por API ({exc}); el cuerpo del payload queda obsoleto tras "
+              f"ediciones del cuerpo o re-runs del job"), file=sys.stderr)
+        return None
+
+
+def _small_pr_verdict(repository: str, pr_number: int, pull: Mapping[str, Any],
+                      event_name: str,
+                      files_fetcher: Callable[[str, int], list[Mapping[str, Any]]] | None,
+                      ) -> int | None:
+    """#2101: 0 si la PR sin enlace queda exenta, 2 si la API no deja comprobarlo, si no ``None``."""
+    if not (isinstance(pull.get("additions"), int) and isinstance(pull.get("deletions"), int)):
+        return None
+    fetch = files_fetcher if files_fetcher is not None else _make_files_fetcher()
+    try:
+        files = fetch(repository, pr_number)
+    except GitHubApiError as exc:
+        print(_cita(f"issue-spec: no se pudo comprobar la exención de PR pequeña (#2101) "
+              f"por API ({exc}); sin exención"), file=sys.stderr)
+        return 2
+    if small_pr_exemption(event_name, pull, files) is not None:
+        return None
+    print("issue-spec: PR pequeña exenta del enlace a issue (#2101)")  # sin-cita: informativo
+    return 0
 
 
 def pr_event(
@@ -450,6 +571,8 @@ def pr_event(
     *,
     body_fetcher: Callable[[str, int], Mapping[str, Any]] | None = None,
     issue_fetcher: Callable[[int], Mapping[str, Any]] | None = None,
+    files_fetcher: Callable[[str, int], list[Mapping[str, Any]]] | None = None,
+    event_name: str | None = None,
 ) -> int:
     """Modo ``pr-event``: el cuerpo del PR se lee por API, nunca del payload (#830).
 
@@ -474,35 +597,27 @@ def pr_event(
     # #1113 E: Dependabot no escribe el enlace a una issue; su PR se exime sin leer
     # el cuerpo ni las issues. Actor y rama tienen que coincidir (ver el helper).
     if is_dependabot_pr((pull.get("user") or {}).get("login"), (pull.get("head") or {}).get("ref")):
-        print("issue-spec: PR de Dependabot exenta del enlace a issue (#1113)")
+        print("issue-spec: PR de Dependabot exenta del enlace a issue (#1113)")  # sin-cita: informativo
         return 0
 
-    if body_fetcher is None:
-        token = os.environ.get("GITHUB_TOKEN", "")
-        if not token:
-            print("issue-spec: pr-event: GITHUB_TOKEN es obligatorio para leer el "
-                  "cuerpo actual del PR; el cuerpo del payload queda obsoleto tras "
-                  "ediciones del cuerpo o re-runs del job", file=sys.stderr)
-            return 2
-        try:
-            pull_data = _make_body_fetcher()(repository, pr_number)
-        except GitHubApiError as exc:
-            print(f"issue-spec: pr-event: no se pudo leer el cuerpo actual del PR "
-                  f"por API ({exc}); el cuerpo del payload queda obsoleto tras "
-                  f"ediciones del cuerpo o re-runs del job", file=sys.stderr)
-            return 2
-        body = pull_data.get("body") or ""
-    else:
-        body = (body_fetcher(repository, pr_number) or {}).get("body") or ""
+    pull_data = _fetch_pull(repository, pr_number, body_fetcher)
+    if pull_data is None:
+        return 2
+    body = pull_data.get("body") or ""
 
     fetcher = issue_fetcher if issue_fetcher is not None else _make_fetcher(repository)
     violations = validate_remote(body, repository, fetcher)
+    if violations and not judged_references(body, repository):
+        name = event_name if event_name is not None else os.environ.get("GITHUB_EVENT_NAME", "")
+        verdict = _small_pr_verdict(repository, pr_number, pull_data, name, files_fetcher)
+        if verdict is not None:
+            return verdict
     for violation in violations:
-        print(f"issue-spec: {violation}", file=sys.stderr)
+        print(_cita(f"issue-spec: {violation}"), file=sys.stderr)
     if violations:
-        print(f"issue-spec: fallo con {len(violations)} hallazgo(s)", file=sys.stderr)
+        print(_cita(f"issue-spec: fallo con {len(violations)} hallazgo(s)"), file=sys.stderr)
         return 1
-    print("issue-spec: contrato satisfecho")
+    print("issue-spec: contrato satisfecho")  # sin-cita: informativo
     return 0
 
 
@@ -539,7 +654,7 @@ def _pin_output_encoding() -> None:
 
 def _warn_obsolete_flag(flag: str) -> None:
     """Avisa de una flag que #1103 retiro: se acepta, se ignora y hay que quitarla."""
-    print(f"issue-spec: flag obsoleta --{flag}: se ignora; retirela del workflow",
+    print(_cita(f"issue-spec: flag obsoleta --{flag}: se ignora; retirela del workflow"),
           file=sys.stderr)
 
 
@@ -548,7 +663,7 @@ def _run_local(args: argparse.Namespace) -> int:
     try:
         body = _read_body(args.body_file)
     except (OSError, UnicodeDecodeError) as exc:
-        print(f"issue-spec: no se puede leer el cuerpo: {exc}", file=sys.stderr)
+        print(_cita(f"issue-spec: no se puede leer el cuerpo: {exc}"), file=sys.stderr)
         return 2
     violations = validate_body(body, args.repository)
     warnings: list[str] = []
@@ -572,15 +687,15 @@ def _run_local(args: argparse.Namespace) -> int:
     if checked:
         success += " (comprobadas contra la API)"
     for violation in violations:
-        print(f"issue-spec: {violation}", file=sys.stderr)
+        print(_cita(f"issue-spec: {violation}"), file=sys.stderr)
     for warning in warnings:
         # Los avisos van DETRAS de los hallazgos: la primera linea de stderr es
         # el veredicto (el gate de preflight compara esa primera linea).
-        print(f"issue-spec: AVISO: {warning}", file=sys.stderr)
+        print(f"issue-spec: AVISO: {warning}", file=sys.stderr)  # sin-cita: aviso
     if violations:
-        print(f"issue-spec: fallo con {len(violations)} hallazgo(s)", file=sys.stderr)
+        print(_cita(f"issue-spec: fallo con {len(violations)} hallazgo(s)"), file=sys.stderr)
         return 1
-    print(success)
+    print(success)  # sin-cita: informativo
     return 0
 
 
@@ -599,7 +714,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         payload = json.loads(Path(args.event).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        print(f"issue-spec: payload ilegible: {exc}", file=sys.stderr)
+        print(_cita(f"issue-spec: payload ilegible: {exc}"), file=sys.stderr)
         return 2
     return pr_event(payload, body_fetcher=None, issue_fetcher=None)
 

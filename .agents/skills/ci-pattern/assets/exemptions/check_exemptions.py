@@ -30,6 +30,18 @@ import json
 import sys
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-33"
+GATE_RUTA = "assets/exemptions/check_exemptions.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 EXEMPTION_KEYS = ("relaxation", "exemption")
 
 
@@ -85,7 +97,7 @@ def main(argv):
                     help="JSON document to scan for exemptions (repeatable)")
     args = ap.parse_args(argv)
     if not args.file:
-        print("EXEMPTIONS ERROR: no documents to scan (empty subject)", file=sys.stderr)
+        print(_cita("EXEMPTIONS ERROR: no documents to scan (empty subject)"), file=sys.stderr)
         return 2
     report = []
     try:
@@ -101,14 +113,14 @@ def main(argv):
                           else "identity must be a non-empty \"actor\" or a positive \"issue\"")
                 report.append(f"{where}: exemption without verifiable identity — {detail}")
     except GateError as exc:
-        print(f"EXEMPTIONS ERROR: {exc}", file=sys.stderr)
+        print(_cita(f"EXEMPTIONS ERROR: {exc}"), file=sys.stderr)
         return 2
     if report:
-        print(f"HR-33 FAIL: {len(report)} exemption(s) without verifiable identity")
+        print(_cita(f"HR-33 FAIL: {len(report)} exemption(s) without verifiable identity"))
         for line in report:
-            print(f"  - {line}")
+            print(_cita(f"  - {line}"))
         return 1
-    print("EXEMPTIONS OK: every declared exemption carries a verifiable identity.")
+    print("EXEMPTIONS OK: every declared exemption carries a verifiable identity.")  # sin-cita: informativo
     return 0
 
 

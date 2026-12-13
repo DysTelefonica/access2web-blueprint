@@ -18,6 +18,8 @@ ASSET = Path(__file__).resolve().parent.parent
 CLI_PATH = ASSET.parent / "bin" / "ci-pattern"
 JOB = ASSET / "run_docs_commands.py"
 CONTRACT = ".github/ci-pattern-adoption.json"
+# #1755: todo hallazgo del gate lleva la HR y la ruta delante.
+CITA = "[HR-65 assets/docs-commands/check_docs_commands.py] "
 
 
 def _load(name, path, loader=None):
@@ -178,7 +180,7 @@ class DocsCommandsTests(unittest.TestCase):
             _, out_hallazgo, err_hallazgo = _job(repo)
         self.assertTrue(err_aviso.startswith("AVISO"), err_aviso)
         self.assertEqual(err_hallazgo, "", err_hallazgo)
-        (hallazgo,) = [línea for línea in out_hallazgo.splitlines() if línea.startswith("HR-65:")]
+        (hallazgo,) = [línea for línea in out_hallazgo.splitlines() if línea.startswith(CITA + "HR-65:")]
         self.assertIn("entorno", hallazgo)
 
     def test_con_dry_run_declarado_la_cli_ausente_sigue_siendo_roja(self):
@@ -189,7 +191,7 @@ class DocsCommandsTests(unittest.TestCase):
         self.assertEqual(code, 1, out + err)
         self.assertEqual(_counts(out.splitlines()[0]), {"executed": "0", "parse-only": "1",
                                                         "presence-only": "1"})
-        (hallazgo,) = [línea for línea in out.splitlines() if línea.startswith("HR-65:")]
+        (hallazgo,) = [línea for línea in out.splitlines() if línea.startswith(CITA + "HR-65:")]
         self.assertIn("entorno", hallazgo)
 
     def test_con_executed_verbs_declarados_la_cli_ausente_sigue_siendo_roja(self):
@@ -202,7 +204,7 @@ class DocsCommandsTests(unittest.TestCase):
         self.assertEqual(code, 1, out + err)
         self.assertEqual(_counts(out.splitlines()[0]), {"executed": "1", "parse-only": "0",
                                                         "presence-only": "1"})
-        (hallazgo,) = [línea for línea in out.splitlines() if línea.startswith("HR-65:")]
+        (hallazgo,) = [línea for línea in out.splitlines() if línea.startswith(CITA + "HR-65:")]
         self.assertIn("entorno", hallazgo)
 
     def test_una_cli_que_arranca_y_revienta_sigue_siendo_roja(self):
@@ -263,7 +265,7 @@ class DocsCommandsTests(unittest.TestCase):
 
     def test_el_rechazo_del_parser_sigue_rojo_con_fichero_y_linea(self):
         findings, _ = _run({"README.md": README + "\nOtro: `tool status --bogus`.\n"})
-        self.assertTrue(any(f.startswith("HR-65: README.md:") for f in findings), findings)
+        self.assertTrue(any(f.startswith(CITA + "HR-65: README.md:") for f in findings), findings)
 
     def test_el_rechazo_del_parser_no_se_confunde_con_las_demas_causas(self):
         findings, _ = _run({"README.md": README + "\nOtro: `tool status --bogus`.\n"})
@@ -291,7 +293,7 @@ class DocsCommandsTests(unittest.TestCase):
         self.assertIn("exclude", timeout[0].lower())
         self.assertIn("corrija", rechazo[0].lower())
         for hallazgo in (ausente[0], timeout[0], rechazo[0]):
-            self.assertTrue(hallazgo.startswith("HR-65:"), hallazgo)
+            self.assertTrue(hallazgo.startswith(CITA + "HR-65:"), hallazgo)
         self.assertEqual(len({ausente[0], timeout[0], rechazo[0]}), 3)
 
     def test_anadir_un_comando_a_un_doc_lo_anade_al_corpus_sin_tocar_el_test(self):

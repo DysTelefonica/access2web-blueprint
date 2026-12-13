@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# HARNESS-PROVENANCE: deterministic-quality-harness v2.3 — assets/scripts/cache_consistency.py
+# HARNESS-PROVENANCE: deterministic-quality-harness v2.4.0 — assets/scripts/cache_consistency.py
 """Read-only consistency check for a derived (denormalized) cache (Hard Rule 20).
 
 The consuming repo supplies three reads from one read-only snapshot: the live row keys, the cached

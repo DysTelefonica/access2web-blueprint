@@ -1,4 +1,4 @@
-# HARNESS-PROVENANCE: deterministic-quality-harness v2.3 — assets/tests/test_cache_consistency.py
+# HARNESS-PROVENANCE: deterministic-quality-harness v2.4.0 — assets/tests/test_cache_consistency.py
 """A derived cache is checked against its source derivation for every live row (Hard Rule 20)."""
 
 from __future__ import annotations

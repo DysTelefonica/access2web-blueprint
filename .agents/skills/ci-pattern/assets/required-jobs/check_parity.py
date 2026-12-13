@@ -31,6 +31,18 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-29"
+GATE_RUTA = "assets/required-jobs/check_parity.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 # Sibling module: the policy is validated by the gate's own loader, so the
 # parity check and the gate can never disagree on what a valid policy is.
 # Installed without the sibling gate, the parity check must still fail
@@ -338,19 +350,19 @@ def main(argv: list[str] | None = None) -> int:
         policy = load_policy(args.policy)
         jobs, needs = read_workflow(args.workflow, args.aggregator)
     except GateError as exc:
-        print(f"FAIL fail-closed: {exc}", file=sys.stderr)
+        print(_cita(f"FAIL fail-closed: {exc}"), file=sys.stderr)
         return 1
     external = policy.get("external_jobs") or {}
     problems = parity_mismatches(jobs, needs, policy["required_jobs"], args.aggregator, external)
     problems += external_definition_problems(external, Path(args.workflow).parent)
     if problems:
-        print(f"PARITY: FAIL (aggregator: {args.aggregator})")
-        print("\n".join(f"  {item}" for item in problems))
+        print(_cita(f"PARITY: FAIL (aggregator: {args.aggregator})"))
+        print(_cita("\n".join(f"  {item}" for item in problems)))
         return 1
     print(
         f"PARITY: OK (aggregator: {args.aggregator}; {len(needs)} jobs agree across "
         "the workflow, the aggregator needs and the policy)"
-    )
+    )  # sin-cita: informativo
     return 0
 
 

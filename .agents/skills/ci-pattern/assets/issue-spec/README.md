@@ -32,6 +32,22 @@ la flag y sin red o sin credenciales, el aviso dice que no se pudo comprobar y
 el exit **no** cambia: el modo local no bloquea porque no hay red (el modo
 `pr-event` sigue fallando cerrado, regla 6).
 
+## Exención de PR pequeña (#2101)
+
+En `pr-event`, una PR que no enlaza ninguna issue pasa si cumple las cinco
+condiciones (decisión del dueño, 2026-12-12):
+
+1. el evento es `pull_request` (`GITHUB_EVENT_NAME`);
+2. el diff no toca `app/`, `migration/`, `scripts/`, `ops/` ni `.github/workflows/`,
+   tampoco con el nombre anterior de un renombre;
+3. el diff suma 50 líneas o menos (adiciones + eliminaciones);
+4. la PR no lleva la etiqueta `type:bug`;
+5. el cuerpo tiene texto fuera de comentarios HTML.
+
+Los datos salen de la API (`GET /pulls/{n}` y `GET /pulls/{n}/files`). Si no se
+pueden leer, no hay exención y el gate sale con `2`. Una referencia que resuelve a
+una pull request, o a otro repositorio, sigue siendo hallazgo.
+
 ## Modo CI (`pr-event`)
 
 ```bash

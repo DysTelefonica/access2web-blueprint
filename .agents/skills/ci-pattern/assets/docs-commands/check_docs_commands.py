@@ -40,6 +40,32 @@ import sys
 import tempfile
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-65"
+GATE_RUTA = "assets/docs-commands/check_docs_commands.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
+def _cita_hallazgos(funcion):
+    """#1755: cada hallazgo que devuelve `funcion` cita la HR y la ruta del gate."""
+
+    def con_cita(*args, **kwargs):
+        resultado = funcion(*args, **kwargs)
+        if isinstance(resultado, tuple):  # (hallazgos, resumen): solo los hallazgos citan
+            return ([_cita(hallazgo) for hallazgo in resultado[0]], *resultado[1:])
+        return [_cita(hallazgo) for hallazgo in resultado]
+
+    con_cita.__name__ = funcion.__name__
+    con_cita.__doc__ = funcion.__doc__
+    return con_cita
+
+
 ROOTS = ("README.md", "AGENTS.md", "docs")
 TIMEOUT = 20
 # Claves que admite la declaración `docs_commands` del contrato de adopción
@@ -402,6 +428,7 @@ def _existence(repo, config, spans, excluded):
     return findings, documented
 
 
+@_cita_hallazgos
 def check(repo, config):
     """(hallazgos, resumen por nivel)."""
     repo = Path(repo).resolve()
@@ -421,7 +448,7 @@ def check(repo, config):
         # ausente no oculta ninguna medición y el rojo señalaría un problema del
         # runner donde no hay problema (#1038). Mismo texto y mismo remedio, otro
         # canal: `stderr` con `AVISO`, y el job sale 0.
-        print(f"AVISO: HR-65: {ausente}", file=sys.stderr)
+        print(f"AVISO: HR-65: {ausente}", file=sys.stderr)  # sin-cita: aviso
     elif ausente:
         findings.append(f"HR-65: {ausente}")
     seen = {}

@@ -774,6 +774,146 @@ class PhaseZeroEquivalentTests(unittest.TestCase):
             self.assertIn(field, entry["properties"], field)
 
 
+class PhaseZeroLocalDispositionTests(unittest.TestCase):
+    """#2011: disposición 'local' — artefacto del PROYECTO que no viene del
+    patrón. Motivo obligatorio y sin 'target': no hay destino porque el
+    artefacto no es del patrón."""
+
+    def contract_with_local(self, entry, replace=None):
+        contract = cadete_phase0_contract()
+        inventory = contract["phases"]["0"]["inventory"]
+        if replace:
+            inventory[:] = [e for e in inventory
+                            if e.get("artifact") != replace]
+        inventory.append(entry)
+        return contract
+
+    def test_local_disposition_with_reason_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            contract = self.contract_with_local(
+                {"artifact": ".github/PULL_REQUEST_TEMPLATE.md",
+                 "disposition": "local",
+                 "reason": "plantilla propia del proyecto, no viene del patrón"},
+                replace=".github/PULL_REQUEST_TEMPLATE.md")
+            repo = make_cadete_like_repo(tmp, contract=contract)
+            code, out, err = run_cli(["adoption", "check", "--phase", "0", str(repo)])
+            self.assertEqual(code, 0, out + err)
+
+    def test_local_disposition_without_reason_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            contract = self.contract_with_local(
+                {"artifact": ".github/PULL_REQUEST_TEMPLATE.md",
+                 "disposition": "local"},
+                replace=".github/PULL_REQUEST_TEMPLATE.md")
+            repo = make_cadete_like_repo(tmp, contract=contract)
+            code, _, err = run_cli(["adoption", "check", "--phase", "0", str(repo)])
+            self.assertEqual(code, 1)
+            self.assertIn("reason", err)
+
+    def test_local_disposition_with_target_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            contract = self.contract_with_local(
+                {"artifact": ".github/PULL_REQUEST_TEMPLATE.md",
+                 "disposition": "local",
+                 "reason": "plantilla propia del proyecto",
+                 "target": ".github/PULL_REQUEST_TEMPLATE.md"},
+                replace=".github/PULL_REQUEST_TEMPLATE.md")
+            repo = make_cadete_like_repo(tmp, contract=contract)
+            code, _, err = run_cli(["adoption", "check", "--phase", "0", str(repo)])
+            self.assertEqual(code, 1)
+            self.assertIn("target", err)
+
+    def test_schema_documents_local_disposition(self):
+        schema = json.loads((SKILL_ROOT / "assets" / "adoption"
+                             / "adoption-contract.schema.json").read_text(encoding="utf-8"))
+        entry = schema["$defs"]["inventory_entry"]
+        self.assertIn("local", entry["properties"]["disposition"]["enum"])
+        conditions = [c for c in entry.get("allOf", [])
+                      if c.get("if", {}).get("properties", {})
+                      .get("disposition", {}).get("const") == "local"]
+        self.assertTrue(conditions,
+                        "el esquema no condiciona la disposición 'local'")
+        then = conditions[0]["then"]
+        self.assertIn("reason", then.get("required", []))
+        self.assertIn("target", then.get("not", {}).get("required", []))
+
+
+class NightlyReportModeTests(unittest.TestCase):
+    """#2021: modo nocturno de INFORME sobre los gates de la adopción.
+
+    No cambia qué bloquea una PR: es una medición aparte. La lista de gates
+    la marca el dueño en el contrato y por defecto está VACÍA: sin lista no
+    se ejecuta nada nuevo.
+    """
+
+    def repo_with(self, tmp, contract):
+        repo, _ = make_contract_repo(tmp, contract=contract)
+        return repo
+
+    def test_empty_list_does_not_change_the_pr_verdict(self):
+        # Sin lista (o con lista vacía) el modo no ejecuta nada ni escribe
+        # informe, y el camino de PR da exactamente el mismo veredicto que
+        # con un contrato sin la clave.
+        with tempfile.TemporaryDirectory() as tmp:
+            plain = self.repo_with(tmp, complete_contract(upto=0))
+            plain_code, _, plain_err = run_cli(
+                ["adoption", "check", "--phase", "0", str(plain)])
+        with tempfile.TemporaryDirectory() as tmp:
+            contract = complete_contract(upto=0)
+            contract["nightly_report"] = {
+                "gates": [], "report": "docs/adoption/nightly.md"}
+            repo = self.repo_with(tmp, contract)
+            code, out, err = run_cli(["adoption", "check", "--nightly-report", str(repo)])
+            self.assertEqual(code, 0, out + err)
+            self.assertIn("vacía", out + err)
+            self.assertFalse(
+                (repo / "docs" / "adoption" / "nightly.md").exists(),
+                "con la lista vacía no se escribe ningún informe")
+            pr_code, pr_out, pr_err = run_cli(
+                ["adoption", "check", "--phase", "0", str(repo)])
+            self.assertEqual(pr_code, plain_code)
+            self.assertEqual(pr_err, plain_err)
+
+    def test_gate_in_the_list_is_reported_without_failing_the_pr(self):
+        # Con un gate en la lista, el informe lo recoge y la PR no falla.
+        with tempfile.TemporaryDirectory() as tmp:
+            contract = complete_contract(upto=4)
+            contract["nightly_report"] = {
+                "gates": ["workflow-policy"],
+                "report": "docs/adoption/nightly.md"}
+            repo = self.repo_with(tmp, contract)
+            code, out, err = run_cli(["adoption", "check", "--nightly-report", str(repo)])
+            self.assertEqual(code, 0, out + err)
+            report = repo / "docs" / "adoption" / "nightly.md"
+            self.assertTrue(report.is_file(), "el modo nocturno no escribió el informe")
+            text = report.read_text(encoding="utf-8")
+            self.assertIn("workflow-policy", text)
+            self.assertIn("pass", text)
+            # y el camino de PR sigue en verde
+            pr_code, pr_out, pr_err = run_cli(
+                ["adoption", "check", "--phase", "0", str(repo)])
+            self.assertEqual(pr_code, 0, pr_out + pr_err)
+
+    def test_failing_gate_is_reported_and_told_by_the_exit_code(self):
+        # El modo AVISA de un gate que falla: el informe lo marca y el código
+        # de salida del modo lo dice. La PR no se entera: el camino de PR
+        # sigue en verde (este modo no bloquea ninguna PR).
+        with tempfile.TemporaryDirectory() as tmp:
+            contract = complete_contract(upto=4)
+            contract["nightly_report"] = {
+                "gates": ["runner-binding"],
+                "report": "docs/adoption/nightly.md"}
+            repo = self.repo_with(tmp, contract)
+            code, out, err = run_cli(["adoption", "check", "--nightly-report", str(repo)])
+            self.assertEqual(code, 1, out + err)
+            text = (repo / "docs" / "adoption" / "nightly.md").read_text(encoding="utf-8")
+            self.assertIn("runner-binding", text)
+            self.assertIn("fail", text)
+            pr_code, pr_out, pr_err = run_cli(
+                ["adoption", "check", "--phase", "0", str(repo)])
+            self.assertEqual(pr_code, 0, pr_out + pr_err)
+
+
 class Phase0CatalogTests(unittest.TestCase):
     """#311: el catálogo canónico de la fase 0 es DATO declarado por el
     patrón y representa los artefactos consumer-side (scripts de gate,
@@ -828,8 +968,9 @@ CADETE_HOST_LABELS = [
 class Phase0ExhaustivenessTests(unittest.TestCase):
     """#312: la fase 0 EJECUTA la cobertura del inventario — cada artefacto
     de gobierno escaneado (rutas del catálogo, etiquetas del host vía
-    instantánea declarada, sin red) exige su entrada; una omisión es
-    hallazgo nombrándolo."""
+    instantánea declarada, sin red) se mide contra el inventario. Desde #2011
+    una entrada que falta AVISA (nombrándola) y no bloquea la cadena de
+    adopción."""
 
     def cadete_contract(self, omit=None):
         contract = cadete_phase0_contract()
@@ -855,13 +996,16 @@ class Phase0ExhaustivenessTests(unittest.TestCase):
             self.assertEqual(code, 1, err)
             self.assertIn("host_labels", err)
 
-    def test_phase_zero_omitted_label_is_finding(self):
+    def test_phase_zero_omitted_label_is_notice(self):
+        # #2011: una entrada de inventario que falta AVISA y no bloquea la
+        # cadena de adopción; el aviso nombra la etiqueta que falta.
         with tempfile.TemporaryDirectory() as tmp:
             contract = self.cadete_contract(omit=["label:security"])
             repo = make_cadete_like_repo(tmp, contract=contract)
             self.write_labels_snapshot(repo)
-            code, _, err = run_cli(["adoption", "check", "--phase", "0", str(repo)])
-            self.assertEqual(code, 1, err)
+            code, out, err = run_cli(["adoption", "check", "--phase", "0", str(repo)])
+            self.assertEqual(code, 0, out + err)
+            self.assertIn("AVISO", err)
             self.assertIn("security", err)
 
     def test_phase_zero_all_labels_covered_passes(self):
@@ -872,13 +1016,16 @@ class Phase0ExhaustivenessTests(unittest.TestCase):
             code, out, err = run_cli(["adoption", "check", "--phase", "0", str(repo)])
             self.assertEqual(code, 0, out + err)
 
-    def test_phase_zero_omitted_tree_artifact_is_finding(self):
+    def test_phase_zero_omitted_tree_artifact_is_notice(self):
+        # #2011: un artefacto de gobierno sin entrada de inventario AVISA y no
+        # bloquea; el aviso nombra el artefacto.
         with tempfile.TemporaryDirectory() as tmp:
             contract = self.cadete_contract(omit=[".github/workflows/ci.yml"])
             repo = make_cadete_like_repo(tmp, contract=contract)
             self.write_labels_snapshot(repo)
-            code, _, err = run_cli(["adoption", "check", "--phase", "0", str(repo)])
-            self.assertEqual(code, 1, err)
+            code, out, err = run_cli(["adoption", "check", "--phase", "0", str(repo)])
+            self.assertEqual(code, 0, out + err)
+            self.assertIn("AVISO", err)
             self.assertIn(".github/workflows/ci.yml", err)
 
     def test_phase_zero_gate_inputs_are_self_excluded(self):
@@ -917,15 +1064,20 @@ class ScriptGovernanceByReferenceTests(unittest.TestCase):
             self.assertNotIn("backup.ps1", out + err)
             self.assertNotIn("local-entrypoint.sh", out + err)
 
-    def test_script_referenced_by_workflow_must_be_inventoried(self):
+    def test_script_referenced_by_workflow_is_notice_not_blocking(self):
+        # #2011: un script invocado por el gobierno sigue siendo gobierno y se
+        # NOMBRA, pero su falta de entrada en el inventario avisa y no bloquea
+        # la cadena de adopción; la fase 3 lo sigue exigiendo (allí se
+        # instala el árbol).
         with tempfile.TemporaryDirectory() as tmp:
             repo = make_cadete_like_repo(tmp, contract=cadete_phase0_contract())
             (repo / "scripts" / "ci-check.sh").write_text("#!/bin/sh\n", encoding="utf-8")
             wf = repo / ".github" / "workflows" / "ci.yml"
             wf.write_text(wf.read_text(encoding="utf-8")
                           + "      - run: bash scripts/ci-check.sh\n", encoding="utf-8")
-            code, _, err = run_cli(["adoption", "check", "--phase", "0", str(repo)])
-            self.assertEqual(code, 1, err)
+            code, out, err = run_cli(["adoption", "check", "--phase", "0", str(repo)])
+            self.assertEqual(code, 0, out + err)
+            self.assertIn("AVISO", err)
             self.assertIn("scripts/ci-check.sh", err)
 
     def test_referenced_script_is_canonical_once_inventoried(self):
@@ -1043,6 +1195,36 @@ class Phase3SubstitutionTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("legacy-pr-template", err)
             self.assertIn(".github/pull_request_template.md", err)
+
+    def test_phase_three_blocks_uninventoried_governance_artifact(self):
+        # #2011: la fase 0 avisa de la entrada de inventario que falta, pero la
+        # fase 3 (donde se instala el árbol) sigue exigiéndola.
+        with tempfile.TemporaryDirectory() as tmp:
+            contract = complete_contract(upto=3)
+            repo, _ = make_contract_repo(tmp, contract=contract)
+            seed_evidence(repo, 2)
+            seed_phase3(repo)
+            touch(repo, ".github/workflows/uninventoried.yml", text="on: push\n")
+            code, _, err = run_cli(["adoption", "check", "--phase", "3", str(repo)])
+            self.assertEqual(code, 1)
+            self.assertIn("uninventoried.yml", err)
+
+    def test_local_folder_entry_does_not_silence_governance_below(self):
+        # #2011: una entrada `local` casa solo con la ruta EXACTA. Un artefacto
+        # de carpeta (`.github/`) no puede tapar en las fases 0 y 3 el gobierno
+        # que hay debajo.
+        with tempfile.TemporaryDirectory() as tmp:
+            contract = complete_contract(upto=3)
+            contract["phases"]["0"]["inventory"].append(
+                {"artifact": ".github/", "disposition": "local",
+                 "reason": "artefactos propios del proyecto"})
+            repo, _ = make_contract_repo(tmp, contract=contract)
+            seed_evidence(repo, 3)
+            seed_phase3(repo)
+            touch(repo, ".github/workflows/uninventoried.yml", text="on: push\n")
+            code, _, err = run_cli(["adoption", "check", "--phase", "3", str(repo)])
+            self.assertEqual(code, 1)
+            self.assertIn("uninventoried.yml", err)
 
     def test_full_substitution_is_clean(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -3104,11 +3286,14 @@ class OnlyPhaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo = self.docs_repo(tmp)
             for argv in (["--phase", "5", "--only-phase", "5"],
-                         ["--only-phase", "5", "--all"]):
+                         ["--only-phase", "5", "--all"],
+                         # #2021: el modo nocturno es una cuarta opción
+                         # exclusiva, como las otras tres.
+                         ["--all", "--nightly-report"]):
                 code, out, err = run_cli(["adoption", "check", *argv, str(repo)])
                 self.assertEqual((code, out), (2, ""))
                 self.assertIn("adoption check: exactamente una de --phase N, "
-                              "--only-phase N o --all", err)
+                              "--only-phase N, --all o --nightly-report", err)
 
     def test_only_phase_out_of_range_is_usage_error(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -4801,7 +4986,8 @@ class PhaseZeroWorkflowCommentsTests(unittest.TestCase):
     def test_path_in_run_is_a_governed_artifact(self):
         """#607 S2 (regresión negativa): una ruta invocada en ``run:`` SÍ
         exige entrada de inventario. El fix no debe debilitar este caso
-        ni eliminar el hallazgo que ya era correcto."""
+        ni eliminar el AVISO que ya era correcto (#2011: avisa y no
+        bloquea; la fase 3 lo sigue exigiendo)."""
         repo = self._build_repo(
             workflow_body=(
                 "name: ci\n"
@@ -4821,10 +5007,14 @@ class PhaseZeroWorkflowCommentsTests(unittest.TestCase):
             "scripts/coverage-ratchet.sh", joined,
             f"la fase 0 debe exigir scripts/coverage-ratchet.sh cuando "
             f"aparece en run:; salida del CLI:\n{joined}")
+        self.assertIn(
+            "AVISO", joined,
+            f"la fase 0 avisa de la entrada de inventario que falta; "
+            f"salida del CLI:\n{joined}")
         self.assertEqual(
-            code, 1,
-            f"fase 0 sigue exigiendo paths referenciados en run: "
-            f"(regresión negativa del fix #607); salida del CLI:\n{joined}")
+            code, 0,
+            f"la fase 0 avisa y no bloquea por una entrada de inventario que "
+            f"falta (#2011); salida del CLI:\n{joined}")
 
 
 HR44_LINE = "Los fragmentos de `changelog.d/` se consolidan en el PR de release"

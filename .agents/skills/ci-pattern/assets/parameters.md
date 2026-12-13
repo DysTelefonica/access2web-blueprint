@@ -220,7 +220,7 @@ cualquier `-postmerge` en un workflow con evento de PR o con `schedule`— es ha
 
 El consumer declara en `.github/host-contract.json` la clave opcional `advisory_checks`: una
 lista de patrones de nombre (globs) de los check runs que **no** bloquean el merge. La leen
-`safe_merge.py` y `wait_ci.py` (y el merge gobernado) desde el contrato del consumer; sin la
+`wait_ci.py` y el merge gobernado desde el contrato del consumer; sin la
 clave no hay advisory y el comportamiento es el de siempre. Un check **requerido** nunca queda
 tapado por un patrón: si su nombre está en los requeridos, sigue bloqueando. Forma admitida:
 una lista de globs no vacíos; cualquier otra forma falla cerrado (exit 2). Referencia:

@@ -21,6 +21,8 @@ REPO = "DysTelefonica/example"
 OFF = ("chain_context", "issue_links", "closure_tests", "docs_evidence", "budget",
        "commits", "ai_disclosure", "commit_identity", "deleted_tests")
 STDERR = f"PR-CONTRACT: apagadas por política: {', '.join(OFF)}\n"
+# #1755: los hallazgos que bloquean llevan la HR y la ruta del gate delante.
+CITA = "[HR-54.1 assets/pr-contract/check_pr_contract.py] "
 OK = "PR-CONTRACT OK: PR #7 (opened) sin hallazgos.\n"
 # Línea real de team-skills#1614 (cuerpo, línea 3), que cerró #1592 al fusionarse.
 LINE_1614 = (
@@ -101,8 +103,8 @@ class RefsAndClosingContradictionTests(unittest.TestCase):
         done = run_gate(f"Refs #1592\n\n{LINE_1614}\n\n- Changelog fragment.\n")
 
         self.assertEqual(done.stdout, (
-            "FAIL: contrato de PR con 1 hallazgo(s):\n"
-            f"  ✗ HR-7: el cuerpo dice `Refs #1592` y la línea «{LINE_1614}» cierra #1592 "
+            f"{CITA}FAIL: contrato de PR con 1 hallazgo(s):\n"
+            f"{CITA}  ✗ HR-7: el cuerpo dice `Refs #1592` y la línea «{LINE_1614}» cierra #1592 "
             "al fusionar el PR: es contradictorio. Quite la palabra de cierre o el "
             "`Refs #1592`.\n"))
         self.assertEqual(done.stderr, STDERR)
@@ -120,8 +122,8 @@ class RefsAndClosingContradictionTests(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         # El aviso de `chain:partial` también sale por stdout: se fija el bloque FAIL.
         self.assertTrue(done.stdout.endswith(
-            "FAIL: contrato de PR con 1 hallazgo(s):\n"
-            f"  ✗ HR-7: el cuerpo dice `Refs #1376` y la línea «{line}» cerraría #1376 "
+            f"{CITA}FAIL: contrato de PR con 1 hallazgo(s):\n"
+            f"{CITA}  ✗ HR-7: el cuerpo dice `Refs #1376` y la línea «{line}» cerraría #1376 "
             "al fusionar este PR: es contradictorio. La línea describe la punta de la "
             "cadena (el PR #1380), así que la palabra de cierre está de más: quítela de "
             "esa línea y describa la punta sin ella (por ejemplo `PR-N (la punta)`; la "
@@ -154,8 +156,8 @@ class RefsAndClosingContradictionTests(unittest.TestCase):
             with self.subTest(keyword=keyword):
                 done = run_gate(f"Refs #12\n\n{line}\n")
                 self.assertEqual(done.stdout, (
-                    "FAIL: contrato de PR con 1 hallazgo(s):\n"
-                    f"  ✗ HR-7: el cuerpo dice `Refs #12` y la línea «{line}» cierra #12 "
+                    f"{CITA}FAIL: contrato de PR con 1 hallazgo(s):\n"
+                    f"{CITA}  ✗ HR-7: el cuerpo dice `Refs #12` y la línea «{line}» cierra #12 "
                     "al fusionar el PR: es contradictorio. Quite la palabra de cierre o el "
                     "`Refs #12`.\n"))
                 self.assertEqual(done.returncode, 1)
@@ -170,8 +172,8 @@ class RefsAndClosingContradictionTests(unittest.TestCase):
         done = run_gate("Refs #4039\n\nIt does not close #4039\n")
 
         self.assertEqual(done.stdout, (
-            "FAIL: contrato de PR con 1 hallazgo(s):\n"
-            "  ✗ HR-7: el cuerpo dice `Refs #4039` y la línea «It does not close #4039» "
+            f"{CITA}FAIL: contrato de PR con 1 hallazgo(s):\n"
+            f"{CITA}  ✗ HR-7: el cuerpo dice `Refs #4039` y la línea «It does not close #4039» "
             "cierra #4039 al fusionar el PR: es contradictorio. Quite la palabra de "
             "cierre o el `Refs #4039`.\n"))
         self.assertEqual(done.stderr, STDERR)

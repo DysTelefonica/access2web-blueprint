@@ -36,6 +36,18 @@ import re
 import sys
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-61"
+GATE_RUTA = "assets/runner-profile/check_runner_profile.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 HOSTED_IMAGE = re.compile(r"^(ubuntu|windows|macos)(-[\w.@+-]+)?$")
 
 
@@ -265,13 +277,13 @@ def main(argv) -> int:
     repo_arg = argv[1] if len(argv) > 1 else "."
     repo = Path(repo_arg)
     if not repo.is_dir():
-        print(f"ERROR: repo inexistente: {repo}", file=sys.stderr)
+        print(_cita(f"ERROR: repo inexistente: {repo}"), file=sys.stderr)
         return 2
     try:
         params = load_params(repo)
         profile = profile_of(params)
         if profile == "hosted":
-            print("PERFIL: hosted — gate inocuo (default P51 no declarado)")
+            print("PERFIL: hosted — gate inocuo (default P51 no declarado)")  # sin-cita: informativo
             return 0
         pool_labels = pool_of(params)
         if not pool_labels:
@@ -290,12 +302,12 @@ def main(argv) -> int:
             governed += 1
             findings.extend(own)
         print(f"PERFIL: self-hosted | pool: {pool_labels} | "
-              f"workflows gobernados: {governed} | hallazgos: {len(findings)}")
+              f"workflows gobernados: {governed} | hallazgos: {len(findings)}")  # sin-cita: informativo
         for line in findings:
-            print(line)
+            print(_cita(line))
         return 1 if findings else 0
     except EntradaInvalida as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+        print(_cita(f"ERROR: {exc}"), file=sys.stderr)
         return 2
 
 

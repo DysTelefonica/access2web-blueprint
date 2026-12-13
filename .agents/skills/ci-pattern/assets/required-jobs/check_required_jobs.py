@@ -72,6 +72,18 @@ import json
 import sys
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-29"
+GATE_RUTA = "assets/required-jobs/check_required_jobs.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 SUCCESS = "success"
 SKIPPED = "skipped"
 #: Conclusions that name a cause, not a consequence (#1208). ``timed_out`` and
@@ -969,9 +981,10 @@ def main(argv: list[str] | None = None) -> int:
         report = evaluate(needs, policy, args.event, base, outputs,
                           annotations=annotations, run_attempt=args.run_attempt)
     except GateError as exc:
-        print(f"FAIL fail-closed: {exc}", file=sys.stderr)
+        print(_cita(f"FAIL fail-closed: {exc}"), file=sys.stderr)
         return 1
-    print(render(report))
+    veredicto = render(report)
+    print(veredicto if report["passed"] else _cita(veredicto))
     return 0 if report["passed"] else 1
 
 

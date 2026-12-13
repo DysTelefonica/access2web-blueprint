@@ -32,6 +32,18 @@ import re
 import subprocess
 import sys
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-19"
+GATE_RUTA = "assets/release-gate/check_release_tag.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 SEMVER = re.compile(r"^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 
 
@@ -115,15 +127,15 @@ def main(argv):
                 report.append(f"HR-19 version is not greater than the last semver tag "
                               f"v{last[0]}.{last[1]}.{last[2]} — a release always bumps")
     except GateError as exc:
-        print(f"RELEASE-GATE ERROR: {exc}", file=sys.stderr)
+        print(_cita(f"RELEASE-GATE ERROR: {exc}"), file=sys.stderr)
         return 2
     if report:
-        print(f"RELEASE-GATE FAIL: {len(report)} finding(s) on tag {args.tag!r}")
+        print(_cita(f"RELEASE-GATE FAIL: {len(report)} finding(s) on tag {args.tag!r}"))
         for line in report:
-            print(f"  - {line}")
+            print(_cita(f"  - {line}"))
         return 1
     print(f"RELEASE OK: tag {args.tag!r} is annotated semver, greater than the last "
-          f"release, and reachable from {args.default_branch!r}.")
+          f"release, and reachable from {args.default_branch!r}.")  # sin-cita: informativo
     return 0
 
 

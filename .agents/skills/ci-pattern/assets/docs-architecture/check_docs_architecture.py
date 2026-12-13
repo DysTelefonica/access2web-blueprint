@@ -24,6 +24,18 @@ import re
 import sys
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-68"
+GATE_RUTA = "assets/docs-architecture/check_docs_architecture.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 BLOCK_INFO = "architecture"
 TREE_HEADING = "árbol de módulos"
 _HEADING_RE = re.compile(r"^#{1,6}\s+(?:\d+\.\s+)?(.*?)\s*#*\s*$")
@@ -332,25 +344,25 @@ def main(argv: list[str]) -> int:
     _pin_output_encoding()
     args = _build_parser().parse_args(argv[1:])
     if not args.code_root or not args.code_glob or len(args.code_root) != len(args.code_glob):
-        print("FAIL input: --code-root y --code-glob son obligatorios y van por pares", file=sys.stderr)
+        print(_cita("FAIL input: --code-root y --code-glob son obligatorios y van por pares"), file=sys.stderr)
         return 2
     roots = list(zip(args.code_root, args.code_glob, strict=True))
     if args.write_config:
         problems = write_config(Path(args.repo), args.doc, args.linter_config or ".importlinter",
                                 args.stack, roots)
         for problem in problems:
-            print(f"FAIL architecture: {problem}", file=sys.stderr)
+            print(_cita(f"FAIL architecture: {problem}"), file=sys.stderr)
         return 1 if problems else 0
     try:
         findings = check_architecture(Path(args.repo), args.doc, roots, args.linter_config, args.stack)
     except FileNotFoundError as exc:
-        print(f"FAIL input: {exc}", file=sys.stderr)
+        print(_cita(f"FAIL input: {exc}"), file=sys.stderr)
         return 2
     for finding in findings:
-        print(f"FAIL architecture: {finding}", file=sys.stderr)
+        print(_cita(f"FAIL architecture: {finding}"), file=sys.stderr)
     if findings:
         return 1
-    print(f"docs-architecture: OK ({args.doc}, {len(roots)} code-root(s))")
+    print(f"docs-architecture: OK ({args.doc}, {len(roots)} code-root(s))")  # sin-cita: informativo
     return 0
 
 

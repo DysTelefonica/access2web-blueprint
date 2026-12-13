@@ -22,6 +22,18 @@ import re
 import sys
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-21"
+GATE_RUTA = "assets/gate-liveness/check_gate_liveness.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 _KW_FCL = frozenset(["gate","block","require","verify","check","security","e2e",
     "deploy","release","publish","health","smoke","production","test"])
 _KW_LIV = frozenset(["liveness","liveness_threshold","alert_after","stale_threshold",
@@ -160,35 +172,35 @@ def main() -> int:
 
     required, policy_error = _required_jobs(a.repo)
     if policy_error is not None:
-        print(f"INVALID: política required_jobs no legible en {a.repo}: {policy_error}")
+        print(_cita(f"INVALID: política required_jobs no legible en {a.repo}: {policy_error}"))
         return 2
     defined = _defined_jobs(a.repo) if required else set()
     uninvoked = [n for n in required if n not in defined]
 
     gates = _detect_gates(a.repo)
     if not gates and not uninvoked:
-        print(f"SKIP: no se detectaron gates fail-closed en {a.repo}")
+        print(f"SKIP: no se detectaron gates fail-closed en {a.repo}")  # sin-cita: informativo
         return 2
 
     if uninvoked:
-        print(f"FINDING: {len(uninvoked)} gate(s) declarado(s) en required_jobs "
-              "que ningún workflow invoca.")
+        print(_cita(f"FINDING: {len(uninvoked)} gate(s) declarado(s) en required_jobs "
+              "que ningún workflow invoca."))
         for name in uninvoked:
-            print(f"  - {name} (required_jobs) sin job en .github/workflows")
+            print(_cita(f"  - {name} (required_jobs) sin job en .github/workflows"))
         return 1
 
     if not _has_liveness(a.repo):
-        print(f"FINDING: {len(gates)} gate(s) fail-closed sin umbral de aviso "
-              f"(F3, #396, HR-3).")
+        print(_cita(f"FINDING: {len(gates)} gate(s) fail-closed sin umbral de aviso "
+              f"(F3, #396, HR-3)."))
         for g in gates:
-            print(f"  - {g['name']} en {g['workflow']}")
-        print(f"  Umbral configurado: {a.threshold} horas.")
-        print("  SoluciÃ³n: configurar aviso externo (issue, correo, webhook).")
+            print(_cita(f"  - {g['name']} en {g['workflow']}"))
+        print(_cita(f"  Umbral configurado: {a.threshold} horas."))
+        print(_cita("  SoluciÃ³n: configurar aviso externo (issue, correo, webhook)."))
         return 1
 
-    print(f"OK: {len(gates)} gate(s) fail-closed detectados, liveness configurado.")
+    print(f"OK: {len(gates)} gate(s) fail-closed detectados, liveness configurado.")  # sin-cita: informativo
     for g in gates:
-        print(f"  - {g['name']} en {g['workflow']} (umbral: {a.threshold}h)")
+        print(f"  - {g['name']} en {g['workflow']} (umbral: {a.threshold}h)")  # sin-cita: informativo
     return 0
 
 

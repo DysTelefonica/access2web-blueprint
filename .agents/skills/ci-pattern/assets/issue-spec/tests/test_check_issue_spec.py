@@ -11,8 +11,10 @@ obligatorias del cuerpo de la issue. El gate comprueba que la PR enlace una
 issue del repositorio.
 """
 
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -246,6 +248,122 @@ class RemoteRuleTests(unittest.TestCase):
         violations = validate_remote("sin enlace\n", "team/skills", fetch)
         self.assertEqual(len(violations), 1)
         self.assertIn("depends-on", violations[0])
+
+
+class PullRequestReferenceMessageTests(unittest.TestCase):
+    """#2056: el mensaje dice en claro que #N es una PR y que hay que enlazar la issue."""
+
+    def test_message_says_the_number_is_a_pull_request_and_asks_for_the_issue(self):
+        def fetch(number):
+            return {"number": number, "pull_request": {"url": "x"}}
+        violations = validate_remote("Refs #5922\n", "team/skills", fetch)
+        self.assertEqual(len(violations), 1)
+        self.assertIn("#5922 es una pull request, no una issue", violations[0])
+        self.assertIn("enlace la issue que resuelve esta PR", violations[0])
+        self.assertIn("depends-on", violations[0])
+
+
+# --------------------------------------------------------------------------------------------
+# #2101: una PR pequeña, sin superficies sensibles y con cuerpo explicativo no
+# necesita issue. Cinco condiciones; la API ilegible falla cerrado (exit 2).
+# --------------------------------------------------------------------------------------------
+
+
+def _small_pull(body="Corrige una errata del README.", additions=3, deletions=2, labels=()):
+    return {"number": 7, "body": body, "additions": additions, "deletions": deletions,
+            "labels": [{"name": n} for n in labels]}
+
+
+def _files(*names, previous=None):
+    out = [{"filename": n} for n in names]
+    if previous:
+        out[0]["previous_filename"] = previous
+    return out
+
+
+class SmallPrExemptionTests(unittest.TestCase):
+    def _run(self, pull, files=None, event_name="pull_request", files_error=False):
+        payload = _pr_payload("cuerpo del payload", labels=[])
+
+        def files_fetcher(repo, number):
+            if files_error:
+                raise _ApiDownError("files down")
+            return files if files is not None else _files("README.md")
+
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = check_issue_spec.pr_event(
+                payload, body_fetcher=lambda repo, n: pull,
+                issue_fetcher=lambda n: plain_issue(),
+                files_fetcher=files_fetcher, event_name=event_name)
+        return rc, out.getvalue(), err.getvalue()
+
+    def assert_canonical_failure(self, rc, err):
+        self.assertEqual(rc, 1, err)
+        self.assertIn("el cuerpo no enlaza ninguna issue", err)
+
+    def test_small_pr_meeting_all_five_conditions_passes_without_issue(self):
+        rc, out, err = self._run(_small_pull())
+        self.assertEqual(rc, 0, err)
+        self.assertIn("exenta del enlace a issue (#2101)", out)
+
+    def test_event_other_than_pull_request_is_not_exempt(self):
+        rc, _, err = self._run(_small_pull(), event_name="pull_request_target")
+        self.assert_canonical_failure(rc, err)
+
+    def test_sensitive_surface_is_not_exempt(self):
+        for path in ("app/routes.py", "migration/001_x.sql", "scripts/x.sh", "ops/x.yml",
+                     ".github/workflows/ci.yml"):
+            with self.subTest(path=path):
+                rc, _, err = self._run(_small_pull(), files=_files(path))
+                self.assert_canonical_failure(rc, err)
+
+    def test_rename_out_of_a_sensitive_surface_is_not_exempt(self):
+        rc, _, err = self._run(_small_pull(), files=_files("docs/x.sh", previous="scripts/x.sh"))
+        self.assert_canonical_failure(rc, err)
+
+    def test_more_than_fifty_lines_is_not_exempt(self):
+        rc, _, err = self._run(_small_pull(additions=30, deletions=21))
+        self.assert_canonical_failure(rc, err)
+
+    def test_exactly_fifty_lines_is_exempt(self):
+        rc, _, err = self._run(_small_pull(additions=30, deletions=20))
+        self.assertEqual(rc, 0, err)
+
+    def test_type_bug_label_is_not_exempt(self):
+        rc, _, err = self._run(_small_pull(labels=("type:bug",)))
+        self.assert_canonical_failure(rc, err)
+
+    def test_body_without_real_text_is_not_exempt(self):
+        for body in ("", "   \n\t", "<!-- plantilla -->\n  <!--\notra -->\n"):
+            with self.subTest(body=body):
+                rc, _, err = self._run(_small_pull(body=body))
+                self.assert_canonical_failure(rc, err)
+
+    def test_unreadable_files_api_fails_closed_without_exemption(self):
+        rc, out, err = self._run(_small_pull(), files_error=True)
+        self.assertEqual(rc, 2, err)
+        self.assertIn("no se pudo comprobar la exención", err)
+        self.assertNotIn("exenta", out)
+
+    def test_pull_data_without_line_counts_is_not_exempt(self):
+        pull = _small_pull()
+        del pull["additions"]
+        rc, _, err = self._run(pull)
+        self.assert_canonical_failure(rc, err)
+
+    def test_other_canonical_failure_is_not_masked(self):
+        def fetch(number):
+            return {"number": number, "pull_request": {"url": "x"}}
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = check_issue_spec.pr_event(
+                _pr_payload("x", labels=[]),
+                body_fetcher=lambda repo, n: _small_pull(body="Refs #5922 corrige algo."),
+                issue_fetcher=fetch, files_fetcher=lambda repo, n: _files("README.md"),
+                event_name="pull_request")
+        self.assertEqual(rc, 1)
+        self.assertIn("es una pull request", err.getvalue())
 
 
 class PrEventInvalidInputTests(unittest.TestCase):
@@ -583,7 +701,7 @@ class LocalReferenceCheckTests(unittest.TestCase):
         self.server.routes[self.ISSUE] = [(200, {"number": 12, "pull_request": {"url": "x"}})]
         p = self._run("Refs #12\n", "--check-references")
         self.assertEqual(p.returncode, 1, p.stderr)
-        self.assertIn("resuelve a una pull request", p.stderr)
+        self.assertIn("es una pull request, no una issue", p.stderr)
         self.assertIn("depends-on", p.stderr)
 
     def test_a_reference_to_an_issue_passes(self):

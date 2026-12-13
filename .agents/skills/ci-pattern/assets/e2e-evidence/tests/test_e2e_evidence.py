@@ -128,6 +128,54 @@ class E2eEvidenceGateTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertIn("sin flujo e2e", proc.stderr)
 
+    # --- #2060: un e2e ya presente que declara la ruta la cubre ---
+
+    def _existing_flow(self, covers: str) -> None:
+        git(self.repo, "checkout", "-q", "main")
+        add_commit(self.repo, {"tests/e2e_ci/home.spec.ts":
+                               f"// e2e-covers: {covers}\ntest('home', () => {{}});\n"},
+                   "flujo existente")
+        git(self.repo, "checkout", "-q", "-B", "feature")
+
+    def test_existing_e2e_declaring_the_path_covers_it(self) -> None:
+        self._existing_flow("app/pages/Home.tsx")
+        add_commit(self.repo, {"app/pages/Home.tsx": "// cambio de UI\n"}, "ui change")
+        proc = run_gate(self.repo, "--head", "HEAD")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("cubiertos por flujo(s) e2e existente(s): tests/e2e_ci/home.spec.ts",
+                      proc.stdout)
+
+    def test_existing_e2e_declaration_accepts_a_glob(self) -> None:
+        self._existing_flow("app/pages/**")
+        add_commit(self.repo, {"app/pages/Home.tsx": "// cambio de UI\n"}, "ui change")
+        proc = run_gate(self.repo, "--head", "HEAD")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    def test_existing_e2e_covering_another_path_does_not_count(self) -> None:
+        self._existing_flow("app/pages/Other.tsx")
+        add_commit(self.repo, {"app/pages/Home.tsx": "// cambio de UI\n"}, "ui change")
+        proc = run_gate(self.repo, "--head", "HEAD")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("sin cubrir: app/pages/Home.tsx", proc.stderr)
+        self.assertIn("e2e-covers:", proc.stderr)
+
+    def test_partial_coverage_by_existing_e2e_is_red(self) -> None:
+        self._existing_flow("app/pages/Home.tsx")
+        add_commit(self.repo, {"app/pages/Home.tsx": "// cambio\n",
+                               "app/pages/Admin.tsx": "export const A = 1;\n"}, "ui change")
+        proc = run_gate(self.repo, "--head", "HEAD")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("sin cubrir: app/pages/Admin.tsx", proc.stderr)
+        self.assertNotIn("Home.tsx", proc.stderr)
+
+    def test_declaration_outside_the_e2e_pattern_does_not_count(self) -> None:
+        git(self.repo, "checkout", "-q", "main")
+        add_commit(self.repo, {"tests/e2e_ci/notes.md": "e2e-covers: app/**\n"}, "nota")
+        git(self.repo, "checkout", "-q", "-B", "feature")
+        add_commit(self.repo, {"app/pages/Home.tsx": "// cambio de UI\n"}, "ui change")
+        proc = run_gate(self.repo, "--head", "HEAD")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+
     def test_ui_with_added_e2e_is_green(self) -> None:
         add_commit(self.repo, {
             "app/pages/Home.tsx": "// cambio de UI\n",

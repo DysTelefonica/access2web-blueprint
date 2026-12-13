@@ -75,11 +75,15 @@ SURFACES = [
 ]
 
 
+# Cada hallazgo sale con la cita de su HR y la ruta del gate (#1755).
+CITA = "[HR-78 assets/ci-images/check_ci_images_pinned.py] "
+
+
 @pytest.mark.parametrize("body, finding", SURFACES)
 def test_superficie_sin_digest_es_hallazgo(tmp_path, body, finding):
     res = run(tmp_path, ON, job(body))
     assert res.returncode == 1
-    assert f"IMAGEN-SIN-DIGEST ci.yml:build:{finding}" in res.stdout.splitlines()
+    assert f"{CITA}IMAGEN-SIN-DIGEST ci.yml:build:{finding}" in res.stdout.splitlines()
 
 
 def test_etiqueta_que_construye_el_workflow_no_es_hallazgo(tmp_path):
@@ -152,10 +156,10 @@ def test_excepciones_declaradas(tmp_path):
     assert res.returncode == 0 and "EXCEPCION" not in res.stdout, res.stdout
     res = run(tmp_path, ON + 'P57_ci_image_exceptions:\n  "alpine:3.20": ""\n', job(CONTAINER))
     assert res.returncode == 1
-    assert "EXCEPCION-SIN-MOTIVO alpine:3.20" in res.stdout.splitlines()
+    assert f"{CITA}EXCEPCION-SIN-MOTIVO alpine:3.20" in res.stdout.splitlines()
     res = run(tmp_path, ON + 'P57_ci_image_exceptions:\n  "ghcr.io/x/old:1": motivo\n', job(ECHO))
     assert res.returncode == 1
-    assert "EXCEPCION-OBSOLETA ghcr.io/x/old:1" in res.stdout.splitlines()
+    assert f"{CITA}EXCEPCION-OBSOLETA ghcr.io/x/old:1" in res.stdout.splitlines()
 
 
 def test_referencia_no_literal_es_no_verificada(tmp_path):

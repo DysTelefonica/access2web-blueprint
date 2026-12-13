@@ -84,7 +84,7 @@ on ``github.ref`` that is false for every run on ``refs/heads/main`` (for exampl
 for a word (#1600): ``||`` with a constant, functions and other contexts are refused. A literal
 ``true`` and any other expression are refused (#978): a run cancelled after its jobs exist leaves a cancelled required check on the
 head SHA. The merge gates skip that cancelled check when a twin of the same name exists on the
-SHA (``safe_merge`` and ``check_push_compliance``, #1591/#1598), so the ref-based form cancels
+SHA (``check_governed_merge`` and ``check_push_compliance``, #1591/#1598), so the ref-based form cancels
 superseded runs off ``main`` without blocking the merge.
 
 A workflow that runs on a push to the base branch, on a schedule or on a manual dispatch is judged
@@ -123,6 +123,18 @@ import shlex
 import sys
 from pathlib import Path
 from typing import NamedTuple
+
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-3"
+GATE_RUTA = "assets/workflow-policy/check_workflow_policy.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
 
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
 DOCKER_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -953,7 +965,7 @@ def cancel_in_progress_findings(wf: str, doc: dict, base_branch: str = "main") -
     ref-based form must be false on `refs/heads/<base_branch>` (`--base-branch`).
 
     #1598: an expression on the ref (`${{ github.ref != 'refs/heads/main' }}`) is accepted too.
-    It can cancel a run of the same SHA, but the merge gates (`safe_merge`,
+    It can cancel a run of the same SHA, but the merge gates (`check_governed_merge`,
     `check_push_compliance`) let the newest non-cancelled check run of a name decide, so the
     cancelled twin no longer blocks; a cancelled check with no twin still blocks.
 
@@ -1362,8 +1374,8 @@ def check_state_dependent_gates(workflows: list[tuple[str, dict]], data: dict,
     la lista vacia es declaracion valida.
     """
     if "state_dependent_gates" not in data:
-        print("HR-39: state_dependent_gates no declarado en el policy file; "
-              "la regla todavia no se exige (se activa al declararse).",
+        print(_cita("HR-39: state_dependent_gates no declarado en el policy file; "
+              "la regla todavia no se exige (se activa al declararse)."),
               file=sys.stderr)
         return
     entries = data["state_dependent_gates"]
@@ -1647,7 +1659,7 @@ def main(argv):
         declared = load_declared_checks(args.host_contract) if args.host_contract else None
         docs = [(w, parse_workflow(Path(w).read_text(encoding="utf-8"), w)) for w in args.workflow]
     except (InvalidInput, OSError) as exc:
-        print(f"WORKFLOW-POLICY ERROR: {exc}", file=sys.stderr)
+        print(_cita(f"WORKFLOW-POLICY ERROR: {exc}"), file=sys.stderr)
         return 2
     findings, seen, published = [], set(), set()
     contract = host_contract(declared, docs)
@@ -1674,15 +1686,15 @@ def main(argv):
         check_state_dependent_gates(docs, data, findings)
         check_instance_isolated_groups(docs, findings)
     except InvalidInput as exc:
-        print(f"WORKFLOW-POLICY ERROR: {exc}", file=sys.stderr)
+        print(_cita(f"WORKFLOW-POLICY ERROR: {exc}"), file=sys.stderr)
         return 2
     if findings:
-        print(f"WORKFLOW-POLICY FAIL: {len(findings)} finding(s)")
+        print(_cita(f"WORKFLOW-POLICY FAIL: {len(findings)} finding(s)"))
         for f in findings:
-            print(f"  - {f}")
+            print(_cita(f"  - {f}"))
         return 1
     print(f"WORKFLOW-POLICY OK: {len(docs)} workflow(s), {len(seen)} required job(s) "
-          "checked; no findings.")
+          "checked; no findings.")  # sin-cita: informativo
     return 0
 
 
