@@ -3,7 +3,7 @@
 Una ficha por aplicación con lo que está certificado, lo que falta, qué script se aplica, dónde y en qué orden, y qué **no** hacer todavía. La mantiene al día la sesión de saneamiento (blueprint). Cada certificación, despliegue, ejecución de script o respuesta a la sesión de una aplicación actualiza su ficha y esta tabla el mismo día.
 
 - Plantilla: [plantilla.md](plantilla.md).
-- Coordinaciones abiertas: [conversión de `TbUsuariosAplicaciones.ID` (Lanzadera#66)](coordinacion-lanzadera-66.md).
+- Coordinaciones cerradas: [conversión de `TbUsuariosAplicaciones.ID` (Lanzadera#66)](coordinacion-lanzadera-66.md), cerrada el 2026-12-14 en producción y PRUEBAS.
 - Reglas comunes:
   - La D1 certifica el **código** contra el esquema del ensayo PostgreSQL, no el fichero de producción.
   - Un cambio de estructura en producción viaja como un script PS 5.1 dentro de la release, que ejecuta el propietario (`docs/07-migracion/hallazgos-saneamiento.md`, regla (c)).
@@ -13,8 +13,8 @@ Una ficha por aplicación con lo que está certificado, lo que falta, qué scrip
 
 | Aplicación | Estado | Producción | D1 | Bloqueo o reserva | Próximo paso |
 |---|---|---|---|---|---|
-| [Lanzadera](lanzadera.md) | certificada | 2026-023 (rc `0158a7c`) | v6 | Lanzadera#66 aplicado en producción; faltan la prueba de humo y PRUEBAS | Prueba de humo; igualar PRUEBAS |
-| [Expedientes](expedientes.md) | certificada | 2026-012 (`ca83fc1`) | v5 definitiva + D1 ampliada (Expedientes#368) | — | Prueba de humo; publicar en PRUEBAS |
+| [Lanzadera](lanzadera.md) | certificada | 2026-023 (rc `0158a7c`) | v6 | — | Lanzadera#77 (próximo ciclo) |
+| [Expedientes](expedientes.md) | certificada | 2026-012 (`ca83fc1`) | v5 definitiva + D1 ampliada (Expedientes#368) | — | Evidencia de la prueba de humo en producción; cerrar Expedientes#368 |
 | [Solicitudes HPS](solicitudes-hps.md) | certificada | 2026-003 (`c8c61308`) | v5 sobre `746b51c` | — | Limpieza opcional #11 → #16, si la quiere el propietario |
 | [HPS](hps.md) | certificada | 2026-005 (sin verificar) | v5 sobre `c6928b9` | Publicar 2026-006 exige antes `Deploy-HpsProduccion.ps1` sobre `HPST.accdb` | Publicar 2026-006 con su script |
 | [Seguridad](seguridad.md) | en certificación | sin verificar | sin veredicto | Falta la pasada contra `a2w_seguridad` | Pasada D1 en PG |
