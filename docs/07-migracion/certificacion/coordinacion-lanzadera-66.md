@@ -1,0 +1,57 @@
+# Coordinación · conversión de `TbUsuariosAplicaciones.ID` a autonumérico (Lanzadera#66)
+
+> **Coordina:** sesión de saneamiento (blueprint), por encargo del propietario (2026-12-14).
+> **Estado al 2026-12-14:** bloqueado por Expedientes#368. Lanzadera está lista. **Ningún entorno está listo para aplicar el script.**
+
+## Regla
+
+Primero todos los escritores tienen que tolerar el autonumérico y estar desplegados; solo después se convierte la columna (Lanzadera#66; mismo patrón que access2web-blueprint#1741, `docs/07-migracion/fase-1/plan-aplicacion.md:78-84`). Escriben en la tabla **Lanzadera** y **Expedientes**. Las demás aplicaciones solo la leen (Lanzadera#66; inventario del 2026-12-14; HPS_SOLICITUDES lo confirmó con `git grep` sobre su tag 2026-003).
+
+## Situación de partida
+
+| Pieza | Estado | Fuente |
+|---|---|---|
+| Lanzadera 2026-023.rc1 (`1349ecd`) | Certificada (criterios v6). `Usuario.Registrar` usa `AltaConID`. | Lanzadera#66, issuecomment-7622998961 |
+| `Deploy-2026-023-Backend.ps1` | Hace #24 (cuarentena de 10 tablas), `ID` Integer→Long y Long→Autonumérico. Simulación en PRUEBAS el 2026-12-14: #24 ya hecho, 2 cambios pendientes, errores=0. **No aplicado.** | sesión Lanzadera, 2026-12-14 |
+| `Deploy-2026-013-Backend.ps1` (#34/#28/#68) | Aplicado en producción. **En PRUEBAS NO está aplicado**: la simulación del 2026-12-14 dio 17 objetos por cambiar, 0 hechos y 0 errores (#34: cuarentena de 13 tablas, incluida `tbUsuarios`; #28: `TbAplicaciones.IDAplicacion` a autonumérico; #68: columna `RecibeInformeBrass` y 2 altas en `TbUsuariosAplicacionesTareas`). | simulación del propietario, 2026-12-14 |
+| Expedientes en producción | 2026-011 (`b570d3a`): `SiguienteId` Max+1 e `ID_MAXIMO = 32767` (`modUsuarioRegistradoHelper.bas:37`, `:152-157`, `:510-513`). | Expedientes#368; sesión Expedientes |
+| Expedientes#368 | Abierta, sin PR ni rc. **Único bloqueante.** | Expedientes#368 |
+
+## Plan
+
+| Paso | Qué | Quién | Condición para empezar | Estado |
+|---|---|---|---|---|
+| 0 | Comprobar si `Deploy-2026-013-Backend.ps1` está aplicado en PRUEBAS: ejecutarlo **solo en simulación** contra PRUEBAS. «NADA QUE HACER» significa aplicado; si lista cambios, se informa y **no** se aplica sin orden. | propietario (la sesión de Lanzadera no llega a la carpeta de PRUEBAS) | ya | **pedido al propietario**: `.\Deploy-2026-013-Backend.ps1 -Entorno PRUEBAS`, sin `-Aplicar` |
+| 1 | Implementar Expedientes#368: alta por `AltaConID` (.accdb) y receta T11 (`nextval`) en ODBC; quitar `ID_MAXIMO`; `Integer`→`Long`; inventario de columnas, relaciones (#290) y variables. | sesión Expedientes | ya | **en curso** (rc 2026-012.rc1 desde `20679d8`, rama `feat/368-alta-con-id`) |
+| 2 | rc de Expedientes con #368 y D1 ampliada (requisitos abajo). | sesión Expedientes | paso 1 | pendiente |
+| 3 | Validación de la D1 ampliada por saneamiento. | saneamiento | paso 2 | pendiente |
+| 4 | PRUEBAS: front de Expedientes (rc con #368) → front de Lanzadera 2026-023. | propietario | pasos 0 y 3 | pendiente |
+| 5 | PRUEBAS: `Deploy-2026-023-Backend.ps1` en tres pasadas (simulación, `-Aplicar`, «NADA QUE HACER»). **No se ejecuta Migracion24.** Después, comprobaciones B4 y alta de prueba desde los dos fronts. | propietario | aviso de saneamiento tras el paso 4 | pendiente |
+| 6 | Producción: release de Expedientes (tag) → front de Expedientes → front de Lanzadera 2026-023. | propietario | paso 5 limpio | pendiente |
+| 7 | Producción: `Deploy-2026-023-Backend.ps1` en tres pasadas, B4 y alta de prueba. | propietario | aviso de saneamiento tras el paso 6 | pendiente |
+| 8 | Cierre: referencias (tags, commits, salidas de las tres pasadas por entorno) en Lanzadera#66, Expedientes#368 y las fichas de certificación. | saneamiento | paso 7 | pendiente |
+
+## Requisitos de la D1 ampliada de Expedientes (paso 2)
+
+1. Tag o commit de la rc y binario compilado.
+2. Suite `usuarios-registrados` en verde sobre `.accdb` y sobre PostgreSQL **con la columna convertida** (Long autonumérico en `.accdb`, identity en PG), y **también con la columna todavía Integer**, porque la rc llega a producción antes de la conversión.
+3. Las tres pruebas B4: el alta devuelve el ID de su propia fila; dos altas seguidas reciben IDs distintos; un alta deshecha con rollback no deja fila. En PG, un equivalente del rollback que no dependa de `dbDenyWrite` (#356).
+4. Inventario de #368 y confirmación de que `ID_MAXIMO` desaparece.
+5. Los dos caminos de alta (`ComandoNuevoTecnico` en `Form_FormExpedienteEntidades.cls:1138-1149` y Gestor de Entidades → Usuarios Registrados → Alta en `Form_FormUsuariosRegistradosGestion.cls:63-74`) pasan por el mismo `InsertarUsuario`: una prueba por camino o evidencia de que comparten el helper.
+
+## No hacer todavía
+
+- No aplicar `Deploy-2026-023-Backend.ps1` con `-Aplicar` en ningún entorno.
+- No ejecutar Migracion24.
+- `Deploy-2026-013-Backend.ps1` en PRUEBAS: autorizado el 2026-12-14 (ver Registro); no repetirlo si la primera pasada da errores.
+
+## Registro
+
+| Fecha | Hecho | Fuente |
+|---|---|---|
+| 2026-12-14 | El propietario, por la sesión de Lanzadera, encarga la coordinación a saneamiento. | mensaje de la sesión Lanzadera (correlación 91b29611…) |
+| 2026-12-14 | Saneamiento confirma a Expedientes que la D1 de 2026-011 (Expedientes#341) no cubrió esta alta y fija los requisitos de la D1 ampliada. | mensaje a la sesión Expedientes (ab13940e) |
+| 2026-12-14 | Expedientes abre la rc 2026-012.rc1 desde `20679d8` (rama `feat/368-alta-con-id`, especificación `odd/tasks/368-alta-con-id.md`). El alta pasa a `AltaConID` con `p_EnTransaccionDelLlamador`, y en ODBC usa el asset de `AltaConID` (#2066), equivalente a T11. Las pruebas B4 se hacen en `.accdb` con la columna Integer y con la columna Long autonumérica, y después en `a2w_*` con identity, incluido un rollback que no depende de `dbDenyWrite`. Se compromete a no desplegar sin la validación. | mensaje de la sesión Expedientes (correlación 1678f5ec…) |
+| 2026-12-14 | Lanzadera acata las órdenes: no despliega 2026-023, no aplica `Deploy-2026-023-Backend.ps1`, no toca Migracion24 y deja la rc en `1349ecd`. No llega a la carpeta de PRUEBAS, así que el paso 0 pasa al propietario, en el servidor y solo en simulación. | mensaje de la sesión Lanzadera (correlación 00cc3fa8…) |
+| 2026-12-14 | Paso 0: la simulación de `Deploy-2026-013-Backend.ps1` contra PRUEBAS da 17 objetos por cambiar, 0 hechos y 0 errores. No se cambió nada. PRUEBAS no tiene el backend de producción. | salida literal reenviada por la sesión Lanzadera (correlación 499b29d7…) |
+| 2026-12-14 | El propietario confirma que el front de Lanzadera en PRUEBAS es la 2026-022 (igual que producción) y decide aplicar `Deploy-2026-013-Backend.ps1` en PRUEBAS: `-Aplicar` y después una segunda pasada que debe dar «NADA QUE HACER». | decisión del propietario en la sesión de saneamiento |
