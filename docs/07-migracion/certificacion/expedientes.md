@@ -84,3 +84,4 @@ Las cifras 416/416 y 523/523 proceden de `saneamiento-por-aplicacion.json` (Expe
 | 2026-12-11 | 2026-011 en producción; D1 definitiva | Expedientes#341, comentario 7613554228 |
 | 2026-12-14 | #368 abierta y sin PR; sigue bloqueando Lanzadera#66 | gh; Lanzadera#66, comentario 7692469843 |
 | 2026-12-14 | rc 2026-012.rc1 (`9607760`) con #368 entregada para la D1 ampliada; validación en curso (ver [coordinación](coordinacion-lanzadera-66.md)). | Expedientes#368, issuecomment-7702720753 |
+| 2026-12-14 | **D1 ampliada CERTIFICADA** sobre la rc 2026-012.rc1 (`9607760`) para Lanzadera#66: usuarios registrados 51/51 con Integer y con Long autonumérico, 53/53 en PG con identity; suite completa 530/530. Autorizado el despliegue del front en PRUEBAS. | Expedientes#368, issuecomment-7707132616 |
