@@ -39,6 +39,16 @@ Primero todos los escritores tienen que tolerar el autonumérico y estar despleg
 4. Inventario de #368 y confirmación de que `ID_MAXIMO` desaparece.
 5. Los dos caminos de alta (`ComandoNuevoTecnico` en `Form_FormExpedienteEntidades.cls:1138-1149` y Gestor de Entidades → Usuarios Registrados → Alta en `Form_FormUsuariosRegistradosGestion.cls:63-74`) pasan por el mismo `InsertarUsuario`: una prueba por camino o evidencia de que comparten el helper.
 
+## Que no quede ningún front antiguo de Expedientes en producción
+
+La Lanzadera legacy controla la versión del front **solo cuando la aplicación se abre desde ella**: compara `VersionAplicacion` del `.ini` local con la del servidor y, si cambia, copia el `.accde` (`Aplicacion.cls`, `HayCambioDeVersion`, en `1349ecd` y 2026-022). No hay registro central de la versión de cada usuario. Condiciones para convertir en producción:
+
+1. Publicar Expedientes 2026-012 **subiendo `VersionAplicacion`** en el `.ini` del servidor.
+2. Saber si el front de Expedientes se niega a arrancar abierto directamente, sin la Lanzadera. Pendiente de confirmar por Expedientes.
+3. Ventana de conversión con aviso a los usuarios y todos los fronts cerrados. El script se niega si existe `Lanzadera_Datos.laccdb`.
+
+Riesgo residual si falla el punto 2: un front antiguo abierto directamente seguiría usando `Max+1`. En `.accdb` se acepta y adelanta la semilla; el riesgo es una colisión con un alta concurrente, no un fallo seguro.
+
 ## Cómo se ejecuta el script
 
 Siempre en **Windows PowerShell 5.1 de 64 bits**, nunca en PowerShell 7: la herramienta común se niega con el código 2.
@@ -75,3 +85,5 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Deploy-2026-023-Backen
 | 2026-12-14 | Lanzadera abre Lanzadera#77 (los scripts de despliegue comprobarán Windows PowerShell 5.1 de 64 bits al arrancar), para un ciclo posterior; `1349ecd` no se toca. | mensaje de la sesión Lanzadera (correlación 2b2f9bf1…) |
 | 2026-12-14 | Expedientes informa de 51/51 en `usuarios-registrados` contra el sandbox (run `dysflow-df5079aa`). **No se acepta para la D1**: el campo es Long pero no autonumérico (lectura DAO de Lanzadera; el ensayo no aplicó nada y no hay `.bak`). Se repetirá tras el ensayo con `powershell.exe`, comprobando el autonumérico con DAO (`dbAutoIncrField`) o con un alta sin Id. | mensajes de las sesiones Expedientes y Lanzadera |
 | 2026-12-14 | Ensayo relanzado por el propietario con `powershell.exe` sobre la copia sandbox: conversión hecha a las 17:49 (192 filas, máximo 218, 2 relaciones, IDs conservados, comprobación posterior OK) y copia de seguridad previa junto al fichero. Lectura DAO de Lanzadera: Long y autonumérico, índice único `Id` y PK `CorreoUsuario`. **El script 2026-023 funciona de punta a punta sobre una copia.** Falta la salida literal de la segunda pasada («NADA QUE HACER»), sin verificar. Expedientes repite su suite contra esta copia. | mensaje de la sesión Lanzadera (correlación f8842a9c…), log de la herramienta |
+| 2026-12-14 | Lanzadera describe el control de versión del front: solo actúa al abrir desde la Lanzadera, a partir de `VersionAplicacion` del `.ini`; no hay registro central y `TbAplicacionesAperturas` no se escribe desde 2026-014. Se pide a Expedientes que confirme si su front rechaza la apertura directa y que suba `VersionAplicacion` al publicar. | mensaje de la sesión Lanzadera (correlación 3c19a928…) |
+| 2026-12-14 | Copia sandbox restaurada por saneamiento desde `Lanzadera_Datos.bak-20261214-174943.accdb` (SHA-256 idéntico). La convertida se conserva como `Lanzadera_Datos.convertida-20261214.accdb`. Nota: la copia de seguridad recoge el estado previo al script, que ya tenía el campo en Long por un cambio manual, así que el sandbox queda en Long sin autonumérico, no en el Integer original. | saneamiento |
