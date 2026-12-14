@@ -1,0 +1,85 @@
+# Expedientes · certificación y relevo
+
+> **Estado al 2026-12-14:** certificada con reservas · la producción 2026-011 (`b570d3a`) tiene la D1 definitiva, pero esa D1 no cubre el alta en `TbUsuariosAplicaciones`; Expedientes#368 está abierta, sin PR, y es el único bloqueo de Lanzadera#66.
+
+Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura como **sin verificar**.
+
+## Versiones
+
+| Entorno | Versión (tag) | Commit | Desde | Fuente |
+|---|---|---|---|---|
+| Producción | 2026-011 | `b570d3a` | 2026-12-11 (paso de producción ejecutado por el propietario) | [Expedientes#341, comentario 7613554228](https://github.com/DysTelefonica/Expedientes/issues/341#issuecomment-7613554228); [Lanzadera#66, comentario 7691728517](https://github.com/DysTelefonica/Lanzadera/issues/66#issuecomment-7691728517) |
+| PRUEBAS | **sin verificar** (versión del front y estado del backend) | — | — | Ninguna fuente consultada lo recoge |
+| Ciclo en curso | Siguiente rc, con #368 (sin crear) | — | — | [Expedientes#368](https://github.com/DysTelefonica/Expedientes/issues/368): «Va en el siguiente ciclo, con una rc nueva» |
+
+Release publicada: [2026-011](https://github.com/DysTelefonica/Expedientes/releases/tag/2026-011), 2026-12-11 07:22 UTC (gh release list).
+
+## Certificación (D1)
+
+| Campo | Valor |
+|---|---|
+| Issue de la D1 | Expedientes#341 (abierta); umbrella #351 (abierta); recertificación #361 (abierta); contrato #345 (abierta) |
+| Criterios | v5 |
+| Referencia certificada | `3b61715` (Expedientes#360), extendida a la rc `847a499` y, por delta, a la tag 2026-011 (`b570d3a`); binario compilado desde `e951034` |
+| Resultado PostgreSQL | 416/416 tests de datos (sobre `3b61715`) |
+| Resultado Access | 523/523 (sobre `3b61715`) |
+| Matriz | Sin verificar: no se ha localizado el comentario de la matriz de Expedientes |
+| Veredicto | Certificada; D1 definitiva sobre 2026-011 el 2026-12-11 ([comentario 7613554228](https://github.com/DysTelefonica/Expedientes/issues/341#issuecomment-7613554228)); previa del 2026-12-10 ([comentario 7579766698](https://github.com/DysTelefonica/Expedientes/issues/341#issuecomment-7579766698)) |
+
+Las cifras 416/416 y 523/523 proceden de `saneamiento-por-aplicacion.json` (Expedientes, `certificacion.detalle`), no de los comentarios leídos.
+
+**Qué cubre:** el delta `847a499..b570d3a` (20 commits): retira `modMigracion289` y `modSaneamientoVinculos` del front, `Expedientes.ini` pasa a 2026-011 y `modSaneamientoDDL.bas` es idéntico al certificado; no cambia el código de usuario (Expedientes#341, comentario 7613554228).
+**Qué no cubre:** la columna `TbUsuariosAplicaciones.ID`, que era Integer, y su alta (`InsertarUsuario`, `src/modules/modUsuarioRegistradoHelper.bas:152-165`; Expedientes#368). La D1 de ese alta requiere ampliar la certificación sobre una rc nueva.
+
+## Backends
+
+| Backend (nombre lógico) | Rol | Vínculos relevantes | Estado del saneamiento |
+|---|---|---|---|
+| `Expedientes_datos.accdb` | Propio | 24 vínculos en la ficha de fase 0: AGEDYS (15), Riesgos (3), Lanzadera (2), HPST (2), Correos (1), No Conformidades (1) (`fase-0/expedientes.md:92`) | Producción transformada el 2026-12-11: 12 identificadores de catálogo autonumérico; `TbComunicados`, `TbResponsablesExpedientes` y `TbExpedientes1` retiradas; 109 TableDefs y 494 expedientes ([Expedientes#286](https://github.com/DysTelefonica/Expedientes/issues/286#issuecomment-7614017358)) |
+
+## Pendiente de saneamiento
+
+| Elemento | Issue | Estado | ¿Bloquea el despliegue del front? | Quién lo aplica |
+|---|---|---|---|---|
+| Alta de usuario registrado por `AltaConID` | Expedientes#368 | Abierta, sin PR | No; bloquea Lanzadera#66 | Sesión de Expedientes |
+| Cierre del círculo de 2026-011 (refrescar la referencia y recargar `a2w_expedientes`) | Expedientes#341 | **Sin verificar** si se hizo; el 2026-12-11 seguía pendiente | No | Sesión de saneamiento |
+| Paso de 2026-011 como script PS 5.1 | Expedientes#351 | Se pidió una propuesta el 2026-12-10; respuesta **sin verificar** | No | Sesión de Expedientes |
+| Claves primarias, integridad, cuarentenas | Expedientes#283, #290, #292, #293, #294 | Abiertas (gh) | Sin verificar | Sesión de Expedientes |
+| `IDCorreo` tolerante | Expedientes#279 | Abierta (`avance.md`, bloque A) | Sin verificar | Sesión de Expedientes |
+
+## Scripts
+
+| Script | Fichero sobre el que actúa | Orden | PRUEBAS | Producción | Evidencia |
+|---|---|---|---|---|---|
+| `scripts/paso-produccion-2026-011.ps1` | `Expedientes_datos.accdb` | Con la release 2026-011 | **sin verificar** | Ejecutado 2026-12-11: simulacro sin errores, «HECHO», comprobación OK, segunda ejecución «nada que hacer»; copia `Expedientes_datos.bak-20261211-081109.accdb` | Expedientes#341, comentario 7613554228 |
+
+## Dependencias con otras aplicaciones
+
+- **Lanzadera:** `TbUsuariosAplicaciones` la escriben Lanzadera y Expedientes; Lanzadera#66 espera a #368 (cuerpo de Lanzadera#66).
+- **Solicitudes HPS y HPS** leen `Expedientes_datos.accdb` por vínculos; el vínculo `TbExpedientes1` ya no existe en el backend de producción (Expedientes#286, comentario 7614017358).
+- **AGEDYS:** `TbExpedientesAnualidades` única en `Expedientes_datos` (`plan-aplicacion.md:99`, DEC-21).
+
+## Relevo
+
+**Para la sesión de la aplicación:**
+1. Implementar #368: `InsertarUsuario` por `modAltaConID.AltaConID`, tolerante a Integer y a autonumérico; tests B4 en `.accdb` y PostgreSQL; inventario de variables `As Integer` que deban ser `As Long` (Expedientes#368).
+2. Abrir una rc nueva y pedir a la sesión de saneamiento la ampliación de la D1.
+3. Responder a la petición de Expedientes#351 sobre el paso en PS 5.1.
+
+**Para el propietario:**
+1. Desplegar esa rc, certificada, en PRUEBAS y en producción; la fecha la decide el propietario (Lanzadera#66, comentario 7691728517). Sin script de backend en este paso.
+2. Después, ejecutar `Deploy-2026-023-Backend.ps1` de Lanzadera (ver `lanzadera.md`).
+
+**No hacer todavía:**
+- No ejecutar `-Aplicar` de `Deploy-2026-023-Backend.ps1` mientras 2026-011 siga en producción.
+- No convertir `TbUsuariosAplicaciones.ID` desde Expedientes: la conversión es coordinada y la lidera la sesión de saneamiento.
+- No borrar las tablas `zzBAJA_` creadas por #289.
+
+## Registro
+
+| Fecha | Hecho | Fuente |
+|---|---|---|
+| 2026-11-27 | Release 2026-010: doce identificadores autonumérico en producción | `fase-1/plan-aplicacion.md:121-130` |
+| 2026-12-10 | D1 v5 certificada sobre `3b61715` | Expedientes#341, comentario 7579766698 |
+| 2026-12-11 | 2026-011 en producción; D1 definitiva | Expedientes#341, comentario 7613554228 |
+| 2026-12-14 | #368 abierta y sin PR; sigue bloqueando Lanzadera#66 | gh; Lanzadera#66, comentario 7692469843 |
