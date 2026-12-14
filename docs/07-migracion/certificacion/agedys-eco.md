@@ -57,8 +57,8 @@ Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura c
 
 - **IDCorreo ([#1741](https://github.com/DysTelefonica/access2web-blueprint/issues/1741)):** primero los fronts tolerantes, el backend al final ([plan-aplicacion.md:78-84](../fase-1/plan-aplicacion.md)). ECO está entre los tres que guardan `IDCorreo` en otra tabla; su issue (#12) sigue abierta.
 - **Lanzadera#66 (`TbUsuariosAplicaciones.ID`):** solo escriben Lanzadera y Expedientes; ECO no la escribe, de modo que no le bloquea ([Lanzadera#66](https://github.com/DysTelefonica/Lanzadera/issues/66)). Que ECO solo la lea: sin verificar.
-- **`AGEDYS_DATOS.accdb`:** lo comparte con AGEDYS Técnico; cualquier cambio estructural se coordina con [su fichero](agedys-tecnico.md). Que ambos escriban las mismas tablas: sin verificar.
-- **`Correos_datos.accdb`:** la cola es común a once fronts y a Automatización ([automatizacion.md](automatizacion.md)).
+- **`AGEDYS_DATOS.accdb`:** lo comparte con AGEDYS Técnico; cualquier cambio estructural se coordina con su ficha (`agedys-tecnico.md`). Que ambos escriban las mismas tablas: sin verificar.
+- **`Correos_datos.accdb`:** la cola es común a once fronts y a Automatización (ficha `automatizacion.md`).
 
 ## Relevo
 
