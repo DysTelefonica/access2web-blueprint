@@ -39,6 +39,16 @@ Primero todos los escritores tienen que tolerar el autonumérico y estar despleg
 4. Inventario de #368 y confirmación de que `ID_MAXIMO` desaparece.
 5. Los dos caminos de alta (`ComandoNuevoTecnico` en `Form_FormExpedienteEntidades.cls:1138-1149` y Gestor de Entidades → Usuarios Registrados → Alta en `Form_FormUsuariosRegistradosGestion.cls:63-74`) pasan por el mismo `InsertarUsuario`: una prueba por camino o evidencia de que comparten el helper.
 
+## Cómo se ejecuta el script
+
+Siempre en **Windows PowerShell 5.1 de 64 bits**, nunca en PowerShell 7: la herramienta común se niega con el código 2.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Deploy-2026-023-Backend.ps1 -Entorno PRUEBAS            # o -Backend '<ruta>'; simulación
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Deploy-2026-023-Backend.ps1 -Entorno PRUEBAS -Aplicar   # aplicar
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Deploy-2026-023-Backend.ps1 -Entorno PRUEBAS -Aplicar   # debe decir «NADA QUE HACER»
+```
+
 ## No hacer todavía
 
 - No aplicar `Deploy-2026-023-Backend.ps1` con `-Aplicar` en ningún entorno.
@@ -60,3 +70,6 @@ Primero todos los escritores tienen que tolerar el autonumérico y estar despleg
 | 2026-12-14 | Validación de saneamiento: cumplen los requisitos 1, 3, 4 y 5; el 2 cumple a medias. Para emitir la D1 se piden la suite `usuarios-registrados` entera con Long autonumérico en `.accdb` y `tests.vba.all` repetida tras el arreglo de los Sí/No. Se pide a Lanzadera que confirme que su `Usuario.Registrar` no depende de esos DEFAULT. Se anota para la fase 4 que la secuencia del ensayo está en torno a 1.000.000.000 y debe quedar en Max(Id) en el traslado. | mensajes de saneamiento a las sesiones Expedientes y Lanzadera |
 | 2026-12-14 | Lanzadera confirma que `Usuario.Registrar` (2026-023.rc1, `1349ecd`) asigna explícitamente las seis columnas Sí/No obligatorias (`Usuario.cls:1461-1490`), corregido en el ciclo 2026-022 (PR #62). Lo cubren `Test_ContratoD1v5_B4_RegistrarDosUsuariosSinColision`, `..._B9_UsuarioPermisosYTareasExplicitos` y `..._B4_AltaUsuarioRevertidaNoDejaFila` en su pasada PG. No hace falta un test nuevo antes de PRUEBAS. | mensaje de la sesión Lanzadera (correlación 1a2b3263…) |
 | 2026-12-14 | Expedientes: `tests.vba.all.json` completo en `.accdb` sobre `9607760` da 530/530 (run `dysflow-d511a607`). Queda pendiente la suite `usuarios-registrados` con Long autonumérico: la conversión de la copia sandbox de `Lanzadera_Datos.accdb` la hace el propietario (la sesión no puede cambiar el diseño de bases). Propuesta: ejecutar `Deploy-2026-023-Backend.ps1` contra esa copia, que además ensaya el script real. | mensaje de la sesión Expedientes (correlación a92a70a9…) |
+| 2026-12-14 | Ensayo de `Deploy-2026-023-Backend.ps1 -Backend` sobre la copia sandbox que usan los tests de Expedientes. #24: 10 tablas ya en cuarentena. #66a: el campo ya es Long (la revisión previa en solo lectura lo vio Integer; origen sin verificar). #66b falla en el simulacro de la herramienta común con «código 2». Resumen: 11 ya hechos, 1 error; `-Aplicar` se rechaza sin cambiar nada. **El despliegue de #66 en PRUEBAS queda en espera** hasta el diagnóstico de Lanzadera. | salida del propietario, 2026-12-14 17:12 |
+| 2026-12-14 | Diagnóstico de Lanzadera: el código 2 se debe a ejecutar en PowerShell 7. El simulacro con `powershell.exe` 5.1 de 64 bits sobre la misma copia da EXIT=0 (192 filas, máximo 218, 2 relaciones, 0 nulos, 0 duplicados). No es un defecto del script; en PRUEBAS el encadenado #66a→#66b ya simulaba sin errores. Decisión de saneamiento: comprobar la edición al arrancar queda para un ciclo posterior, para no mover el SHA certificado `1349ecd`. Se relanza el ensayo con `powershell.exe`. | mensaje de la sesión Lanzadera (correlación 0cdfe673…) |
+| 2026-12-14 | Lanzadera abre Lanzadera#77 (los scripts de despliegue comprobarán Windows PowerShell 5.1 de 64 bits al arrancar), para un ciclo posterior; `1349ecd` no se toca. | mensaje de la sesión Lanzadera (correlación 2b2f9bf1…) |
