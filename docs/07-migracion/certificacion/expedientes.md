@@ -1,6 +1,6 @@
 # Expedientes · certificación y relevo
 
-> **Estado al 2026-12-14:** certificada con reservas · la producción 2026-011 (`b570d3a`) tiene la D1 definitiva, pero esa D1 no cubre el alta en `TbUsuariosAplicaciones`; Expedientes#368 está abierta, sin PR, y es el único bloqueo de Lanzadera#66.
+> **Estado al 2026-12-14 (noche):** certificada · producción 2026-012 (`ca83fc1`) con #368, cuya D1 ampliada está certificada sobre la columna convertida. **Parte de Expedientes en Lanzadera#66: HECHA.** Pendiente del propietario: prueba de humo en producción e igualar PRUEBAS.
 
 Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura como **sin verificar**.
 
@@ -10,7 +10,7 @@ Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura c
 |---|---|---|---|---|
 | Producción | 2026-011 | `b570d3a` | 2026-12-11 (paso de producción ejecutado por el propietario) | [Expedientes#341, comentario 7613554228](https://github.com/DysTelefonica/Expedientes/issues/341#issuecomment-7613554228); [Lanzadera#66, comentario 7691728517](https://github.com/DysTelefonica/Lanzadera/issues/66#issuecomment-7691728517) |
 | PRUEBAS | **sin verificar** (versión del front y estado del backend) | — | — | Ninguna fuente consultada lo recoge |
-| Ciclo en curso | Siguiente rc, con #368 (sin crear) | — | — | [Expedientes#368](https://github.com/DysTelefonica/Expedientes/issues/368): «Va en el siguiente ciclo, con una rc nueva» |
+| Producción (desde 2026-12-14) | 2026-012 | `ca83fc1` (binario SHA-256 `cbd0b659…b174`) | 2026-12-14 | https://github.com/DysTelefonica/Expedientes/releases/tag/2026-012 |
 
 Release publicada: [2026-011](https://github.com/DysTelefonica/Expedientes/releases/tag/2026-011), 2026-12-11 07:22 UTC (gh release list).
 
@@ -41,7 +41,7 @@ Las cifras 416/416 y 523/523 proceden de `saneamiento-por-aplicacion.json` (Expe
 
 | Elemento | Issue | Estado | ¿Bloquea el despliegue del front? | Quién lo aplica |
 |---|---|---|---|---|
-| Alta de usuario registrado por `AltaConID` | Expedientes#368 | Abierta, sin PR | No; bloquea Lanzadera#66 | Sesión de Expedientes |
+| Alta de usuario registrado por `AltaConID` | Expedientes#368 | **Hecho**: rc `9607760`, D1 ampliada certificada, release 2026-012 en producción | — | Sesión de Expedientes |
 | Cierre del círculo de 2026-011 (refrescar la referencia y recargar `a2w_expedientes`) | Expedientes#341 | **Sin verificar** si se hizo; el 2026-12-11 seguía pendiente | No | Sesión de saneamiento |
 | Paso de 2026-011 como script PS 5.1 | Expedientes#351 | Se pidió una propuesta el 2026-12-10; respuesta **sin verificar** | No | Sesión de Expedientes |
 | Claves primarias, integridad, cuarentenas | Expedientes#283, #290, #292, #293, #294 | Abiertas (gh) | Sin verificar | Sesión de Expedientes |
@@ -87,3 +87,4 @@ Las cifras 416/416 y 523/523 proceden de `saneamiento-por-aplicacion.json` (Expe
 | 2026-12-14 | **D1 ampliada CERTIFICADA** sobre la rc 2026-012.rc1 (`9607760`) para Lanzadera#66: usuarios registrados 51/51 con Integer y con Long autonumérico, 53/53 en PG con identity; suite completa 530/530. Autorizado el despliegue del front en PRUEBAS. | Expedientes#368, issuecomment-7707132616 |
 | 2026-12-14 | Release 2026-012 publicada en GitHub (`ca83fc1`, binario certificado). Publicación en producción y prueba de humo pendientes del propietario. | https://github.com/DysTelefonica/Expedientes/releases/tag/2026-012 |
 | 2026-12-14 | Front 2026-012 publicado en producción. Prueba de humo pendiente. | [coordinación Lanzadera#66](coordinacion-lanzadera-66.md) |
+| 2026-12-14 | **Parte de Expedientes en Lanzadera#66: HECHA**: #368 implementada, D1 ampliada certificada (Integer 51/51, Long autonumérico 51/51, suite completa 530/530, PG 53/53), release 2026-012 en producción sobre el backend ya convertido. Pendiente del propietario: prueba de humo, publicar en PRUEBAS e igualar PRUEBAS con el script. La copia sandbox ya la restauró saneamiento. | mensaje de la sesión Expedientes (correlación 5e1077e3…) |
