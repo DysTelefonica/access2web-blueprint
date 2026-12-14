@@ -1,7 +1,7 @@
 # Coordinación · conversión de `TbUsuariosAplicaciones.ID` a autonumérico (Lanzadera#66)
 
 > **Coordina:** sesión de saneamiento (blueprint), por encargo del propietario (2026-12-14).
-> **Estado al 2026-12-14 (18:30):** **producción YA convertida** por decisión del propietario, antes de publicar los fronts nuevos y sin ensayo en PRUEBAS. Prioridad: publicar en producción Expedientes 2026-012 y después Lanzadera 2026-023. PRUEBAS sigue en Integer y se igualará al final. Mientras tanto, no dar altas de usuarios con los fronts antiguos.
+> **Estado al 2026-12-14 (noche):** **producción convertida y con los dos fronts tolerantes publicados** (Expedientes 2026-012 y Lanzadera 2026-023). Parte de Expedientes: HECHA. Pendiente: las dos pruebas de humo en producción e igualar PRUEBAS (script y fronts).
 
 ## Regla
 
@@ -94,3 +94,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Deploy-2026-023-Backen
 | 2026-12-14 | Expedientes publica la **release 2026-012**: tag sobre `main` `ca83fc1`, con el mismo binario certificado (SHA-256 `cbd0b659…b174`) y `VersionAplicacion=2026-012`. Pasos para el propietario: copiar el front y el `.ini` al servidor de producción, hacer un alta de prueba (`prueba368@…`) que debe recibir un Id mayor que 220 y borrar después ese usuario y su permiso. Pendiente de su resultado. | mensaje de la sesión Expedientes (correlación e68d4517…); release https://github.com/DysTelefonica/Expedientes/releases/tag/2026-012 |
 | 2026-12-14 | Lanzadera publica la **release 2026-023**: tag sobre `main` = rc `0158a7c`, sin diferencias; tag de marcha atrás `prod-before-2026-023-2026-12-14` → `7485502`; front SHA-256 `41fc5f34…1696`. El propietario la publica en producción, según la sesión Lanzadera. Revisión del front 2026-022 con el ID en Long autonumérico: ninguna ruta falla. El ID se maneja como String, la única escritura es la del alta y Jet la acepta, así que solo queda el riesgo de concurrencia. Pruebas de humo en producción de los dos fronts: pendientes. | mensaje de la sesión Lanzadera (correlación 470f8fab…) |
 | 2026-12-14 | El propietario confirma que el front de Expedientes 2026-012 está publicado en producción (`VersionAplicacion=2026-012`). **Los dos fronts tolerantes ya están en producción.** Pendiente: las dos pruebas de humo, con Id mayor que 220 y distinto en cada front y borrado del usuario de prueba; después, igualar PRUEBAS. | mensaje de la sesión Expedientes (correlación 0a1dbbeb…) |
+| 2026-12-14 | El propietario confirma producción completa: backend convertido y fronts Expedientes 2026-012 y Lanzadera 2026-023 publicados. Expedientes da por terminada su parte. | propietario; mensaje de la sesión Expedientes (correlación 5e1077e3…) |
