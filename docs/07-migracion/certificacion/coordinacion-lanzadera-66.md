@@ -13,7 +13,7 @@ Primero todos los escritores tienen que tolerar el autonumérico y estar despleg
 |---|---|---|
 | Lanzadera 2026-023.rc1 (`1349ecd`) | Certificada (criterios v6). `Usuario.Registrar` usa `AltaConID`. | Lanzadera#66, issuecomment-7622998961 |
 | `Deploy-2026-023-Backend.ps1` | Hace #24 (cuarentena de 10 tablas), `ID` Integer→Long y Long→Autonumérico. Simulación en PRUEBAS el 2026-12-14: #24 ya hecho, 2 cambios pendientes, errores=0. **No aplicado.** | sesión Lanzadera, 2026-12-14 |
-| `Deploy-2026-013-Backend.ps1` (#34/#28/#68) | Aplicado en producción. **En PRUEBAS NO está aplicado**: la simulación del 2026-12-14 dio 17 objetos por cambiar, 0 hechos y 0 errores (#34: cuarentena de 13 tablas, incluida `tbUsuarios`; #28: `TbAplicaciones.IDAplicacion` a autonumérico; #68: columna `RecibeInformeBrass` y 2 altas en `TbUsuariosAplicacionesTareas`). | simulación del propietario, 2026-12-14 |
+| `Deploy-2026-013-Backend.ps1` (#34/#28/#68) | Aplicado en producción y, **desde el 2026-12-14, también en PRUEBAS** (17 cambiados, 0 errores; segunda pasada «NADA QUE HACER»). Ver Registro. | ejecución del propietario, 2026-12-14 |
 | Expedientes en producción | 2026-011 (`b570d3a`): `SiguienteId` Max+1 e `ID_MAXIMO = 32767` (`modUsuarioRegistradoHelper.bas:37`, `:152-157`, `:510-513`). | Expedientes#368; sesión Expedientes |
 | Expedientes#368 | Abierta, sin PR ni rc. **Único bloqueante.** | Expedientes#368 |
 
@@ -43,7 +43,7 @@ Primero todos los escritores tienen que tolerar el autonumérico y estar despleg
 
 - No aplicar `Deploy-2026-023-Backend.ps1` con `-Aplicar` en ningún entorno.
 - No ejecutar Migracion24.
-- `Deploy-2026-013-Backend.ps1` en PRUEBAS: autorizado el 2026-12-14 (ver Registro); no repetirlo si la primera pasada da errores.
+- No ejecutar el script de Seguridad en PRUEBAS (orden vigente de la sesión de Lanzadera).
 
 ## Registro
 
@@ -55,3 +55,4 @@ Primero todos los escritores tienen que tolerar el autonumérico y estar despleg
 | 2026-12-14 | Lanzadera acata las órdenes: no despliega 2026-023, no aplica `Deploy-2026-023-Backend.ps1`, no toca Migracion24 y deja la rc en `1349ecd`. No llega a la carpeta de PRUEBAS, así que el paso 0 pasa al propietario, en el servidor y solo en simulación. | mensaje de la sesión Lanzadera (correlación 00cc3fa8…) |
 | 2026-12-14 | Paso 0: la simulación de `Deploy-2026-013-Backend.ps1` contra PRUEBAS da 17 objetos por cambiar, 0 hechos y 0 errores. No se cambió nada. PRUEBAS no tiene el backend de producción. | salida literal reenviada por la sesión Lanzadera (correlación 499b29d7…) |
 | 2026-12-14 | El propietario confirma que el front de Lanzadera en PRUEBAS es la 2026-022 (igual que producción) y decide aplicar `Deploy-2026-013-Backend.ps1` en PRUEBAS: `-Aplicar` y después una segunda pasada que debe dar «NADA QUE HACER». | decisión del propietario en la sesión de saneamiento |
+| 2026-12-14 | `Deploy-2026-013-Backend.ps1` aplicado en PRUEBAS por el propietario. Primera pasada (10:47): copia de seguridad previa; #34: 13 tablas a `zzBAJA_`; #28: `TbAplicaciones.IDAplicacion` a autonumérico (27 filas, máximo 301, IDs conservados, comprobación posterior OK); #68: columna `RecibeInformeBrass` y 2 altas. Resultado: 17 cambiados, 0 errores. Segunda pasada (10:48): «NADA QUE HACER», 17 ya hechos, 0 errores. Foto de antes y después con solo lectura: `TbAplicaciones` con las mismas filas, la misma suma de IDs y el mismo máximo; 24 tablas `zzBAJA_`; único vínculo roto, el conocido y aceptado `tbUsuarios` de `AGEDO20_Datos.accdb`. **Paso 0 cerrado.** | mensaje de la sesión Lanzadera (correlación e5c19c8b…) |
