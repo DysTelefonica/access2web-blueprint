@@ -86,3 +86,4 @@ Las cifras 416/416 y 523/523 proceden de `saneamiento-por-aplicacion.json` (Expe
 | 2026-12-14 | rc 2026-012.rc1 (`9607760`) con #368 entregada para la D1 ampliada; validación en curso (ver [coordinación](coordinacion-lanzadera-66.md)). | Expedientes#368, issuecomment-7702720753 |
 | 2026-12-14 | **D1 ampliada CERTIFICADA** sobre la rc 2026-012.rc1 (`9607760`) para Lanzadera#66: usuarios registrados 51/51 con Integer y con Long autonumérico, 53/53 en PG con identity; suite completa 530/530. Autorizado el despliegue del front en PRUEBAS. | Expedientes#368, issuecomment-7707132616 |
 | 2026-12-14 | Release 2026-012 publicada en GitHub (`ca83fc1`, binario certificado). Publicación en producción y prueba de humo pendientes del propietario. | https://github.com/DysTelefonica/Expedientes/releases/tag/2026-012 |
+| 2026-12-14 | Front 2026-012 publicado en producción. Prueba de humo pendiente. | [coordinación Lanzadera#66](coordinacion-lanzadera-66.md) |
