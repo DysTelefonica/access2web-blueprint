@@ -22,7 +22,7 @@ Primero todos los escritores tienen que tolerar el autonumérico y estar despleg
 | Paso | Qué | Quién | Condición para empezar | Estado |
 |---|---|---|---|---|
 | 0 | Comprobar si `Deploy-2026-013-Backend.ps1` está aplicado en PRUEBAS: ejecutarlo **solo en simulación** contra PRUEBAS. «NADA QUE HACER» significa aplicado; si lista cambios, se informa y **no** se aplica sin orden. | sesión Lanzadera (o el propietario si no llega a la carpeta) | ya | pendiente |
-| 1 | Implementar Expedientes#368: alta por `AltaConID` (.accdb) y receta T11 (`nextval`) en ODBC; quitar `ID_MAXIMO`; `Integer`→`Long`; inventario de columnas, relaciones (#290) y variables. | sesión Expedientes | ya | pendiente |
+| 1 | Implementar Expedientes#368: alta por `AltaConID` (.accdb) y receta T11 (`nextval`) en ODBC; quitar `ID_MAXIMO`; `Integer`→`Long`; inventario de columnas, relaciones (#290) y variables. | sesión Expedientes | ya | **en curso** (rc 2026-012.rc1 desde `20679d8`, rama `feat/368-alta-con-id`) |
 | 2 | rc de Expedientes con #368 y D1 ampliada (requisitos abajo). | sesión Expedientes | paso 1 | pendiente |
 | 3 | Validación de la D1 ampliada por saneamiento. | saneamiento | paso 2 | pendiente |
 | 4 | PRUEBAS: front de Expedientes (rc con #368) → front de Lanzadera 2026-023. | propietario | pasos 0 y 3 | pendiente |
@@ -51,3 +51,4 @@ Primero todos los escritores tienen que tolerar el autonumérico y estar despleg
 |---|---|---|
 | 2026-12-14 | El propietario, por la sesión de Lanzadera, encarga la coordinación a saneamiento. | mensaje de la sesión Lanzadera (correlación 91b29611…) |
 | 2026-12-14 | Saneamiento confirma a Expedientes que la D1 de 2026-011 (Expedientes#341) no cubrió esta alta y fija los requisitos de la D1 ampliada. | mensaje a la sesión Expedientes (ab13940e) |
+| 2026-12-14 | Expedientes abre la rc 2026-012.rc1 desde `20679d8` (rama `feat/368-alta-con-id`, especificación `odd/tasks/368-alta-con-id.md`). El alta pasa a `AltaConID` con `p_EnTransaccionDelLlamador`, y en ODBC usa el asset de `AltaConID` (#2066), equivalente a T11. Las pruebas B4 se hacen en `.accdb` con la columna Integer y con la columna Long autonumérica, y después en `a2w_*` con identity, incluido un rollback que no depende de `dbDenyWrite`. Se compromete a no desplegar sin la validación. | mensaje de la sesión Expedientes (correlación 1678f5ec…) |
