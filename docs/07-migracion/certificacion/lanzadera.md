@@ -84,3 +84,4 @@ El número 2026-022 lo fijó el mantenedor sobre la rama integrada `2026-013.rc1
 | 2026-12-11 | rc 2026-023.rc1 (`1349ecd`) certificada, criterios v6, 80/80 y 80/80 | Lanzadera#66, comentario 7622998961 |
 | 2026-12-14 | Simulación en PRUEBAS; `-Aplicar` en espera de Expedientes#368 | Lanzadera#66, comentarios 7691728517 y 7692469843 |
 | 2026-12-14 | `Deploy-2026-013-Backend.ps1` aplicado en PRUEBAS (17 cambiados, 0 errores; segunda pasada «NADA QUE HACER»). PRUEBAS queda igual que producción en lo de 2026-022. Único vínculo roto: `tbUsuarios` de `AGEDO20_Datos.accdb`, ya conocido y aceptado. | [coordinación Lanzadera#66](coordinacion-lanzadera-66.md) |
+| 2026-12-14 | `Deploy-2026-023-Backend.ps1` aplicado en **PRODUCCIÓN** (12 cambiados, 0 errores, segunda pasada «NADA QUE HACER»; `TbUsuariosAplicaciones.ID` autonumérico, máximo 220). Fronts nuevos pendientes de publicar. | [coordinación Lanzadera#66](coordinacion-lanzadera-66.md) |
