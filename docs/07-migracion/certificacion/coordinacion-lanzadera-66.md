@@ -1,7 +1,7 @@
 # Coordinación · conversión de `TbUsuariosAplicaciones.ID` a autonumérico (Lanzadera#66)
 
 > **Coordina:** sesión de saneamiento (blueprint), por encargo del propietario (2026-12-14).
-> **Estado al 2026-12-14:** bloqueado por Expedientes#368. Lanzadera está lista. **Ningún entorno está listo para aplicar el script.**
+> **Estado al 2026-12-14:** D1 ampliada de Expedientes **emitida**. En curso: paso 2 (front de Expedientes 2026-012.rc1 en PRUEBAS). **Ningún entorno está listo todavía para aplicar el script.**
 
 ## Regla
 
@@ -23,8 +23,8 @@ Primero todos los escritores tienen que tolerar el autonumérico y estar despleg
 |---|---|---|---|---|
 | 0 | Comprobar si `Deploy-2026-013-Backend.ps1` está aplicado en PRUEBAS: ejecutarlo **solo en simulación** contra PRUEBAS. «NADA QUE HACER» significa aplicado; si lista cambios, se informa y **no** se aplica sin orden. | propietario (la sesión de Lanzadera no llega a la carpeta de PRUEBAS) | ya | **pedido al propietario**: `.\Deploy-2026-013-Backend.ps1 -Entorno PRUEBAS`, sin `-Aplicar` |
 | 1 | Implementar Expedientes#368: alta por `AltaConID` (.accdb) y receta T11 (`nextval`) en ODBC; quitar `ID_MAXIMO`; `Integer`→`Long`; inventario de columnas, relaciones (#290) y variables. | sesión Expedientes | ya | **hecho**: rc 2026-012.rc1 = `9607760` (PR #371) |
-| 2 | rc de Expedientes con #368 y D1 ampliada (requisitos abajo). | sesión Expedientes | paso 1 | **entregada**; faltan dos ejecuciones de confirmación |
-| 3 | Validación de la D1 ampliada por saneamiento. | saneamiento | paso 2 | **en curso**: requisitos 1, 3, 4 y 5 cumplen; el 2 cumple a medias (falta la suite entera con Long autonumérico en `.accdb` y repetir `tests.vba.all` tras el arreglo de los Sí/No) |
+| 2 | rc de Expedientes con #368 y D1 ampliada (requisitos abajo). | sesión Expedientes | paso 1 | **hecho** |
+| 3 | Validación de la D1 ampliada por saneamiento. | saneamiento | paso 2 | **hecho**: CERTIFICADA (Expedientes#368, issuecomment-7707132616) |
 | 4 | PRUEBAS: front de Expedientes (rc con #368) → front de Lanzadera 2026-023. | propietario | pasos 0 y 3 | pendiente |
 | 5 | PRUEBAS: `Deploy-2026-023-Backend.ps1` en tres pasadas (simulación, `-Aplicar`, «NADA QUE HACER»). **No se ejecuta Migracion24.** Después, comprobaciones B4 y alta de prueba desde los dos fronts. | propietario | aviso de saneamiento tras el paso 4 | pendiente |
 | 6 | Producción: release de Expedientes (tag) → front de Expedientes → front de Lanzadera 2026-023. | propietario | paso 5 limpio | pendiente |
@@ -44,7 +44,7 @@ Primero todos los escritores tienen que tolerar el autonumérico y estar despleg
 La Lanzadera legacy controla la versión del front **solo cuando la aplicación se abre desde ella**: compara `VersionAplicacion` del `.ini` local con la del servidor y, si cambia, copia el `.accde` (`Aplicacion.cls`, `HayCambioDeVersion`, en `1349ecd` y 2026-022). No hay registro central de la versión de cada usuario. Condiciones para convertir en producción:
 
 1. Publicar Expedientes 2026-012 **subiendo `VersionAplicacion`** en el `.ini` del servidor.
-2. Saber si el front de Expedientes se niega a arrancar abierto directamente, sin la Lanzadera. Pendiente de confirmar por Expedientes.
+2. El front de Expedientes **no** rechaza la apertura directa (`Variables Globales.bas:353-366`, `Form_frmSplash.cls:57-62`). Añadir el rechazo en una rc2 no cubriría el riesgo, porque el front 2026-011 ya publicado no lo tendría. Decisión: sin rc2; el riesgo se cubre con la ventana y el aviso.
 3. Ventana de conversión con aviso a los usuarios y todos los fronts cerrados. El script se niega si existe `Lanzadera_Datos.laccdb`.
 
 Riesgo residual si falla el punto 2: un front antiguo abierto directamente seguiría usando `Max+1`. En `.accdb` se acepta y adelanta la semilla; el riesgo es una colisión con un alta concurrente, no un fallo seguro.
@@ -85,5 +85,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Deploy-2026-023-Backen
 | 2026-12-14 | Lanzadera abre Lanzadera#77 (los scripts de despliegue comprobarán Windows PowerShell 5.1 de 64 bits al arrancar), para un ciclo posterior; `1349ecd` no se toca. | mensaje de la sesión Lanzadera (correlación 2b2f9bf1…) |
 | 2026-12-14 | Expedientes informa de 51/51 en `usuarios-registrados` contra el sandbox (run `dysflow-df5079aa`). **No se acepta para la D1**: el campo es Long pero no autonumérico (lectura DAO de Lanzadera; el ensayo no aplicó nada y no hay `.bak`). Se repetirá tras el ensayo con `powershell.exe`, comprobando el autonumérico con DAO (`dbAutoIncrField`) o con un alta sin Id. | mensajes de las sesiones Expedientes y Lanzadera |
 | 2026-12-14 | Ensayo relanzado por el propietario con `powershell.exe` sobre la copia sandbox: conversión hecha a las 17:49 (192 filas, máximo 218, 2 relaciones, IDs conservados, comprobación posterior OK) y copia de seguridad previa junto al fichero. Lectura DAO de Lanzadera: Long y autonumérico, índice único `Id` y PK `CorreoUsuario`. **El script 2026-023 funciona de punta a punta sobre una copia.** Falta la salida literal de la segunda pasada («NADA QUE HACER»), sin verificar. Expedientes repite su suite contra esta copia. | mensaje de la sesión Lanzadera (correlación f8842a9c…), log de la herramienta |
+| 2026-12-14 | Ejecución (a) válida: `usuarios-registrados` 51/51 con Long autonumérico (run `dysflow-cb928ef4`; DAO: Type 4, Attributes 17, dbAutoIncrField). **D1 ampliada emitida: CERTIFICADA** sobre `9607760`. Se autoriza el paso 2 (front de Expedientes en PRUEBAS) y se pregunta a Lanzadera cómo garantizar en producción que no queda ningún front antiguo de Expedientes en uso antes de convertir. Copia sandbox pendiente de restaurar desde `Lanzadera_Datos.bak-20261214-174943.accdb`. | Expedientes#368, issuecomment-7707132616 |
 | 2026-12-14 | Lanzadera describe el control de versión del front: solo actúa al abrir desde la Lanzadera, a partir de `VersionAplicacion` del `.ini`; no hay registro central y `TbAplicacionesAperturas` no se escribe desde 2026-014. Se pide a Expedientes que confirme si su front rechaza la apertura directa y que suba `VersionAplicacion` al publicar. | mensaje de la sesión Lanzadera (correlación 3c19a928…) |
 | 2026-12-14 | Copia sandbox restaurada por saneamiento desde `Lanzadera_Datos.bak-20261214-174943.accdb` (SHA-256 idéntico). La convertida se conserva como `Lanzadera_Datos.convertida-20261214.accdb`. Nota: la copia de seguridad recoge el estado previo al script, que ya tenía el campo en Long por un cambio manual, así que el sandbox queda en Long sin autonumérico, no en el Integer original. | saneamiento |
+| 2026-12-14 | Expedientes: el front no rechaza la apertura directa; sin rc2. `VersionAplicacion=2026-012` subida en el `.ini` de la rc (PR #372, rc en `d2fd561`; el binario sigue siendo el certificado, SHA-256 `cbd0b659…b174`, así que la D1 ampliada sigue valiendo). El propietario publica en PRUEBAS el front y el `.ini` del servidor y hace un alta de prueba. Riesgo residual aceptado: un front 2026-011 abierto directamente por un administrador podría chocar por concurrencia hasta que todos tengan 2026-012, igual que hoy; en PG identity (fase 4) ya no debería estar en uso. | mensaje de la sesión Expedientes (correlación aeaa173d…) |
