@@ -50,7 +50,7 @@ El número 2026-022 lo fijó el mantenedor sobre la rama integrada `2026-013.rc1
 
 | Script | Fichero sobre el que actúa | Orden | PRUEBAS | Producción | Evidencia |
 |---|---|---|---|---|---|
-| `Deploy-2026-013-Backend.ps1` (#34, #28, #68; renombró `tbUsuarios` a `zzBAJA_tbUsuarios`) | `Lanzadera_Datos.accdb` | 1.º (antes del front 2026-022) | **sin verificar** si se ejecutó | Aplicado 2026-12-11 08:28:57, 17 cambios, `errores=0`, segunda pasada «NADA QUE HACER»; copia `Lanzadera_Datos.bak-20261211-082901.accdb` | Release 2026-022, «Procedencia» |
+| `Deploy-2026-013-Backend.ps1` (#34, #28, #68; renombró `tbUsuarios` a `zzBAJA_tbUsuarios`) | `Lanzadera_Datos.accdb` | 1.º (antes del front 2026-022) | Aplicado 2026-12-14 (17 cambios, `errores=0`, segunda pasada «NADA QUE HACER») | Aplicado 2026-12-11 08:28:57, 17 cambios, `errores=0`, segunda pasada «NADA QUE HACER»; copia `Lanzadera_Datos.bak-20261211-082901.accdb` | Release 2026-022, «Procedencia» |
 | `Deploy-2026-023-Backend.ps1` (#24 y `TbUsuariosAplicaciones.ID` Integer → Long → autonumérico) | `Lanzadera_Datos.accdb` | En tres pasadas: simulación, `-Aplicar`, «NADA QUE HACER» | Solo simulación (2026-12-14): #24 ya en cuarentena, #66a y #66b por cambiar, `errores=0` | **No aplicado** | [Lanzadera#66](https://github.com/DysTelefonica/Lanzadera/issues/66#issuecomment-7691728517) |
 
 ## Dependencias con otras aplicaciones
@@ -69,7 +69,7 @@ El número 2026-022 lo fijó el mantenedor sobre la rama integrada `2026-013.rc1
 **Para el propietario:**
 1. Cuando haya en PRUEBAS y en producción una versión de Expedientes con #368 certificada: ejecutar `Deploy-2026-023-Backend.ps1` sobre `Lanzadera_Datos.accdb` en las tres pasadas (simulación, `-Aplicar`, «NADA QUE HACER»). El orden entre PRUEBAS y producción lo fija el aviso de la sesión de saneamiento.
 2. Tras la producción, llevar el backend a la carpeta local para cerrar el círculo (`hallazgos-saneamiento.md:530`).
-3. Confirmar si `Deploy-2026-013-Backend.ps1` se ejecutó en PRUEBAS.
+3. ~~Confirmar si `Deploy-2026-013-Backend.ps1` se ejecutó en PRUEBAS.~~ Hecho: aplicado el 2026-12-14.
 
 **No hacer todavía:**
 - No aplicar `-Aplicar` de `Deploy-2026-023-Backend.ps1` ni en PRUEBAS ni en producción (Lanzadera#66, 2026-12-14).
@@ -83,3 +83,4 @@ El número 2026-022 lo fijó el mantenedor sobre la rama integrada `2026-013.rc1
 | 2026-12-11 | Release 2026-022 publicada; `Deploy-2026-013-Backend.ps1` aplicado en producción | Release 2026-022 |
 | 2026-12-11 | rc 2026-023.rc1 (`1349ecd`) certificada, criterios v6, 80/80 y 80/80 | Lanzadera#66, comentario 7622998961 |
 | 2026-12-14 | Simulación en PRUEBAS; `-Aplicar` en espera de Expedientes#368 | Lanzadera#66, comentarios 7691728517 y 7692469843 |
+| 2026-12-14 | `Deploy-2026-013-Backend.ps1` aplicado en PRUEBAS (17 cambiados, 0 errores; segunda pasada «NADA QUE HACER»). PRUEBAS queda igual que producción en lo de 2026-022. Único vínculo roto: `tbUsuarios` de `AGEDO20_Datos.accdb`, ya conocido y aceptado. | [coordinación Lanzadera#66](coordinacion-lanzadera-66.md) |
