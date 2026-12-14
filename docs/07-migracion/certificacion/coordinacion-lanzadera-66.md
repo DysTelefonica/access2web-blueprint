@@ -1,7 +1,7 @@
 # Coordinación · conversión de `TbUsuariosAplicaciones.ID` a autonumérico (Lanzadera#66)
 
 > **Coordina:** sesión de saneamiento (blueprint), por encargo del propietario (2026-12-14).
-> **Estado al 2026-12-14:** bloqueado por Expedientes#368. Lanzadera está lista. **Ningún entorno está listo para aplicar el script.**
+> **Estado al 2026-12-14:** D1 ampliada de Expedientes **emitida**. En curso: paso 2 (front de Expedientes 2026-012.rc1 en PRUEBAS). **Ningún entorno está listo todavía para aplicar el script.**
 
 ## Regla
 
@@ -23,8 +23,8 @@ Primero todos los escritores tienen que tolerar el autonumérico y estar despleg
 |---|---|---|---|---|
 | 0 | Comprobar si `Deploy-2026-013-Backend.ps1` está aplicado en PRUEBAS: ejecutarlo **solo en simulación** contra PRUEBAS. «NADA QUE HACER» significa aplicado; si lista cambios, se informa y **no** se aplica sin orden. | propietario (la sesión de Lanzadera no llega a la carpeta de PRUEBAS) | ya | **pedido al propietario**: `.\Deploy-2026-013-Backend.ps1 -Entorno PRUEBAS`, sin `-Aplicar` |
 | 1 | Implementar Expedientes#368: alta por `AltaConID` (.accdb) y receta T11 (`nextval`) en ODBC; quitar `ID_MAXIMO`; `Integer`→`Long`; inventario de columnas, relaciones (#290) y variables. | sesión Expedientes | ya | **hecho**: rc 2026-012.rc1 = `9607760` (PR #371) |
-| 2 | rc de Expedientes con #368 y D1 ampliada (requisitos abajo). | sesión Expedientes | paso 1 | **entregada**; faltan dos ejecuciones de confirmación |
-| 3 | Validación de la D1 ampliada por saneamiento. | saneamiento | paso 2 | **en curso**: requisitos 1, 3, 4 y 5 cumplen; el 2 cumple a medias (falta la suite entera con Long autonumérico en `.accdb` y repetir `tests.vba.all` tras el arreglo de los Sí/No) |
+| 2 | rc de Expedientes con #368 y D1 ampliada (requisitos abajo). | sesión Expedientes | paso 1 | **hecho** |
+| 3 | Validación de la D1 ampliada por saneamiento. | saneamiento | paso 2 | **hecho**: CERTIFICADA (Expedientes#368, issuecomment-7707132616) |
 | 4 | PRUEBAS: front de Expedientes (rc con #368) → front de Lanzadera 2026-023. | propietario | pasos 0 y 3 | pendiente |
 | 5 | PRUEBAS: `Deploy-2026-023-Backend.ps1` en tres pasadas (simulación, `-Aplicar`, «NADA QUE HACER»). **No se ejecuta Migracion24.** Después, comprobaciones B4 y alta de prueba desde los dos fronts. | propietario | aviso de saneamiento tras el paso 4 | pendiente |
 | 6 | Producción: release de Expedientes (tag) → front de Expedientes → front de Lanzadera 2026-023. | propietario | paso 5 limpio | pendiente |
@@ -75,3 +75,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Deploy-2026-023-Backen
 | 2026-12-14 | Lanzadera abre Lanzadera#77 (los scripts de despliegue comprobarán Windows PowerShell 5.1 de 64 bits al arrancar), para un ciclo posterior; `1349ecd` no se toca. | mensaje de la sesión Lanzadera (correlación 2b2f9bf1…) |
 | 2026-12-14 | Expedientes informa de 51/51 en `usuarios-registrados` contra el sandbox (run `dysflow-df5079aa`). **No se acepta para la D1**: el campo es Long pero no autonumérico (lectura DAO de Lanzadera; el ensayo no aplicó nada y no hay `.bak`). Se repetirá tras el ensayo con `powershell.exe`, comprobando el autonumérico con DAO (`dbAutoIncrField`) o con un alta sin Id. | mensajes de las sesiones Expedientes y Lanzadera |
 | 2026-12-14 | Ensayo relanzado por el propietario con `powershell.exe` sobre la copia sandbox: conversión hecha a las 17:49 (192 filas, máximo 218, 2 relaciones, IDs conservados, comprobación posterior OK) y copia de seguridad previa junto al fichero. Lectura DAO de Lanzadera: Long y autonumérico, índice único `Id` y PK `CorreoUsuario`. **El script 2026-023 funciona de punta a punta sobre una copia.** Falta la salida literal de la segunda pasada («NADA QUE HACER»), sin verificar. Expedientes repite su suite contra esta copia. | mensaje de la sesión Lanzadera (correlación f8842a9c…), log de la herramienta |
+| 2026-12-14 | Ejecución (a) válida: `usuarios-registrados` 51/51 con Long autonumérico (run `dysflow-cb928ef4`; DAO: Type 4, Attributes 17, dbAutoIncrField). **D1 ampliada emitida: CERTIFICADA** sobre `9607760`. Se autoriza el paso 2 (front de Expedientes en PRUEBAS) y se pregunta a Lanzadera cómo garantizar en producción que no queda ningún front antiguo de Expedientes en uso antes de convertir. Copia sandbox pendiente de restaurar desde `Lanzadera_Datos.bak-20261214-174943.accdb`. | Expedientes#368, issuecomment-7707132616 |
