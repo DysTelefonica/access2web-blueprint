@@ -43,7 +43,7 @@ Primero todos los escritores tienen que tolerar el autonumérico y estar despleg
 
 - No aplicar `Deploy-2026-023-Backend.ps1` con `-Aplicar` en ningún entorno.
 - No ejecutar Migracion24.
-- No aplicar `Deploy-2026-013-Backend.ps1` en PRUEBAS sin el resultado de la simulación del paso 0.
+- `Deploy-2026-013-Backend.ps1` en PRUEBAS: autorizado el 2026-12-14 (ver Registro); no repetirlo si la primera pasada da errores.
 
 ## Registro
 
@@ -54,3 +54,4 @@ Primero todos los escritores tienen que tolerar el autonumérico y estar despleg
 | 2026-12-14 | Expedientes abre la rc 2026-012.rc1 desde `20679d8` (rama `feat/368-alta-con-id`, especificación `odd/tasks/368-alta-con-id.md`). El alta pasa a `AltaConID` con `p_EnTransaccionDelLlamador`, y en ODBC usa el asset de `AltaConID` (#2066), equivalente a T11. Las pruebas B4 se hacen en `.accdb` con la columna Integer y con la columna Long autonumérica, y después en `a2w_*` con identity, incluido un rollback que no depende de `dbDenyWrite`. Se compromete a no desplegar sin la validación. | mensaje de la sesión Expedientes (correlación 1678f5ec…) |
 | 2026-12-14 | Lanzadera acata las órdenes: no despliega 2026-023, no aplica `Deploy-2026-023-Backend.ps1`, no toca Migracion24 y deja la rc en `1349ecd`. No llega a la carpeta de PRUEBAS, así que el paso 0 pasa al propietario, en el servidor y solo en simulación. | mensaje de la sesión Lanzadera (correlación 00cc3fa8…) |
 | 2026-12-14 | Paso 0: la simulación de `Deploy-2026-013-Backend.ps1` contra PRUEBAS da 17 objetos por cambiar, 0 hechos y 0 errores. No se cambió nada. PRUEBAS no tiene el backend de producción. | salida literal reenviada por la sesión Lanzadera (correlación 499b29d7…) |
+| 2026-12-14 | El propietario confirma que el front de Lanzadera en PRUEBAS es la 2026-022 (igual que producción) y decide aplicar `Deploy-2026-013-Backend.ps1` en PRUEBAS: `-Aplicar` y después una segunda pasada que debe dar «NADA QUE HACER». | decisión del propietario en la sesión de saneamiento |
