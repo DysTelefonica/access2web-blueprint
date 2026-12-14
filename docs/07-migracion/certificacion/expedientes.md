@@ -83,3 +83,4 @@ Las cifras 416/416 y 523/523 proceden de `saneamiento-por-aplicacion.json` (Expe
 | 2026-12-10 | D1 v5 certificada sobre `3b61715` | Expedientes#341, comentario 7579766698 |
 | 2026-12-11 | 2026-011 en producción; D1 definitiva | Expedientes#341, comentario 7613554228 |
 | 2026-12-14 | #368 abierta y sin PR; sigue bloqueando Lanzadera#66 | gh; Lanzadera#66, comentario 7692469843 |
+| 2026-12-14 | rc 2026-012.rc1 (`9607760`) con #368 entregada para la D1 ampliada; validación en curso (ver [coordinación](coordinacion-lanzadera-66.md)). | Expedientes#368, issuecomment-7702720753 |
