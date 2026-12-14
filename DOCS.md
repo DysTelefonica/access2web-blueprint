@@ -188,6 +188,14 @@ Estado actual del staging:
 
 ---
 
+## Certificación y relevo por aplicación
+
+Cada aplicación legacy tiene una ficha en [`docs/07-migracion/certificacion/`](docs/07-migracion/certificacion/README.md). La ficha recoge las versiones de cada entorno, la D1 (qué cubre y qué no), el saneamiento pendiente con lo que bloquea el despliegue, los scripts con su fichero, orden y entorno, y el relevo: qué hace la sesión de la aplicación, qué hace el propietario y qué **no** hacer todavía. Las conversiones entre varias aplicaciones tienen su propia ficha de coordinación en la misma carpeta.
+
+- **Mantenimiento (invariante):** la sesión de saneamiento actualiza la ficha y el índice el mismo día de cada certificación, despliegue, ejecución de script o respuesta a la sesión de una aplicación, y anota el hecho en su «Registro» con la fuente.
+- **Evidencia:** cada dato cita su fuente; lo no comprobado figura como «sin verificar».
+- **Repositorio público:** sin rutas de red, nombres de servidor, IP ni datos personales; los backends se nombran por fichero.
+
 ## Catálogo de funcionalidades
 
 Documento para que quienes usan una aplicación Access decidan, función por función, si **se queda** en la web, **se depreca** o **no lo saben**. Es un HTML único y autocontenido, sin código ni enlaces externos, que se abre desde el [índice del seguimiento](docs/07-migracion/seguimiento/index.html).
