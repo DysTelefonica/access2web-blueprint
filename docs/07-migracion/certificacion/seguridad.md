@@ -1,6 +1,6 @@
 # Seguridad · certificación y relevo
 
-> **Estado al 2026-12-15:** en certificación · sin veredicto D1. Lista del DDL de 2026-001 **cerrada** (PR #84, `95e3d0c`): 24 campos a autonumérico, clave primaria de `TbNombramientoJS` y 10 tablas en cuarentena. Siguiente paso de saneamiento: extraer el ERD de la copia convertida, recargar `a2w_seguridad` y regenerar `Seguridad-pg`; después, la pasada D1 de #31.
+> **Estado al 2026-12-15:** en certificación · sin veredicto D1. Lista del DDL de 2026-001 **cerrada** (PR #84, `95e3d0c`): 24 campos a autonumérico, clave primaria de `TbNombramientoJS` y 10 tablas en cuarentena. Siguiente paso, de la sesión de la aplicación (decisión del propietario de 2026-12-04: cada aplicación recarga y certifica su propio ensayo): extraer el ERD de la copia convertida, recargar `a2w_seguridad` y regenerar `Seguridad-pg`; después, la pasada D1 de #31.
 
 Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura como **sin verificar**.
 
@@ -37,8 +37,8 @@ Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura c
 
 | Elemento | Issue | Estado | ¿Bloquea el despliegue del front? | Quién lo aplica |
 |---|---|---|---|---|
-| Recargar `a2w_seguridad` con la lista cerrada (ERD de la copia convertida + `cola_final`) y regenerar `Seguridad-pg` | — | Pendiente | No (es el ensayo) | Sesión de saneamiento |
-| D1 completa contra `a2w_seguridad` | seguridad#31, #33, #37 | Abiertas (gh) | Sin verificar | Sesión de saneamiento, tras la recarga |
+| Recargar `a2w_seguridad` con la lista cerrada (ERD de la copia convertida + `cola_final`) y regenerar `Seguridad-pg` | — | Pendiente | No (es el ensayo) | Sesión de la aplicación (procedimiento en #1854, comentario 7404348266) |
+| D1 completa contra `a2w_seguridad` | seguridad#31, #33, #37 | Abiertas (gh) | Sin verificar | Sesión de la aplicación, tras la recarga; saneamiento registra el veredicto |
 | Clave primaria y autonumérico de `TbNombramientoJS` | seguridad#11 | Abierta; incluida en el script de la lista cerrada (PR #84, `95e3d0c`) | Sin verificar | Propietario (script) |
 | Integridad referencial y semántica de cadenas | seguridad#14, #21, #22 | Abiertas (gh); la cuarentena de las 10 tablas de G2 ya va en el script (`zzCUARENTENA_`, 3 relaciones quitadas antes) | Sin verificar | Sesión de la aplicación |
 | Patrón «una tabla por tipo de registro» | seguridad#20 | Abierta (gh) | Sin verificar | Propietario (decisión) |
@@ -61,8 +61,8 @@ Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura c
 ## Relevo
 
 **Para la sesión de la aplicación:**
-1. Esperar a que saneamiento recargue `a2w_seguridad` con la lista cerrada y regenere `Seguridad-pg`.
-2. Hacer la pasada de la D1 completa de #31 contra `a2w_seguridad`, con el binario de 2026-001.rc1.
+1. Recargar `a2w_seguridad` con la lista cerrada y regenerar `Seguridad-pg` (`ensayo_app.py`; procedimiento en #1854, comentario 7404348266).
+2. Hacer la pasada de la D1 completa de #31 contra `a2w_seguridad`, con el binario de 2026-001.rc1 y los criterios vigentes, e informar a saneamiento del veredicto.
 3. Tratar #14, #21 y #22 en el mismo ciclo o en el siguiente.
 
 **Para el propietario:**
@@ -82,3 +82,4 @@ Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura c
 | 2026-12-10 | Tests del contrato 13/13 sobre `.accdb`; script de `TbNombramientoJS` listo | seguridad#33, comentario 7596960075; seguridad#11, comentario 7590972848 |
 | 2026-12-11 | Herramienta común corregida (`9c8e0def`) para vendorizar | seguridad#37, comentario 7612674286 |
 | 2026-12-15 | Lista del DDL de 2026-001 cerrada (PR #84, `95e3d0c`): 24 autonuméricos, `PK_TbNombramientoJS`, 10 tablas en cuarentena y 3 relaciones quitadas; script `Deploy-2026-001-Backend.ps1` SHA-256 `2BB4578D…E918A`. La copia local convertida queda lista para extraer el ERD y recargar `a2w_seguridad`. | mensaje de la sesión Seguridad (vía el propietario); seguridad PR #84 |
+| 2026-12-15 | Aclarado a la sesión Seguridad que la recarga de `a2w_seguridad` y la pasada D1 las hace ella (decisión del propietario de 2026-12-04); saneamiento registra el veredicto. | mensaje de saneamiento a la sesión Seguridad (vía el propietario) |
