@@ -1,6 +1,6 @@
 # AGEDYS Técnico · certificación y relevo
 
-> **Estado al 2026-12-14:** en certificación · sin veredicto D1 todavía; el ciclo v5 (D1 completa) se abrió el 2026-12-06 sobre la `2026-003.rc1` y no consta resultado de batería. La versión tolerante de IDCorreo espera la UAT de su RC1.
+> **Estado al 2026-12-15:** en certificación · sin veredicto D1 todavía; el ciclo v5 (D1 completa) se abrió el 2026-12-06 sobre la `2026-003.rc1`. La pasada en PostgreSQL tenía 23 rojos reales en `TbLog` (sin clave, vínculo de solo lectura); el propietario ya puso la clave en sus backends (B9) y falta recargar `a2w_agedys` y repetir la pasada. La versión tolerante de IDCorreo espera la UAT de su RC1.
 
 Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura como **sin verificar**. Fecha de corte: 2026-12-14; consulta a GitHub el mismo día.
 
@@ -89,3 +89,4 @@ Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura c
 | 2026-12-06 | Se abre el ciclo v5 y la pasada D1 sobre `2026-003.rc1` | [#69](https://github.com/DysTelefonica/AGEDYS/issues/69#issuecomment-7462698193) |
 | 2026-12-10 | Regla de flota: scripts de estructura en PS 5.1 | [#104](https://github.com/DysTelefonica/AGEDYS/issues/104#issuecomment-7597632075) |
 | 2026-12-14 | Primera redacción de este fichero | — |
+| 2026-12-15 | Decisión del propietario sobre `TbLog` (B9), aplicada en sus backends de producción y de datos de prueba: duplicados guardados en `TbLog_Duplicados`, borrado el apunte posterior de cada par y clave primaria sobre `ID` sin autonumérico (el código no cambia: `DameID` + `AddNew`). Comprobado en la copia de producción del 14-12: clave en `ID`, 0 duplicados, 0 nulos. En el ensayo, `agedys_legacy.tblog` (19.749 filas, 6 `id` duplicados) sigue sin clave y deja 23 rojos. Saneamiento indica a la sesión AGEDYS que recargue `a2w_agedys` desde el backend ya corregido (decisión de 2026-12-04) y repita la pasada. El front de rc1 (`3300e28`) ya no tiene tablas vinculadas. | mensaje de la sesión AGEDYS; [#104](https://github.com/DysTelefonica/AGEDYS/issues/104) |
