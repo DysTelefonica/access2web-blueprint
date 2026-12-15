@@ -1,6 +1,6 @@
 # AGEDYS Técnico · certificación y relevo
 
-> **Estado al 2026-12-15:** en certificación · sin veredicto D1 todavía; el ciclo v5 (D1 completa) se abrió el 2026-12-06 sobre la `2026-003.rc1`. La pasada en PostgreSQL tenía 23 rojos reales en `TbLog` (sin clave, vínculo de solo lectura); el propietario ya puso la clave en sus backends (B9) y falta recargar `a2w_agedys` y repetir la pasada. La versión tolerante de IDCorreo espera la UAT de su RC1.
+> **Estado al 2026-12-15:** **certificada salvo correo (#1741)** con criterios v5 sobre `2026-003.rc1` `fa46f4c`: PostgreSQL 472/472 y Access 502/502. El ensayo lleva la clave de `TbLog` aplicada a mano (plan B), porque la recarga canónica no pudo arrancar en el equipo de la sesión.
 
 Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura como **sin verificar**. Fecha de corte: 2026-12-14; consulta a GitHub el mismo día.
 
@@ -10,7 +10,7 @@ Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura c
 |---|---|---|---|---|
 | Producción | **sin verificar** (la ficha recoge que el propietario declaró «Ver. Servidor 2026-002»; GitHub solo tiene la release 2026-001) | sin verificar | sin verificar | [ficha fase 0](../fase-0/agedys-tecnico.md), «Base de análisis»; [release 2026-001](https://github.com/DysTelefonica/AGEDYS/releases/tag/2026-001) (2026-05-12) |
 | PRUEBAS | sin verificar | sin verificar | sin verificar | Ninguna fuente consultada la declara |
-| Ciclo en curso | `2026-003.rc1` (rama `release/2026-003.rc1`, sin release) | `cde2ce3` en el estado de [AGEDYS#5](https://github.com/DysTelefonica/AGEDYS/issues/5#issuecomment-7244645847); la D1 v5 parte de `a3b9080` | 2026-11-28 / 2026-12-06 | [AGEDYS#69](https://github.com/DysTelefonica/AGEDYS/issues/69#issuecomment-7462698193) |
+| Ciclo en curso | `2026-003.rc1` (rama `release/2026-003.rc1`, sin release) | `fa46f4c` (certificado en la D1 v5; incluye T8 #147, F5 #148 y #149) | 2026-12-15 | [AGEDYS#69, comentario 7739820519](https://github.com/DysTelefonica/AGEDYS/issues/69#issuecomment-7739820519) |
 
 `main` está en `350896d`, sin cambios desde la ficha de fase 0 (consulta a GitHub, 2026-12-14).
 
@@ -19,12 +19,12 @@ Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura c
 | Campo | Valor |
 |---|---|
 | Issue de la D1 | [AGEDYS#69](https://github.com/DysTelefonica/AGEDYS/issues/69); ciclo v5 en [#104](https://github.com/DysTelefonica/AGEDYS/issues/104); contrato en [#84](https://github.com/DysTelefonica/AGEDYS/issues/84) |
-| Criterios | Sin informe. Abierta con v5 ([#69](https://github.com/DysTelefonica/AGEDYS/issues/69#issuecomment-7462397123)); vigentes v6 |
-| Referencia certificada | Ninguna |
-| Resultado PostgreSQL | Sin resultado publicado |
-| Resultado Access | Sin resultado publicado |
+| Criterios | v5 (abierta en [#69](https://github.com/DysTelefonica/AGEDYS/issues/69#issuecomment-7462397123)); vigentes v6, recertificación pendiente |
+| Referencia certificada | `2026-003.rc1` `fa46f4c` |
+| Resultado PostgreSQL | 472/472 en `a2w_agedys` (manifiestos `pasada-pg-1..6`, front sin tablas vinculadas); log del servidor con 2 `23505` esperados (tests negativos de T15) y cola de correo limpia |
+| Resultado Access | Puerta de UAT 502/502; manifiestos de fuera de la pasada 128/133, y los 5 rojos (rutas antiguas en tests) corregidos y repetidos 21/21 |
 | Matriz | `a2w_agedys` recargada el 2026-12-04 ([comentario](https://github.com/DysTelefonica/AGEDYS/issues/69#issuecomment-7404870520)); recarga con el ERD del 2026-12-09: sin verificar |
-| Veredicto | Sin veredicto. El último comentario de #69 (2026-12-06) anuncia el inicio de la pasada y promete aviso al terminar |
+| Veredicto | **Certificada salvo correo (#1741)**, criterios v5 ([AGEDYS#69, comentario 7739820519](https://github.com/DysTelefonica/AGEDYS/issues/69#issuecomment-7739820519)). Constancia: el ensayo lleva la clave de `tblog` aplicada a mano (plan B), no por recarga canónica |
 
 **Qué cubre:** nada certificado. Hay trabajo en ramas `fix/d1v5-*` (alta con ID, ALIKE, `LCase`, Sí/No, `Last`/`LEFT JOIN`) listadas en el repositorio; su resultado: sin verificar.
 **Qué no cubre:** todo el contrato v5/v6. La comprobación 10 (H26) depende de la fase F4c de [AGEDYS#72](https://github.com/DysTelefonica/AGEDYS/issues/72) (abierta): sin esa fase la pantalla de consultas sigue ejecutando el SQL guardado.
@@ -90,3 +90,4 @@ Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura c
 | 2026-12-10 | Regla de flota: scripts de estructura en PS 5.1 | [#104](https://github.com/DysTelefonica/AGEDYS/issues/104#issuecomment-7597632075) |
 | 2026-12-14 | Primera redacción de este fichero | — |
 | 2026-12-15 | Decisión del propietario sobre `TbLog` (B9), aplicada en sus backends de producción y de datos de prueba: duplicados guardados en `TbLog_Duplicados`, borrado el apunte posterior de cada par y clave primaria sobre `ID` sin autonumérico (el código no cambia: `DameID` + `AddNew`). Comprobado en la copia de producción del 14-12: clave en `ID`, 0 duplicados, 0 nulos. En el ensayo, `agedys_legacy.tblog` (19.749 filas, 6 `id` duplicados) sigue sin clave y deja 23 rojos. Saneamiento indica a la sesión AGEDYS que recargue `a2w_agedys` desde el backend ya corregido (decisión de 2026-12-04) y repita la pasada. El front de rc1 (`3300e28`) ya no tiene tablas vinculadas. | mensaje de la sesión AGEDYS; [#104](https://github.com/DysTelefonica/AGEDYS/issues/104) |
+| 2026-12-15 | **Veredicto D1 v5: certificada salvo correo (#1741)** sobre `fa46f4c`: PostgreSQL 472/472 y Access 502/502. Ensayo con plan B: transacción en `a2w_agedys` (`DELETE 6` y `ADD PRIMARY KEY` `tblog_pkey`, 19.743 filas) y `RefreshLink` de `TbLog`. La recarga canónica no arrancó porque falta la copia de referencia de los backends en el equipo de la sesión. Comprobación 10 (H26, fase F4c de #72): sin verificar en el informe. | [AGEDYS#69, comentario 7739820519](https://github.com/DysTelefonica/AGEDYS/issues/69#issuecomment-7739820519); mensaje de la sesión AGEDYS |

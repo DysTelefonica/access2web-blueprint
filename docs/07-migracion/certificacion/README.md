@@ -23,7 +23,7 @@ Una ficha por aplicación con lo que está certificado, lo que falta, qué scrip
 | [Gestión de Riesgos](gestion-riesgos.md) | bloqueada | sin verificar (última release 2026-007.5) | no certificada (B4, B6, B10) | Rojos de producto; conversión a autonumérico pendiente | Corregir los rojos y repetir la pasada completa |
 | [Registro](registro.md) | sin empezar | sin verificar (2025-001) | sin veredicto | Sin pasada ni informe | Primera pasada D1 v5 |
 | [AGEDYS ECO](agedys-eco.md) | en certificación | 2026-007 (`a6c4692`) | v4 «salvo correo»; batería v5 165/165 sin veredicto | Veredicto v5 pendiente | Publicar el veredicto v5 |
-| [AGEDYS Técnico](agedys-tecnico.md) | en certificación | sin verificar | sin veredicto | Sin batería publicada | Pasada D1 v5 sobre 2026-003.rc1 |
+| [AGEDYS Técnico](agedys-tecnico.md) | certificada salvo correo | sin verificar | v5 sobre `fa46f4c` (PG 472/472, `.accdb` 502/502) | Ensayo con la clave de `TbLog` aplicada a mano (plan B) | Recertificación v6 y publicar 2026-003 |
 | [Brass](brass.md) | sin empezar | sin verificar (última release 2026-003) | sin veredicto | Ninguna issue de saneamiento cerrada | Arrancar el saneamiento |
 | [Automatización (servidor)](automatizacion.md) | en certificación | sin verificar (estable v3.3.0) | sin D1 (se certifica script a script) | Reescritura a PowerShell (v4.0.0-rc2) | Comprobaciones 4 y 5 de la UAT del servidor |
 
