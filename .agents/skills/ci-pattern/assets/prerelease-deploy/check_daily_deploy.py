@@ -26,6 +26,18 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-89"
+GATE_RUTA = "assets/prerelease-deploy/check_daily_deploy.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 DEFAULT_LABEL = "prerelease:night-red"
 DEFAULT_ENVIRONMENT = "production"
 FAIL_CLOSED = 2
@@ -51,7 +63,7 @@ def _load_github_rest():
     try:
         spec.loader.exec_module(module)
     except Exception as exc:  # noqa: BLE001 - un cliente roto no puede romper el arranque
-        print(f"prerelease-deploy: runner-controls/github_rest.py no se pudo cargar: {exc}",
+        print(_cita(f"prerelease-deploy: runner-controls/github_rest.py no se pudo cargar: {exc}"),
               file=sys.stderr)
         sys.exit(FAIL_CLOSED)
     return module
@@ -59,8 +71,8 @@ def _load_github_rest():
 
 _REST = _load_github_rest()
 if _REST is None:
-    print("prerelease-deploy: runner-controls/github_rest.py no esta en el catalogo "
-          "(HR-3 fail-closed)", file=sys.stderr)
+    print(_cita("prerelease-deploy: runner-controls/github_rest.py no esta en el catalogo "
+          "(HR-3 fail-closed)"), file=sys.stderr)
     sys.exit(2)
 
 
@@ -186,7 +198,7 @@ def main(argv=None):
     a = parse(argv if argv is not None else sys.argv[1:])
     day = a.date or time.strftime("%Y-%m-%d", time.gmtime())
     code, msg = decide(a, day)
-    print(msg, file=sys.stderr if code == FAIL_CLOSED else sys.stdout)
+    print(_cita(msg) if code else msg, file=sys.stderr if code == FAIL_CLOSED else sys.stdout)
     return code
 
 

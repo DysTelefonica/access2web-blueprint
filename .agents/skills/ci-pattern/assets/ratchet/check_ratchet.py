@@ -59,6 +59,18 @@ import sys
 from datetime import date
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-15"
+GATE_RUTA = "assets/ratchet/check_ratchet.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 FINDINGS_KEYS = frozenset({"measured", "subjects", "findings"})
 BASELINE_KEYS = frozenset({"baseline_version", "entries"})
@@ -229,7 +241,7 @@ def main(argv):
         base_baseline = load_baseline(args.base_baseline) if args.base_baseline else None
         base_findings = load_findings(args.base_findings) if args.base_findings else None
     except InvalidInput as exc:
-        print(f"RATCHET ERROR: {exc}", file=sys.stderr)
+        print(_cita(f"RATCHET ERROR: {exc}"), file=sys.stderr)
         return 2
     baseline_ids = {entry_identity(e): e for e in baseline}
     findings_ids = set(findings)
@@ -243,7 +255,7 @@ def main(argv):
                           f"fingerprint={ident[2]!r}; target={entry['target']!r})")
     if base_baseline is None:
         print("base comparison: NOT performed (--base-baseline absent; the caller "
-              "supplies the base-branch copy when it exists)")
+              "supplies the base-branch copy when it exists)")  # sin-cita: informativo
     else:
         base_ids = {tuple(e["identity"][k] for k in ("rule", "path", "fingerprint"))
                     for e in base_baseline["entries"]}
@@ -256,7 +268,7 @@ def main(argv):
             if covered:
                 print(f"base comparison: growth of (rule={ident[0]!r}, path={ident[1]!r}, "
                       f"fingerprint={ident[2]!r}) is covered by the relaxation field "
-                      f"(reason={relaxation['reason']!r}, reference={relaxation['reference']!r})")
+                      f"(reason={relaxation['reason']!r}, reference={relaxation['reference']!r})")  # sin-cita: informativo
             else:
                 report.append(f"HR-15 baseline grows against the base branch with identity "
                               f"(rule={ident[0]!r}, path={ident[1]!r}, "
@@ -265,23 +277,23 @@ def main(argv):
                               "does not already carry")
         if shrunk:
             print(f"base comparison: performed — baseline shrunk by {len(shrunk)} "
-                  "identity(ies) against the base branch (allowed without relaxation)")
+                  "identity(ies) against the base branch (allowed without relaxation)")  # sin-cita: informativo
     if base_findings_ids is None:
         print("base findings comparison: NOT performed (--base-findings absent; the "
-              "caller supplies the findings measured on the base branch when it exists)")
+              "caller supplies the findings measured on the base branch when it exists)")  # sin-cita: informativo
     else:
         print(f"base findings comparison: performed — {len(findings_ids & base_findings_ids)} "
               f"finding(s) already in the base branch, "
-              f"{len(findings_ids - base_findings_ids)} added by this change")
+              f"{len(findings_ids - base_findings_ids)} added by this change")  # sin-cita: informativo
     for advisory in advisories:
-        print(f"RATCHET AVISO (no bloquea): {advisory}")
+        print(f"RATCHET AVISO (no bloquea): {advisory}")  # sin-cita: aviso
     if report:
-        print(f"RATCHET FAIL: {len(report)} finding(s)")
+        print(_cita(f"RATCHET FAIL: {len(report)} finding(s)"))
         for line in report:
-            print(f"  - {line}")
+            print(_cita(f"  - {line}"))
         return 1
     print(f"RATCHET OK: {len(findings)} finding(s) measured against {len(baseline)} "
-          "baseline entry(ies); no findings.")
+          "baseline entry(ies); no findings.")  # sin-cita: informativo
     return 0
 
 

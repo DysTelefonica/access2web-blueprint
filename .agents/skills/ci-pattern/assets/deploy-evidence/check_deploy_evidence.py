@@ -25,12 +25,24 @@ import re
 import sys
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-10"
+GATE_RUTA = "assets/deploy-evidence/check_deploy_evidence.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 EVIDENCE_MARKERS = ("statuses/", "check-runs", "head_sha")
 DEFAULT_BRANCH_RE = re.compile(r"github\.ref\b|--ref\b")
 
 
 def fail2(msg):
-    print(f"fail-closed: {msg}", file=sys.stderr)
+    print(_cita(f"fail-closed: {msg}"), file=sys.stderr)
     return 2
 
 
@@ -170,7 +182,7 @@ def main(argv=None):
     evidence_jobs = policy["evidence_jobs"]
     if not evidence_jobs:
         print("DEPLOY EVIDENCE OK: sin jobs de evidencia declarados "
-              "(repo sin deploys; estado declarado en la política).")
+              "(repo sin deploys; estado declarado en la política).")  # sin-cita: informativo
         return 0
     if not (Path(args.repo) / ".github" / "workflows").is_dir():
         return fail2(f"'{args.repo}/.github/workflows' no existe; sujeto ausente es duda (HR-3).")
@@ -189,14 +201,14 @@ def main(argv=None):
                                                  job, forbidden)
         checked += 1
         if ok:
-            print(f"  ok  {workflow}#{job}: evidencia sobre el SHA desplegado")
+            print(f"  ok  {workflow}#{job}: evidencia sobre el SHA desplegado")  # sin-cita: informativo
         findings.extend(job_findings)
     if findings:
-        print(f"FAIL: evidencia de deploy con {len(findings)} hallazgo(s):")
+        print(_cita(f"FAIL: evidencia de deploy con {len(findings)} hallazgo(s):"))
         for f in findings:
-            print(f"  ✗ {f}")
+            print(_cita(f"  ✗ {f}"))
         return 1
-    print(f"DEPLOY EVIDENCE OK: {checked} job(s) de evidencia publican sobre el SHA desplegado.")
+    print(f"DEPLOY EVIDENCE OK: {checked} job(s) de evidencia publican sobre el SHA desplegado.")  # sin-cita: informativo
     return 0
 
 

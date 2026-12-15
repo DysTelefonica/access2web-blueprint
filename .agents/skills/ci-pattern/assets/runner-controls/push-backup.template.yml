@@ -1,0 +1,42 @@
+# Plantilla del auditor de respaldo con estado (#1940). Copiar al consumer como
+# .github/workflows/push-backup.yml. Cubre el hueco de push-compliance.yml (#1932): un workflow
+# deshabilitado, o un runner caído más de 24 h. Audita `último SHA auditado..HEAD` con la lógica de
+# check_push_compliance.py; el estado vive en una issue `push-audit-state: main` (mismo permiso issues: write).
+#
+# Primera vez: lanzar a mano con bootstrap=true (crea el estado en el HEAD actual y no audita nada).
+# Sin estado, cada ejecución programada falla cerrada (exit 2).
+#
+# Coste: una ejecución al día (~1 min con el runner por defecto, 30 min/mes de los 2.000 de una org gratis).
+# Con vars.CI_DETECTIVE_RUNNER se usa un runner propio y no gasta minutos de GitHub.
+name: "auditor de respaldo de main (#1940)"
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+    inputs:
+      bootstrap:
+        description: "Crear el estado en el HEAD actual (solo la primera vez)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  actions: read
+
+jobs:
+  push-backup:
+    runs-on: ${{ vars.CI_DETECTIVE_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Auditar el rango no auditado (fallo cerrado)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BOOTSTRAP: ${{ inputs.bootstrap && '--bootstrap' || '' }}
+        run: >-
+          python .agents/skills/ci-pattern/assets/runner-controls/check_push_backup.py
+          --repo "$GITHUB_REPOSITORY" --branch main
+          --contract .github/host-contract.json $BOOTSTRAP

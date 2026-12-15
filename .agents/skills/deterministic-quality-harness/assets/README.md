@@ -1,4 +1,4 @@
-<!-- HARNESS-PROVENANCE: deterministic-quality-harness v2.3 — assets/README.md -->
+<!-- HARNESS-PROVENANCE: deterministic-quality-harness v2.4.0 — assets/README.md -->
 
 # Assets — reference implementation of the harness
 

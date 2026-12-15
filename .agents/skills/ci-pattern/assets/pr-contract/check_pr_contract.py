@@ -37,6 +37,18 @@ from vendored_budget import (  # noqa: E402
     vendored_lines,
 )
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-54.1"
+GATE_RUTA = "assets/pr-contract/check_pr_contract.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 MIN_MERGE_PARENTS = 2
 
 
@@ -119,8 +131,8 @@ def _load_github_rest():
 
 _GITHUB_REST = _load_github_rest()
 if _GITHUB_REST is None:
-    print("ERROR: runner-controls/github_rest.py no esta en el catalogo "
-          "(HR-3 fail-closed).", file=sys.stderr)
+    print(_cita("ERROR: runner-controls/github_rest.py no esta en el catalogo "
+          "(HR-3 fail-closed)."), file=sys.stderr)
     sys.exit(2)
 
 
@@ -239,7 +251,7 @@ def check_pr_title(pr, findings, advisories):
                         (pr.get("head") or {}).get("ref")):
         # El título de un PR de Dependabot lo genera GitHub («Bump ...»).
         print("PR-CONTRACT: HR-93 no se mide: el PR es de Dependabot y su título "
-              "lo genera GitHub.", file=sys.stderr)
+              "lo genera GitHub.", file=sys.stderr)  # sin-cita: aviso de otra HR, no bloquea
         return None
     ptype = pr_title_type(title)
     if ptype is None:
@@ -247,7 +259,7 @@ def check_pr_title(pr, findings, advisories):
             # Sin título no hay nada que medir (payload local): se dice y no se
             # bloquea, como HR-88 con su `--diff-file`.
             print("PR-CONTRACT: HR-93 no se mide: el payload no trae el título del PR.",
-                  file=sys.stderr)
+                  file=sys.stderr)  # sin-cita: aviso de otra HR, no bloquea
             return None
         if not title.strip():
             findings.append("HR-93: el PR no tiene título: el tipo de la PR sale "
@@ -297,8 +309,8 @@ def active_checks(policy):
     unknown = sorted(set(config) - set(CHECK_NAMES))
     retired = [name for name in unknown if name in RETIRED_CHECK_NAMES]
     if retired:
-        print("PR-CONTRACT: comprobación retirada, se ignora; "
-              f"quítala de la política: {', '.join(retired)}", file=sys.stderr)
+        print(_cita("PR-CONTRACT: comprobación retirada, se ignora; "
+              f"quítala de la política: {', '.join(retired)}"), file=sys.stderr)
     typos = [name for name in unknown if name not in RETIRED_CHECK_NAMES]
     if typos:
         raise UnknownChecksError(typos, CHECK_NAMES)
@@ -364,7 +376,7 @@ def check_docs_evidence(pr, repo, files, policy, advisories):
     config = policy.get("docs_evidence")
     if config is None:
         print("HR-64: docs_evidence no declarado en la politica; la evidencia de "
-              "documentacion por PR todavia no se exige.", file=sys.stderr)
+              "documentacion por PR todavia no se exige.", file=sys.stderr)  # sin-cita: aviso de otra HR, no bloquea
         return
     pages = config.get("pages") if isinstance(config, dict) else None
     checklists = config.get("checklists", {}) if isinstance(config, dict) else None
@@ -467,7 +479,7 @@ def check_closes(pr, base, default_branch, policy, advisories):
             f"({', '.join('#' + num for num in targets)}); GitHub las cerrara todas "
             f"al mergearse. Si solo debe cerrar una, quita de las demas la palabra "
             f"de cierre.",
-            file=sys.stderr)
+            file=sys.stderr)  # sin-cita: aviso
 
 
 # HR-7 (#1613): GitHub cierra la issue que sigue a la palabra de cierre en
@@ -709,7 +721,7 @@ def fetch_pr_commits(data, pr):
             break
     else:
         print(f"PR-CONTRACT: HR-84 mide solo los primeros {len(commits)} commits: la "
-              "API no devuelve más de 250 por PR.", file=sys.stderr)
+              "API no devuelve más de 250 por PR.", file=sys.stderr)  # sin-cita: aviso de otra HR, no bloquea
     return commits
 
 
@@ -1629,14 +1641,14 @@ def _load_deleted_tests_data(args, texts):
             texts["tracked_files"] = read_data_file(args.tracked_files)
     except (OSError, UnicodeDecodeError) as exc:
         texts.pop("diff_file", None)
-        print(f"PR-CONTRACT: HR-88 no se mide: {exc}", file=sys.stderr)
+        print(f"PR-CONTRACT: HR-88 no se mide: {exc}", file=sys.stderr)  # sin-cita: aviso de otra HR, no bloquea
 
 
 def _deleted_tests_check(pr, ctx, texts, verdict):
     """HR-88 (#1509): sin `--diff-file` o `--tracked-files` no se mide y se dice."""
     if "diff_file" not in texts or "tracked_files" not in texts:
         print("PR-CONTRACT: HR-88 no se mide sin --diff-file y --tracked-files: los tests "
-              "borrados se leen del diff de la PR.", file=sys.stderr)
+              "borrados se leen del diff de la PR.", file=sys.stderr)  # sin-cita: aviso de otra HR, no bloquea
         return
     repo, policy = ctx
     tracked = frozenset(line for line in texts["tracked_files"].splitlines() if line)
@@ -1664,28 +1676,28 @@ def main(argv=None):
 
     data, pr, policy, error = _load_inputs(args)
     if error:
-        print(f"ERROR: {error}", file=sys.stderr)
+        print(_cita(f"ERROR: {error}"), file=sys.stderr)
         return 2
 
     try:
         active = active_checks(policy)
     except ChecksConfigError as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+        print(_cita(f"ERROR: {exc}"), file=sys.stderr)
         return 2
     off = [name for name in CHECK_NAMES if name not in active]
     if off:
-        print(f"PR-CONTRACT: apagadas por política: {', '.join(off)}", file=sys.stderr)
+        print(f"PR-CONTRACT: apagadas por política: {', '.join(off)}", file=sys.stderr)  # sin-cita: aviso
 
     pr_with_live, error = _pr_with_live_data(args, data, pr, active)
     if error:
-        print(f"ERROR: {error}", file=sys.stderr)
+        print(_cita(f"ERROR: {error}"), file=sys.stderr)
         return 2
     identity, pr_commits, error = _load_commit_identity(args, data, pr, policy, active)
     texts = None
     if not error:
         texts, error = _load_range_data(args, active)
     if error:
-        print(f"ERROR: {error}", file=sys.stderr)
+        print(_cita(f"ERROR: {error}"), file=sys.stderr)
         return 2
 
     ctx = (Path(args.repo), policy)
@@ -1694,7 +1706,7 @@ def main(argv=None):
     try:
         _range_checks(active, pr_with_live, ctx, texts, verdict)
     except DocsEvidenceConfigError as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+        print(_cita(f"ERROR: {exc}"), file=sys.stderr)
         return 2
     if pr_commits is not None:
         sinks_ci = _sinks(policy, verdict)["commit_identity"]
@@ -1740,7 +1752,7 @@ def _load_commit_identity(args, data, pr, policy, active):
                 commits = fetch_pr_commits(data, pr)
             else:
                 print("PR-CONTRACT: HR-84 no se mide sin la API viva: la identidad de los "
-                      "autores solo la sabe GitHub.", file=sys.stderr)
+                      "autores solo la sabe GitHub.", file=sys.stderr)  # sin-cita: aviso de otra HR, no bloquea
         except CommitIdentityConfigError as exc:
             error = str(exc)
         except _GITHUB_REST.GitHubApiError as exc:
@@ -1753,18 +1765,18 @@ def _verdict(verdict, pr, *, action_text):
     0 (OK) o 1 (hallazgos). Los hallazgos de un control en `advise` (#1786)
     salen por stderr y tampoco cambian el exit code."""
     for advisory in verdict.advisories:
-        print(f"AVISO (no bloquea): {advisory}")
+        print(f"AVISO (no bloquea): {advisory}")  # sin-cita: aviso
     for item in verdict.advised:
-        print(f"AVISO (advise, no bloquea): {item}", file=sys.stderr)
+        print(f"AVISO (advise, no bloquea): {item}", file=sys.stderr)  # sin-cita: aviso
     for warning in verdict.warnings:
-        print(f"::warning::{warning}")
+        print(f"::warning::{warning}")  # sin-cita: aviso
     findings = verdict.findings
     if findings:
-        print(f"FAIL: contrato de PR con {len(findings)} hallazgo(s):")
+        print(_cita(f"FAIL: contrato de PR con {len(findings)} hallazgo(s):"))
         for f in findings:
-            print(f"  ✗ {f}")
+            print(_cita(f"  ✗ {f}"))
         return 1
-    print(f"PR-CONTRACT OK: PR #{pr.get('number', '?')} ({action_text}) sin hallazgos.")
+    print(f"PR-CONTRACT OK: PR #{pr.get('number', '?')} ({action_text}) sin hallazgos.")  # sin-cita: informativo
     return 0
 
 if __name__ == "__main__":

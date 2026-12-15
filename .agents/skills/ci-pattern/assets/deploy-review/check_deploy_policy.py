@@ -31,6 +31,18 @@ import json
 import sys
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-40"
+GATE_RUTA = "assets/deploy-review/check_deploy_policy.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 POLICY_KEYS = frozenset({"policy_version", "resolution_source", "contexts"})
 RESOLUTION_KEYS = frozenset({"kind", "location"})
 RESOLUTION_KINDS = frozenset({"health-endpoint", "release-artifact", "deployment-record"})
@@ -127,15 +139,15 @@ def main(argv):
         check_resolution_source(doc, report)
         check_symmetry(doc, report)
     except GateError as exc:
-        print(f"DEPLOY-POLICY ERROR: {exc}", file=sys.stderr)
+        print(_cita(f"DEPLOY-POLICY ERROR: {exc}"), file=sys.stderr)
         return 2
     if report:
-        print(f"DEPLOY-POLICY FAIL: {len(report)} finding(s)")
+        print(_cita(f"DEPLOY-POLICY FAIL: {len(report)} finding(s)"))
         for line in report:
-            print(f"  - {line}")
+            print(_cita(f"  - {line}"))
         return 1
     print("DEPLOY-POLICY OK: resolution source declared and bootstrap "
-          "exemptions symmetric across all required contexts.")
+          "exemptions symmetric across all required contexts.")  # sin-cita: informativo
     return 0
 
 

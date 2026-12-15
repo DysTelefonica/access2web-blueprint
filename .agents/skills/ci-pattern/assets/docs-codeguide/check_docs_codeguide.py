@@ -41,6 +41,18 @@ import re
 import sys
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-63"
+GATE_RUTA = "assets/docs-codeguide/check_docs_codeguide.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 BACKTICK_RE = re.compile(r"`([^`]+)`")
 _MARKER_RE = re.compile(r"<[^<>/]+>")
 _GLOB_RE = re.compile(r"[*?\[]")
@@ -457,14 +469,14 @@ def main(argv: list[str]) -> int:
 
     repo = Path(args.repo)
     if not args.code_root or not args.code_glob:
-        print(NO_ROOTS_MSG, file=sys.stderr)
+        print(_cita(NO_ROOTS_MSG), file=sys.stderr)
         return 2
     roots_arg = args.code_root
     globs_arg = args.code_glob
     if len(roots_arg) != len(globs_arg):
         print(
-            f"FAIL input: --code-root ({len(roots_arg)}) and --code-glob "
-            f"({len(globs_arg)}) must be given in pairs",
+            _cita(f"FAIL input: --code-root ({len(roots_arg)}) and --code-glob "
+            f"({len(globs_arg)}) must be given in pairs"),
             file=sys.stderr,
         )
         return 2
@@ -472,7 +484,7 @@ def main(argv: list[str]) -> int:
     try:
         result = check_docs_codeguide_roots(repo, roots, docs_path=args.docs_path)
     except FileNotFoundError as exc:
-        print(f"FAIL input: {exc}", file=sys.stderr)
+        print(_cita(f"FAIL input: {exc}"), file=sys.stderr)
         return 2
 
     missing_in_repo = result["missing_in_repo"]
@@ -481,15 +493,15 @@ def main(argv: list[str]) -> int:
     # #1093 lote 2: un módulo sin documentar es AVISO (no bloquea); una ruta
     # citada que no existe es un enlace muerto y sigue bloqueando.
     for module in missing_in_codeguide:
-        print(f"AVISO: repo -> docs: missing {module} (no bloquea)", file=sys.stderr)
+        print(f"AVISO: repo -> docs: missing {module} (no bloquea)", file=sys.stderr)  # sin-cita: aviso
     if missing_in_repo:
         for path in missing_in_repo:
-            print(f"FAIL docs -> repo: missing {path}", file=sys.stderr)
+            print(_cita(f"FAIL docs -> repo: missing {path}"), file=sys.stderr)
         return 1
 
     pages = sum(1 for _ in (repo / args.docs_path).rglob("*.md"))
     described = ", ".join(f"code-root={r}, glob={g}" for r, g in roots)
-    print(f"docs-codeguide: OK ({pages} pages, {described})")
+    print(f"docs-codeguide: OK ({pages} pages, {described})")  # sin-cita: informativo
     return 0
 
 

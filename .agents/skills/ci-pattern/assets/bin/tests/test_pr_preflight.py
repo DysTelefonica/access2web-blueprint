@@ -419,8 +419,10 @@ class DraftPreflightParityTests(unittest.TestCase):
                 if finding["gate"] == "issue-spec" and finding["code"] == "fail"
             ]
             self.assertEqual(len(issue_failures), 1)
-            self.assertIn(canonical_issue.stderr.splitlines()[0],
-                          issue_failures[0]["detail"])
+            # #1755: el gate antepone `[HR-n ruta]` a su línea; el borrador local
+            # dice la misma causa sin esa cita.
+            verdict = canonical_issue.stderr.splitlines()[0].split("] ", 1)[1]
+            self.assertIn(verdict, issue_failures[0]["detail"])
             self.assertFalse(any(
                 finding["gate"] == "pr-size" and finding["code"] == "fail"
                 for finding in payload["findings"]

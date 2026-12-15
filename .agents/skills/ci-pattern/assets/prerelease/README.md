@@ -183,10 +183,20 @@ Se copia al consumer como `.github/workflows/push-compliance.yml`.
 
 1. **La detección es por push.** Cada push a `main` dispara el detective sobre ese push, con `GITHUB_EVENT_PATH`.
 2. **El hueco que queda:** un workflow deshabilitado, o un runner caído más de 24 h. GitHub guarda el job en cola
-   hasta 24 h; después se pierde. El respaldo es el detective de `main-pr-only` o el auditor con estado, seguimiento
-   **#1940**, pendiente. No hay cron: un cron sin estado solo vería el último commit y dejaría sin auditar un push de varios.
+   hasta 24 h; después se pierde. El respaldo es el detective de `main-pr-only` o el auditor con estado (#1940, abajo).
+   Un cron sin estado solo vería el último commit y dejaría sin auditar un push de varios.
 3. **El coste es una ejecución por push** a `main`. Con `vars.CI_DETECTIVE_RUNNER` se usa un runner propio; en un repo
    privado de org gratis los minutos de GitHub (2.000/mes) se comparten con toda la CI del repo.
+
+## Auditor de respaldo con estado (#1940)
+
+La plantilla `runner-controls/push-backup.template.yml` corre `check_push_backup.py` cada día. Se copia al consumer como `.github/workflows/push-backup.yml`.
+
+1. **Estado:** una issue abierta `push-audit-state: main` con la etiqueta `push-audit-state` y, en el cuerpo, `<!-- last-audited-sha: SHA -->`. Solo pide `issues: write`. La primera vez se lanza a mano con `bootstrap=true`: crea el estado en el HEAD actual. Sin estado falla cerrado (exit 2).
+2. **Auditoría:** `último..HEAD` con `find_violations`, la lógica del detective. Un rango de más de 250 commits, que el compare no devuelve entero, es duda (exit 2).
+3. **Dedup:** el incidente lleva `<!-- incident-sha: SHA -->`; si ya hay una issue abierta con ese marcador (la del detective o la de una ejecución anterior), la comenta en vez de abrir otra.
+4. **Avance del estado:** a HEAD solo con el rango juzgado (limpio, o incidente abierto/comentado). Ante cualquier duda no avanza y la siguiente ejecución repite el rango.
+5. **Coste:** una ejecución al día, ~1 min: ~30 min/mes de los 2.000 de una org gratis; con `vars.CI_DETECTIVE_RUNNER` (runner propio) no gasta minutos de GitHub.
 
 Adopte primero los assets de ci-pattern en un PR y la plantilla push-compliance en otro posterior. Si llegan en el mismo merge, el primer push falla cerrado porque el commit anterior no trae el detective.
 

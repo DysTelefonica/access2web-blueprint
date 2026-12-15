@@ -62,6 +62,18 @@ import re
 import sys
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-28"
+GATE_RUTA = "assets/env-isolation/check_env_isolation.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 ASSIGNED = re.compile(r"(?:^|[\s;&(])([A-Za-z_][A-Za-z0-9_]*)=")
 ASSIGN_CMD = re.compile(r"\b(?:mapfile|read|local|readonly|declare|export)"
                         r"(?:\s+-\S+)*\s+([A-Za-z_][A-Za-z0-9_]*)")
@@ -556,15 +568,15 @@ def emit(report: list, notes: list, files: list) -> int:
     non-blocking notes of ``--strict-over-allowlist`` only ever follow it.
     """
     if report:
-        print(f"HR-28 FAIL: {len(report)} finding(s) — suite environment is not "
-              "isolated from the local environment")
+        print(_cita(f"HR-28 FAIL: {len(report)} finding(s) — suite environment is not "
+              "isolated from the local environment"))
         for line in report:
-            print(f"  - {line}")
+            print(_cita(f"  - {line}"))
         return 1
     print(f"ENV-ISOLATION OK: {len(files)} suite file(s) scanned — no .env reads, "
-          "no undeclared environment variables.")
+          "no undeclared environment variables.")  # sin-cita: informativo
     for line in notes:
-        print(f"  note: {line}")
+        print(f"  note: {line}")  # sin-cita: informativo
     return 0
 
 
@@ -596,7 +608,7 @@ def main(argv):
                 raise
             files = []
     except GateError as exc:
-        print(f"ENV-ISOLATION ERROR: {exc}", file=sys.stderr)
+        print(_cita(f"ENV-ISOLATION ERROR: {exc}"), file=sys.stderr)
         return 2
     ctx = Scan(allow)
     if fuera:

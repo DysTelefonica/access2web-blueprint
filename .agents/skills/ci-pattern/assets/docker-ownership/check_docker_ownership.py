@@ -42,6 +42,18 @@ import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-61"
+GATE_RUTA = "assets/docker-ownership/check_docker_ownership.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 SUPPORTED_KINDS = {"container", "volume", "network"}
 LABEL_KEY_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$")
 LABEL_VALUE_RE = re.compile(r"^[^\n\r]{0,63}$")
@@ -228,21 +240,21 @@ def main(argv: list[str]) -> int:
         protect = [_parse_label(p) for p in args.protect_label]
         resources = [_parse_resource(r) for r in args.resource]
     except GateError as exc:
-        print(f"DOCKER-OWNERSHIP INVALID: {exc}", file=sys.stderr)
+        print(_cita(f"DOCKER-OWNERSHIP INVALID: {exc}"), file=sys.stderr)
         return 2
 
     try:
         findings = evaluate(resources, args.agent_prefix, protect)
     except GateError as exc:
-        print(f"DOCKER-OWNERSHIP INVALID: {exc}", file=sys.stderr)
+        print(_cita(f"DOCKER-OWNERSHIP INVALID: {exc}"), file=sys.stderr)
         return 2
 
     if findings:
-        print(f"DOCKER-OWNERSHIP FAIL: {len(findings)} finding(s)")
+        print(_cita(f"DOCKER-OWNERSHIP FAIL: {len(findings)} finding(s)"))
         for f in findings:
-            print(f"  - {f}")
+            print(_cita(f"  - {f}"))
         return 1
-    print("DOCKER-OWNERSHIP OK: all declared resources are own and non-protected")
+    print("DOCKER-OWNERSHIP OK: all declared resources are own and non-protected")  # sin-cita: informativo
     return 0
 
 

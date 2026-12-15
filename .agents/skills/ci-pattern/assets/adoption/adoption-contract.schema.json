@@ -60,6 +60,24 @@
         "mode": {"type": "string", "enum": ["exigido", "aviso"], "description": "Si la pagina «donde trabajar» se exige o solo avisa."}
       }
     },
+    "nightly_report": {
+      "type": "object",
+      "properties": {
+        "gates": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "description": "Gates que el modo nocturno ejecuta en modo INFORME (workflow-policy, local-ci-parity, required-jobs, host-readback y runner-binding). La lista la marca el dueño; por defecto está vacía y sin lista no se ejecuta nada nuevo."
+        },
+        "report": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Ruta del informe nocturno que escribe el modo: relativa al repo o absoluta. Exigida cuando la lista de gates no está vacía."
+        }
+      },
+      "additionalProperties": false,
+      "$comment": " (#2021): la clave es OPCIONAL y no cambia el veredicto de una PR. El modo nocturno (ci-pattern adoption check --nightly-report) ejecuta los gates declarados en modo informe y escribe el resultado (pass/fail por gate); lo que recoge NO bloquea una PR. El código de salida del modo sí distingue: 0 si todos los gates de la lista pasan, 1 si alguno falla (la medición se completa igual).",
+      "description": "Declaracion explicita (#2021): sin ella el modo nocturno no mide nada; con ella ejecuta los gates listados en modo INFORME y escribe el informe en la ruta declarada. No cambia que bloquee una PR."
+    },
     "checks_tables": {
       "type": "object",
       "required": ["tables"],
@@ -222,6 +240,19 @@
         "disposition"
       ],
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {"disposition": {"const": "local"}},
+            "required": ["disposition"]
+          },
+          "then": {
+            "required": ["reason"],
+            "not": {"required": ["target"]}
+          },
+          "$comment": "#2011: un artefacto 'local' es del proyecto y no viene del patrón: motivo obligatorio y sin 'target'. Casa solo con la ruta exacta: un artefacto de carpeta no cubre lo que hay debajo."
+        }
+      ],
       "properties": {
         "artifact": {
           "type": "string",
@@ -232,9 +263,10 @@
           "enum": [
             "adopted",
             "retired",
-            "equivalent"
+            "equivalent",
+            "local"
           ],
-          "description": "Sin tercera opción fuera de estas tres: lo que no viene del patrón se elimina, salvo 'equivalent' (#1747), que declara que un gate del consumer sustituye a un asset canónico con motivo."
+          "description": "Sin cuarta opción fuera de estas cuatro: lo que no viene del patrón se elimina, salvo 'equivalent' (#1747), que declara que un gate del consumer sustituye a un asset canónico con motivo, y 'local' (#2011), que declara un artefacto propio del proyecto que NO viene del patrón, con motivo obligatorio y sin destino. Una entrada 'local' casa SOLO con la ruta exacta: un artefacto de carpeta no cubre lo que hay debajo."
         },
         "target": {
           "type": "string",
@@ -249,7 +281,7 @@
         "reason": {
           "type": "string",
           "minLength": 1,
-          "description": "Obligatorio si disposition=equivalent: motivo no vacío de la equivalencia."
+          "description": "Obligatorio si disposition=equivalent: motivo no vacío de la equivalencia. Obligatorio si disposition=local: motivo no vacío de por qué el artefacto es del proyecto y no viene del patrón."
         },
         "reference": {
           "type": "string",

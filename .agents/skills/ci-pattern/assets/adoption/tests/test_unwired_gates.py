@@ -183,13 +183,47 @@ class HrCitingGateTests(unittest.TestCase):
             CLI._hr_citing_gate(SKILL_ROOT, "assets/pr-size/check_pr_size.py"),
             "HR-54.11",
         )
-        # #1844: HR-93 cita la ruta completa de este gate; antes salía solo HR-54.15.
-        # #1975: el resolvedor atribuye por carpeta (assets/runner-controls/), así que HR-95
-        # (#1971, cita check_governed_merge.py de la misma carpeta) también aparece aquí.
+        # #1975: la HR de un gate es la que cita SU ruta, no la de un hermano de carpeta.
+        # #1755: HR-34 cita check_runner_binding.py; HR-54.15 y HR-95 citan otros dos.
         self.assertEqual(
             CLI._hr_citing_gate(SKILL_ROOT, "assets/runner-controls/check_runner_binding.py"),
-            "HR-54.15, HR-93, HR-95",
+            "HR-34",
         )
+
+    def test_hr_citing_gate_attributes_by_exact_path_not_folder(self):
+        # #1975: cada gate de runner-controls resuelve solo la HR que cita SU ruta.
+        self.assertEqual(
+            CLI._hr_citing_gate(SKILL_ROOT, "assets/runner-controls/check_governed_merge.py"),
+            "HR-34, HR-95",
+        )
+        self.assertEqual(
+            CLI._hr_citing_gate(SKILL_ROOT, "assets/runner-controls/check_push_compliance.py"),
+            "HR-34, HR-54.15",
+        )
+
+    def test_release_ci_gate_keeps_its_release_hrs(self):
+        # #1975: antes la daba la mencion de carpeta; ahora HR-19 y HR-20 citan la ruta.
+        self.assertEqual(
+            CLI._hr_citing_gate(SKILL_ROOT, "assets/release-gate/check_release_ci.py"),
+            "HR-19, HR-20",
+        )
+
+    def test_last_hr_does_not_absorb_the_decision_gates_section(self):
+        # #1975: HR-93 es la última entrada y §3 cita rutas de assets; no son de HR-93.
+        self.assertEqual(
+            CLI._hr_citing_gate(SKILL_ROOT, "assets/host-readback/check_host_drift.py"),
+            "HR-18, HR-34, HR-89",  # HR-18 y HR-34 (#1755) tambien citan la ruta; HR-93 no la absorbe
+        )
+        self.assertEqual(
+            CLI._hr_citing_gate(SKILL_ROOT, "assets/required-jobs/check_required_jobs.py"),
+            "HR-29",
+        )
+
+    def test_hr_entries_are_in_numeric_order(self):
+        # #1975: el orden de la sección no depende del resolvedor.
+        hrs = [hr for hr, _ in CLI._hr_blocks((SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8").splitlines())]
+        top = [int(h[3:].split(".")[0]) for h in hrs]
+        self.assertEqual(top, sorted(top))
 
     def test_lo_que_resolvia_la_primera_linea_no_cambia(self):
         # #1844: seis HR citan la ruta completa de este gate; antes salía solo HR-73.
@@ -208,12 +242,30 @@ class HrCitingGateTests(unittest.TestCase):
             "HR-14, HR-34, HR-53, HR-54.1, HR-54.11, HR-64, HR-84, HR-88, HR-93, HR-94",
         )
 
-    def test_gate_sin_ninguna_cita_no_inventa_hr(self):
-        # Ninguna entrada HR cita este asset: el aviso lo dice sin inventar
-        # invariante (las HR que faltan son el paso 4 de #1755).
-        self.assertIsNone(
-            CLI._hr_citing_gate(SKILL_ROOT, "assets/where-to-work/check_where_to_work.py")
+    def test_todo_gate_del_canon_resuelve_alguna_hr(self):
+        # #1755: el aviso de la fase 4 nunca cae en «sin HR» con un gate del canon;
+        # el que no tiene cita sin inventar HR lo cubre HrMultipleCitationsTests.
+        gates = CLI._gate_assets(SKILL_ROOT)
+        self.assertTrue(gates)
+        for rel in gates:
+            with self.subTest(gate=rel):
+                self.assertIsNotNone(CLI._hr_citing_gate(SKILL_ROOT, rel))
+
+
+class TailCitesTheGateOnceTests(unittest.TestCase):
+    """#1755: el resumen de la salida de un gate lleva su cita una vez, no por línea."""
+
+    CITA = "[HR-28 assets/env-isolation/check_env_isolation.py] "
+
+    def test_later_lines_lose_the_repeated_citation(self):
+        text = f"{self.CITA}FAIL: 2 hallazgos\n{self.CITA}  - A\n{self.CITA}  - B\n"
+        self.assertEqual(
+            CLI._tail(text),
+            f"{self.CITA}FAIL: 2 hallazgos |   - A |   - B",
         )
+
+    def test_a_line_without_citation_is_untouched(self):
+        self.assertEqual(CLI._tail("uno\ndos\n"), "uno | dos")
 
 
 class HrMultipleCitationsTests(unittest.TestCase):
@@ -250,10 +302,30 @@ class HrMultipleCitationsTests(unittest.TestCase):
             skill = self._skill(root, self.STRONG, self.WEAK)
             self.assertEqual(CLI._hr_citing_gate(skill, self.GATE), "HR-1")
 
-    def test_weak_mention_alone_is_the_fallback(self):
+    def test_folder_mention_alone_does_not_attribute_the_gate(self):
+        # #1975: la carpeta no es el gate; sin la ruta exacta no hay HR.
         with tempfile.TemporaryDirectory() as root:
             skill = self._skill(root, self.WEAK)
-            self.assertEqual(CLI._hr_citing_gate(skill, self.GATE), "HR-9")
+            self.assertIsNone(CLI._hr_citing_gate(skill, self.GATE))
+
+    def test_sibling_gate_citation_does_not_attribute_this_gate(self):
+        with tempfile.TemporaryDirectory() as root:
+            skill = self._skill(root, ("HR-1", "el gate `assets/x/check_other.py` la aplica."))
+            self.assertIsNone(CLI._hr_citing_gate(skill, self.GATE))
+            self.assertEqual(CLI._hr_citing_gate(skill, "assets/x/check_other.py"), "HR-1")
+
+    def test_hr_block_ends_at_the_next_heading(self):
+        # #1975: la última HR no se extiende por debajo de un encabezado `##`.
+        with tempfile.TemporaryDirectory() as root:
+            lines = ["# skill", "", "## Reglas", "",
+                     "- **HR-1 \u2014 Regla.** sin cita.", "  continuación.",
+                     "", "## Gates", "", "Cita `assets/x/check_x.py` en la sección de gates.", ""]
+            (Path(root) / "SKILL.md").write_text("\n".join(lines), encoding="utf-8")
+            self.assertIsNone(CLI._hr_citing_gate(Path(root), self.GATE))
+            (hr, cuerpo), = CLI._hr_blocks(lines)
+            self.assertEqual(hr, "HR-1")
+            self.assertIn("continuación", cuerpo)
+            self.assertNotIn("assets/x/check_x.py", cuerpo)
 
 
 def _equivalent(canonical=E2E, target="scripts/e2e_gate.py"):

@@ -1,4 +1,4 @@
-# HARNESS-PROVENANCE: deterministic-quality-harness v2.3 — positive fixture
+# HARNESS-PROVENANCE: deterministic-quality-harness v2.4.0 — positive fixture
 """A small module with a small mutation surface."""
 
 from dataclasses import dataclass

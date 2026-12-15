@@ -4,7 +4,7 @@
 informacion esta preservada en otra parte. Soporte de bundle y
 CLI anadidos en el tramo (b) de la cadena.
 
-Companero de ``safe_merge.py`` (#426) para repos sin branch
+Companero del merge gobernado (#426; ``safe_merge.py`` se retiro en #1978) para repos sin branch
 protection: el merge borra la rama remota; este helper borra la
 rama local y el worktree SOLO si la punta sigue en el remoto, es
 ancestro de la rama activa o coincide con la cabeza de una PR

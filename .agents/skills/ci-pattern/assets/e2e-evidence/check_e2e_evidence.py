@@ -7,6 +7,13 @@ menos un flujo e2e de navegador, que entra por la navegacion real
 del consumer. La exencion es explicita y esta justificada en el
 cuerpo de la PR (seccion dedicada).
 
+Un flujo e2e que ya existe cubre la ruta si lo declara (#2060): una linea
+``e2e-covers: <path o glob>`` en un flujo del ``--e2e-dir`` que casa con
+``--e2e-pattern`` (en la cabeza de la PR) cubre los paths de UI que casan con
+ese glob. Si todos los paths de UI cambiados estan cubiertos asi, la PR no
+necesita flujo nuevo. La declaracion es explicita y vive en el flujo, junto al
+test que ejercita la ruta: el gate no adivina que URL sirve cada fichero.
+
 Parametros del consumer:
 
 - ``--ui-glob <patron>``: glob que matchea los paths de UI del consumer
@@ -49,6 +56,18 @@ import subprocess
 import sys
 import unicodedata
 from pathlib import Path
+
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-58"
+GATE_RUTA = "assets/e2e-evidence/check_e2e_evidence.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
 
 # Lector estructural del canon, importado por ruta (sin PyYAML), el mismo que
 # usa el gate de imágenes para leer el ci-pattern.yaml del consumer.
@@ -155,6 +174,40 @@ def list_added_e2e_paths(repo: Path, base: str, head: str,
     return added
 
 
+COVERS_RX = re.compile(r"e2e-covers:\s*(\S+)")
+
+
+def existing_e2e_coverage(repo: Path, head: str, e2e_dir: str,
+                          pattern: str) -> dict[str, list[str]]:
+    """Globs ``e2e-covers:`` declarados por cada flujo e2e de ``head`` (#2060)."""
+    out = run_git(repo, "ls-tree", "-r", "--name-only", head, "--", e2e_dir)
+    patterns = expand_pattern(pattern)
+    coverage: dict[str, list[str]] = {}
+    for line in out.splitlines():
+        path = line.strip()
+        if not path or not any(fnmatch.fnmatch(Path(path).name, p) for p in patterns):
+            continue
+        globs = COVERS_RX.findall(run_git(repo, "show", f"{head}:{path}"))
+        if globs:
+            coverage[path] = globs
+    return coverage
+
+
+def uncovered_paths(ui_changes: list[str],
+                    coverage: dict[str, list[str]]) -> tuple[list[str], list[str]]:
+    """(paths de UI sin cubrir, flujos existentes que cubren alguno)."""
+    flows: set[str] = set()
+    missing = []
+    for path in ui_changes:
+        hits = [flow for flow, globs in coverage.items()
+                if any(fnmatch.fnmatch(path, g) for g in globs)]
+        if hits:
+            flows.update(hits)
+        else:
+            missing.append(path)
+    return missing, sorted(flows)
+
+
 def is_ui_path(path: str, ui_globs: list[str],
                non_ui_prefixes: list[str]) -> bool:
     """True si el path matchea un glob de UI Y no es un path no-UI."""
@@ -222,18 +275,69 @@ def _pin_output_encoding() -> None:
         sys.stderr.reconfigure(encoding="utf-8")
 
 
-def _missing_e2e(ui_count: int, args: argparse.Namespace) -> int:
+def _missing_e2e(ui_count: int, args: argparse.Namespace, missing: list[str]) -> int:
     """UI sin flujo e2e ni exención: rojo (1); con `--advise` (#1786), aviso por stderr y 0."""
     detail = (
         f"{ui_count} paths de UI cambiados, sin flujo e2e "
         f"anadido en {args.e2e_dir} y sin seccion de exencion "
-        f"'{args.exemption_section}' en el cuerpo de la PR"
+        f"'{args.exemption_section}' en el cuerpo de la PR; sin cubrir: "
+        f"{', '.join(missing)} (un flujo existente que ya los ejercita los cubre "
+        f"con una linea 'e2e-covers: <path o glob>', #2060)"
     )
     if args.advise:
-        print(f"AVISO (advise, no bloquea): {detail}", file=sys.stderr)
+        print(f"AVISO (advise, no bloquea): {detail}", file=sys.stderr)  # sin-cita: aviso
         return 0
-    print(f"FAIL: {detail}", file=sys.stderr)
+    print(_cita(f"FAIL: {detail}"), file=sys.stderr)
     return 1
+
+
+def _ui_verdict(repo: Path, ui_changes: list[str], args: argparse.Namespace) -> int:
+    """Veredicto de una PR con UI: flujo nuevo, flujo existente que la cubre o exención."""
+    # UI cambio: verificar si hay flujo e2e anadido.
+    try:
+        added_e2e = list_added_e2e_paths(
+            repo, args.base, args.head, args.e2e_dir, args.e2e_pattern)
+    except RuntimeError as exc:
+        print(_cita(f"FAIL: {exc}"), file=sys.stderr)
+        return 2
+
+    if added_e2e:
+        print(
+            f"OK: {len(ui_changes)} paths de UI cambiados, "
+            f"{len(added_e2e)} flujo(s) e2e anadido(s) en {args.e2e_dir}"
+        )  # sin-cita: informativo
+        return 0
+
+    # #2060: un flujo existente que declara la ruta la cubre.
+    try:
+        missing, flows = uncovered_paths(ui_changes, existing_e2e_coverage(
+            repo, args.head, args.e2e_dir, args.e2e_pattern))
+    except RuntimeError as exc:
+        print(_cita(f"FAIL: {exc}"), file=sys.stderr)
+        return 2
+    if not missing:
+        print(
+            f"OK: {len(ui_changes)} paths de UI cambiados, cubiertos por "
+            f"flujo(s) e2e existente(s): {', '.join(flows)}"
+        )  # sin-cita: informativo
+        return 0
+
+    # Sin flujo e2e: verificar exencion.
+    if args.pr_body_file:
+        body_path = Path(args.pr_body_file)
+        if not body_path.is_file():
+            print(_cita(f"FAIL: cuerpo de la PR ausente: {args.pr_body_file}"),
+                  file=sys.stderr)
+            return 2
+        body = body_path.read_text(encoding="utf-8")
+        if has_exemption_section(body, args.exemption_section):
+            print(
+                f"OK: {len(ui_changes)} paths de UI cambiados, sin e2e, "
+                f"con seccion de exencion '{args.exemption_section}'"
+            )  # sin-cita: informativo
+            return 0
+    return _missing_e2e(len(ui_changes), args, missing)
+
 
 
 def main(argv: list[str]) -> int:
@@ -264,20 +368,20 @@ def main(argv: list[str]) -> int:
 
     repo = Path(args.repo).resolve()
     if not (repo / ".git").exists() and not (repo / ".git").is_file():
-        print(f"FAIL: {repo} no es un repo git", file=sys.stderr)
+        print(_cita(f"FAIL: {repo} no es un repo git"), file=sys.stderr)
         return 2
 
     try:
         ui_globs = args.ui_glob or consumer_ui_globs(repo) or DEFAULT_UI_GLOBS
     except ParamsError as exc:
-        print(f"FAIL: {exc}", file=sys.stderr)
+        print(_cita(f"FAIL: {exc}"), file=sys.stderr)
         return 2
     non_ui_prefixes = args.non_ui_prefix or DEFAULT_NON_UI
 
     try:
         changed = list_changed_paths(repo, args.base, args.head)
     except RuntimeError as exc:
-        print(f"FAIL: {exc}", file=sys.stderr)
+        print(_cita(f"FAIL: {exc}"), file=sys.stderr)
         return 2
 
     ui_changes = [p for p in changed
@@ -287,40 +391,10 @@ def main(argv: list[str]) -> int:
         print(
             f"OK: {len(changed)} paths cambiados, ninguno es UI; "
             f"e2e-evidence no aplica"
-        )
+        )  # sin-cita: informativo
         return 0
 
-    # UI cambio: verificar si hay flujo e2e anadido.
-    try:
-        added_e2e = list_added_e2e_paths(
-            repo, args.base, args.head, args.e2e_dir, args.e2e_pattern)
-    except RuntimeError as exc:
-        print(f"FAIL: {exc}", file=sys.stderr)
-        return 2
-
-    if added_e2e:
-        print(
-            f"OK: {len(ui_changes)} paths de UI cambiados, "
-            f"{len(added_e2e)} flujo(s) e2e anadido(s) en {args.e2e_dir}"
-        )
-        return 0
-
-    # Sin flujo e2e: verificar exencion.
-    if args.pr_body_file:
-        body_path = Path(args.pr_body_file)
-        if not body_path.is_file():
-            print(f"FAIL: cuerpo de la PR ausente: {args.pr_body_file}",
-                  file=sys.stderr)
-            return 2
-        body = body_path.read_text(encoding="utf-8")
-        if has_exemption_section(body, args.exemption_section):
-            print(
-                f"OK: {len(ui_changes)} paths de UI cambiados, sin e2e, "
-                f"con seccion de exencion '{args.exemption_section}'"
-            )
-            return 0
-    return _missing_e2e(len(ui_changes), args)
-
+    return _ui_verdict(repo, ui_changes, args)
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

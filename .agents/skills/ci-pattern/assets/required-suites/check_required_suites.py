@@ -30,6 +30,18 @@ import os
 import sys
 from pathlib import Path
 
+# #1755: la HR y la ruta del gate; cada mensaje de error o hallazgo las cita.
+GATE_HR = "HR-15"
+GATE_RUTA = "assets/required-suites/check_required_suites.py"
+
+
+def _cita(mensaje):
+    """#1755: antepone la HR y la ruta del gate a un mensaje de error o hallazgo."""
+    prefijo = f"[{GATE_HR} {GATE_RUTA}]"
+    texto = str(mensaje)
+    return texto if texto.startswith(prefijo) else f"{prefijo} {texto}"
+
+
 POLICY_KEYS = frozenset({"required_suites", "events"})
 OPTIONAL_POLICY_KEYS = frozenset({"relaxation"})
 EVENT_KEYS = frozenset({"accepted_unran"})
@@ -366,9 +378,10 @@ def main(argv: list[str] | None = None) -> int:
         evidence = load_evidence(args.evidence)
         report = evaluate(policy, evidence, args.event, base)
     except GateError as exc:
-        print(f"FAIL fail-closed: {exc}", file=sys.stderr)
+        print(_cita(f"FAIL fail-closed: {exc}"), file=sys.stderr)
         return 2
-    print(render(report))
+    veredicto = render(report)
+    print(veredicto if report["passed"] else _cita(veredicto))
     return 0 if report["passed"] else 1
 
 
