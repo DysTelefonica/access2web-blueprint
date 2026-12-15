@@ -1,6 +1,6 @@
 # Seguridad · certificación y relevo
 
-> **Estado al 2026-12-14:** en certificación · sin veredicto D1; las 10 comprobaciones del contrato pasan sobre `.accdb` (13/13 en 2026-001.rc1) y falta la pasada contra `a2w_seguridad`.
+> **Estado al 2026-12-15:** en certificación · sin veredicto D1. Lista del DDL de 2026-001 **cerrada** (PR #84, `95e3d0c`): 24 campos a autonumérico, clave primaria de `TbNombramientoJS` y 10 tablas en cuarentena. Siguiente paso de saneamiento: extraer el ERD de la copia convertida, recargar `a2w_seguridad` y regenerar `Seguridad-pg`; después, la pasada D1 de #31.
 
 Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura como **sin verificar**.
 
@@ -10,7 +10,7 @@ Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura c
 |---|---|---|---|---|
 | Producción | **sin verificar**. El catálogo declara `2025-001`; el repositorio no tiene tags ni releases (gh) | — | — | `fase-0/seguridad.md` («Base de análisis»), `README.md:9` del repositorio |
 | PRUEBAS | **sin verificar** | — | — | Ninguna fuente consultada lo recoge |
-| Ciclo en curso | 2026-001.rc1 (rama; sin tag) | `7a3799e` (PR #74, tests del contrato) | 2026-12-10 | [seguridad#33, comentario 7596960075](https://github.com/DysTelefonica/seguridad/issues/33#issuecomment-7596960075) |
+| Ciclo en curso | 2026-001.rc1 (rama; sin tag) | `95e3d0c` (PR #84, lista cerrada del DDL) | 2026-12-14 | seguridad PR #84 (`docs/despliegue/lista-para-blueprint-2026-001.md`) |
 
 ## Certificación (D1)
 
@@ -37,9 +37,10 @@ Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura c
 
 | Elemento | Issue | Estado | ¿Bloquea el despliegue del front? | Quién lo aplica |
 |---|---|---|---|---|
-| D1 completa contra `a2w_seguridad` | seguridad#31, #33, #37 | Abiertas (gh) | Sin verificar | Sesión de saneamiento |
-| Clave primaria y autonumérico de `TbNombramientoJS` | seguridad#11 | Abierta; script listo en 2026-001.rc1 (PR #72, `5987e49`) | Sin verificar | Propietario (script) |
-| Integridad referencial, semántica de cadenas y cuarentena de 10 tablas | seguridad#14, #21, #22 | Abiertas (gh) | Sin verificar | Sesión de la aplicación |
+| Recargar `a2w_seguridad` con la lista cerrada (ERD de la copia convertida + `cola_final`) y regenerar `Seguridad-pg` | — | Pendiente | No (es el ensayo) | Sesión de saneamiento |
+| D1 completa contra `a2w_seguridad` | seguridad#31, #33, #37 | Abiertas (gh) | Sin verificar | Sesión de saneamiento, tras la recarga |
+| Clave primaria y autonumérico de `TbNombramientoJS` | seguridad#11 | Abierta; incluida en el script de la lista cerrada (PR #84, `95e3d0c`) | Sin verificar | Propietario (script) |
+| Integridad referencial y semántica de cadenas | seguridad#14, #21, #22 | Abiertas (gh); la cuarentena de las 10 tablas de G2 ya va en el script (`zzCUARENTENA_`, 3 relaciones quitadas antes) | Sin verificar | Sesión de la aplicación |
 | Patrón «una tabla por tipo de registro» | seguridad#20 | Abierta (gh) | Sin verificar | Propietario (decisión) |
 | `IDCorreo` tolerante | seguridad#10 | Cerrada (`avance.md`) | No | — |
 
@@ -47,9 +48,9 @@ Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura c
 
 | Script | Fichero sobre el que actúa | Orden | PRUEBAS | Producción | Evidencia |
 |---|---|---|---|---|---|
-| `Deploy-2026-001-Backend.ps1` (con `Convertir-CampoAutonumerico.ps1`; lista `db/deploy/autonumericos-seguridad.json`; guía `docs/despliegue/ddl-autonumericos-2026-001.md`) | `Seguridad_datos.accdb` | Con la release 2026-001 | **sin verificar** | **No ejecutado** (sin release publicada) | [seguridad#11, comentario 7590972848](https://github.com/DysTelefonica/seguridad/issues/11#issuecomment-7590972848) |
+| `Deploy-2026-001-Backend.ps1` (SHA-256 `2BB4578D…E918A`; convertidor vendorizado de `team-skills@9c8e0def`; lista `db/deploy/autonumericos-seguridad.json`; guía `docs/despliegue/ddl-autonumericos-2026-001.md`) | `Seguridad_datos.accdb` | Con la release 2026-001 | **No ejecutado** | **No ejecutado** (sin release publicada) | Copia local de pruebas convertida (simulacro, real y «nada que hacer», código 0): seguridad PR #84, `docs/despliegue/lista-para-blueprint-2026-001.md` |
 
-Se pidió vendorizar en él la versión corregida de la herramienta (`team-skills@9c8e0def`, `AllowZeroLength`; [seguridad#37, comentario 7612674286](https://github.com/DysTelefonica/seguridad/issues/37#issuecomment-7612674286)). Si ya se hizo: **sin verificar**.
+**Lista cerrada (2026-12-14):** 24 campos a autonumérico (los 23 anteriores más `Tb0TipoRegistros.IDTipoRegistro`, sin escritor por código), `PK_TbNombramientoJS`, y 10 tablas de G2 a `zzCUARENTENA_`: vacías `Tb0Vinculo`, `Tb0TipoRegistroUso`, `TbAuditorias`, `TbBuzonTEOficio`, `TbCarta` y `TbRecibosMP`; con filas `Tb0AdjuntosIndexaciones` (1), `Tb0Conexiones` (3), `Tb0RegistrosPendientes` (2) y `Tb0TipoRegistrosDescripcion` (21). Las 3 relaciones de G2 se quitan antes del renombrado. Prueba de escritores y vínculos en `prueba-escritores-2026-001.md`: además del nombre local, se leyó `SourceTableName` en 10 de los 22 backends. La herramienta corregida (`9c8e0def`) ya está vendorizada (SHA-256 comprobado por Pester).
 
 ## Dependencias con otras aplicaciones
 
@@ -60,8 +61,8 @@ Se pidió vendorizar en él la versión corregida de la herramienta (`team-skill
 ## Relevo
 
 **Para la sesión de la aplicación:**
-1. Vendorizar la herramienta común corregida en `Deploy-2026-001-Backend.ps1`, con la línea de origen y el test del hash (seguridad#37, comentario 7612674286).
-2. Pedir la pasada de la D1 completa a la sesión de saneamiento sobre `a2w_seguridad`, con el binario de 2026-001.rc1.
+1. Esperar a que saneamiento recargue `a2w_seguridad` con la lista cerrada y regenere `Seguridad-pg`.
+2. Hacer la pasada de la D1 completa de #31 contra `a2w_seguridad`, con el binario de 2026-001.rc1.
 3. Tratar #14, #21 y #22 en el mismo ciclo o en el siguiente.
 
 **Para el propietario:**
@@ -80,3 +81,4 @@ Se pidió vendorizar en él la versión corregida de la herramienta (`team-skill
 | 2026-12-06 | Se abre el ciclo v5; sin veredicto D1 | seguridad#31, comentario 7462477485 |
 | 2026-12-10 | Tests del contrato 13/13 sobre `.accdb`; script de `TbNombramientoJS` listo | seguridad#33, comentario 7596960075; seguridad#11, comentario 7590972848 |
 | 2026-12-11 | Herramienta común corregida (`9c8e0def`) para vendorizar | seguridad#37, comentario 7612674286 |
+| 2026-12-15 | Lista del DDL de 2026-001 cerrada (PR #84, `95e3d0c`): 24 autonuméricos, `PK_TbNombramientoJS`, 10 tablas en cuarentena y 3 relaciones quitadas; script `Deploy-2026-001-Backend.ps1` SHA-256 `2BB4578D…E918A`. La copia local convertida queda lista para extraer el ERD y recargar `a2w_seguridad`. | mensaje de la sesión Seguridad (vía el propietario); seguridad PR #84 |
