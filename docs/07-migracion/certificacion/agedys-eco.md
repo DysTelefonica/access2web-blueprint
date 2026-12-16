@@ -1,31 +1,31 @@
 # AGEDYS ECO · certificación y relevo
 
-> **Estado al 2026-12-14:** en certificación · con los criterios v4 obtuvo «certificada salvo correo» (2026-12-04) y pasó a «por revisar (H22-H32)»; la batería v5 dio 165/165 el 2026-12-07, pero no consta veredicto v5 publicado.
+> **Estado al 2026-12-16:** **certificada salvo correo (#1741)** con criterios **v6 definitiva** sobre `2026-008` (`6ffceee`): pasada completa PG 171/171 en `a2w_agedys_eco` (con las 17 identidades), sin fallback `Max + 1` en las 12 tablas de `AGEDYS_DATOS.accdb` (`modAltaAutonumerica`), H33 (error `3155`/`3146` por SQLSTATE `23505`/`23503`) verificada y log del servidor limpio (PID `691704`, 8.215 sentencias, 0 errores reales, 0 `SELECT MAX` para IDs). El propietario aplicó el script consolidado `Paso-Estructura-2026-003.ps1` en producción sobre `AGEDYS_DATOS.accdb` (17/17) y publicó la release `2026-008` junto con `AGEDYS Técnico 2026-003`.
 
-Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura como **sin verificar**. Fecha de corte: 2026-12-14; consulta a GitHub el mismo día.
+Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura como **sin verificar**. Fecha de corte: 2026-12-16.
 
 ## Versiones
 
 | Entorno | Versión (tag) | Commit | Desde | Fuente |
 |---|---|---|---|---|
-| Producción | 2026-007 | `a6c4692` (merge de `2026-007.rc1` a `main`) | 2026-12-06 | [release 2026-007](https://github.com/DysTelefonica/AGEDYS_ECO/releases/tag/2026-007): «ya la he puesto en producción», UAT aprobada |
-| PRUEBAS | sin verificar | sin verificar | sin verificar | Ninguna fuente consultada la declara |
-| Ciclo en curso | `2026-008.rc1` (sin tag ni release) | `464ffdf` (batería v5) | 2026-12-06 | [AGEDYS_ECO#78](https://github.com/DysTelefonica/AGEDYS_ECO/issues/78#issuecomment-7462572780), [batería](https://github.com/DysTelefonica/AGEDYS_ECO/issues/78#issuecomment-7479847532) |
+| Producción | `2026-008` | `6ffceee` (con estructura autonumérica 17/17 aplicada) | 2026-12-16 | Confirmación del propietario (2026-12-16); veredicto v6 en [AGEDYS_ECO#78, comentario 7774338415](https://github.com/DysTelefonica/AGEDYS_ECO/issues/78#issuecomment-7774338415) |
+| PRUEBAS | `2026-008.rc1` | `6ffceee` | 2026-12-16 | Validado sobre `AGEDYS_DATOS.accdb` convertido (17/17) |
+| Ciclo en curso | Ninguno (release `2026-008` publicada) | `6ffceee` | 2026-12-16 | [AGEDYS_ECO#78, comentario 7774338415](https://github.com/DysTelefonica/AGEDYS_ECO/issues/78#issuecomment-7774338415) |
 
 ## Certificación (D1)
 
 | Campo | Valor |
 |---|---|
 | Issue de la D1 | [AGEDYS_ECO#78](https://github.com/DysTelefonica/AGEDYS_ECO/issues/78) (D1) y [#99](https://github.com/DysTelefonica/AGEDYS_ECO/issues/99) (ciclo v5); contrato v5 en [#77](https://github.com/DysTelefonica/AGEDYS_ECO/issues/77) |
-| Criterios | v4 (informe de 2026-12-04); vigentes: v6 ([hallazgos-saneamiento.md](../hallazgos-saneamiento.md), apartado «Versiones de los criterios») |
-| Referencia certificada | v4: `fac339c` (rama `2026-006.rc1`); v5 medida: `464ffdf` (`2026-008.rc1`) |
-| Resultado PostgreSQL | v4: 128/136, con 8 rojos excluidos por B9 (`TbCorreosEnviados`, #1741). v5: 165/165 |
-| Resultado Access | v4: 134/134. v5: sin verificar (no consta en la fuente consultada) |
-| Matriz | Base `a2w_agedys_eco` ([informe v4](https://github.com/DysTelefonica/AGEDYS_ECO/issues/78#issuecomment-7415157152)) |
-| Veredicto | v4: certificada salvo correo; v5: **sin verificar**, el último comentario de #78 anuncia la lectura del log por pid «a continuación» ([comentario](https://github.com/DysTelefonica/AGEDYS_ECO/issues/78#issuecomment-7481010035)) y no hay otro posterior |
+| Criterios | **v6 definitiva** (H1–H33 + conversión autonumérica 17/17 en `AGEDYS_DATOS.accdb`) |
+| Referencia certificada | `2026-008` (`6ffceee`, paridad con AGEDYS Técnico `053d6f0`) |
+| Resultado PostgreSQL | 171/171 en `a2w_agedys_eco` (`dysflow-a73fd952-b318-4389-9691-886beeb37778`, PID PG `691704`, 13:03–13:34 UTC): 8.215 sentencias, 0 errores reales, 0 `SELECT MAX` para IDs |
+| Resultado Access | v4: 134/134; v6 validado en copia convertida (17/17) |
+| Matriz | [access2web-blueprint#1856, comentario 7774339282](https://github.com/DysTelefonica/access2web-blueprint/issues/1856#issuecomment-7774339282); `a2w_agedys_eco.agedys_legacy` con 17/17 columnas `is_identity = YES` y secuencias alineadas |
+| Veredicto | **Certificada salvo correo (#1741)**, criterios **v6 definitiva** ([AGEDYS_ECO#78, comentario 7774338415](https://github.com/DysTelefonica/AGEDYS_ECO/issues/78#issuecomment-7774338415)) |
 
-**Qué cubre:** la 2026-006.rc1 (v4) y la batería de 165 pruebas sobre `464ffdf` (v5, ya con `SqlTextoLiteral` de la 2026-007).
-**Qué no cubre:** el correo (la cola común no tiene todavía el esquema final de #1741); las conversiones de columnas posteriores; ningún veredicto v5 ni v6 (H33, 2026-12-10).
+**Qué cubre:** el contrato D1 v6 completo sobre `6ffceee` (171/171 en PG, alta estricta sin fallback `Max + 1` en las 12 tablas de `AGEDYS_DATOS.accdb`, H33 por SQLSTATE `23505`/`23503`, `TbCorreosEnviados` y `TbSalidas_RES` en vía tolerante `AltaConID_Nueva`).
+**Qué no cubre:** la cola común de correo (`TbCorreosEnviados`, pendiente de #1741).
 
 ## Backends
 
@@ -51,7 +51,7 @@ Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura c
 
 | Script | Fichero sobre el que actúa | Orden | PRUEBAS | Producción | Evidencia |
 |---|---|---|---|---|---|
-| Ninguno declarado para ECO | — | — | — | — | Ni las notas de la 2026-007 ("Migraciones y configuración. Ninguna") ni #99 enumeran uno. Inventario de IDs no autonuméricos y escritores: **sin verificar** (regla (a) de [hallazgos-saneamiento.md](../hallazgos-saneamiento.md)) |
+| `AGEDYS/scripts/release-2026-003/Paso-Estructura-2026-003.ps1` (script consolidado con Técnico) | `AGEDYS_DATOS.accdb` (17 tablas: 5 solo Técnico, 2 compartidas, 10 solo ECO) | Primero `-Aplicar` sobre `AGEDYS_DATOS.accdb` con todos los fronts cerrados; después publicar `AGEDYS 2026-003` y `AGEDYS_ECO 2026-008` | Aplicado (2026-12-16) | Aplicado (2026-12-16, 17/17 convertidas, 2 relaciones preservadas, segunda pasada «nada que hacer») | Revisado y aprobado por ECO; Pester 20/20 en PS 5.1; ejecución del propietario en producción con copia verificada |
 
 ## Dependencias con otras aplicaciones
 
@@ -63,19 +63,15 @@ Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura c
 ## Relevo
 
 **Para la sesión de la aplicación:**
-1. Publicar en #78/#99 el veredicto v5 con la lectura del log por pid, o decir qué falta ([comentario](https://github.com/DysTelefonica/AGEDYS_ECO/issues/78#issuecomment-7481010035)).
-2. Cerrar #12 (IDCorreo tolerante) en la próxima versión; es requisito de #1741.
-3. Pedir a blueprint la recarga con el ERD del 2026-12-09 ([#99, adenda](https://github.com/DysTelefonica/AGEDYS_ECO/issues/99#issuecomment-7587858440)) y repetir lo que exija v6 (H33).
-4. Preparar, si hay conversiones de ID, su script PS 5.1 dentro de la release (regla (c), [hallazgos-saneamiento.md](../hallazgos-saneamiento.md)).
+1. Sin bloqueos de certificación D1 v6; siguiente hito compartido es #1741 (`TbCorreosEnviados`) cuando todos los fronts tolerantes estén en producción.
 
 **Para el propietario:**
-1. Cuando haya release con estructura nueva: ejecutar el script PS 5.1 versionado, en PRUEBAS y después en producción, con copia verificada, sobre el backend afectado (hoy sin script ni fichero designado). Es el propietario quien lo ejecuta.
-2. Hasta entonces, ninguna acción de estructura sobre `AGEDYS_DATOS.accdb`.
+1. Release `2026-008` publicada en producción junto con `AGEDYS Técnico 2026-003` tras aplicar `Paso-Estructura-2026-003.ps1` (17/17 tablas autonuméricas).
+2. Tras validar en producción, decidir cuándo retirar las 17 tablas de respaldo `zzBAJA_<Tabla>` en `AGEDYS_DATOS.accdb`.
 
 **No hacer todavía:**
 - No aplicar #1741 en producción hasta que los once fronts tolerantes estén instalados.
 - No mover a cuarentena tablas de `AGEDYS_DATOS.accdb` sin coordinar con AGEDYS Técnico (comparten backend).
-- No dar la D1 por certificada con v5/v6: el veredicto no consta.
 
 ## Registro
 
@@ -86,3 +82,5 @@ Fuente de cada dato entre paréntesis. Lo que no se ha podido comprobar figura c
 | 2026-12-07 | Batería D1 v5: 165/165 sobre `464ffdf` | [#78](https://github.com/DysTelefonica/AGEDYS_ECO/issues/78#issuecomment-7481010035) |
 | 2026-12-10 | Regla de flota: scripts de estructura en PS 5.1 | [#99](https://github.com/DysTelefonica/AGEDYS_ECO/issues/99#issuecomment-7597635330) |
 | 2026-12-14 | Primera redacción de este fichero | — |
+| 2026-12-16 | **Veredicto D1 v6 definitivo: certificada salvo correo (#1741)** sobre `6ffceee`. Pasada completa PG 171/171 en `a2w_agedys_eco` (17/17 `is_identity = YES`), log PID `691704` limpio (8.215 sentencias, 0 errores, 0 `SELECT MAX` para IDs), alta estricta sin fallback `Max + 1` en las 12 tablas de `AGEDYS_DATOS.accdb` + H33. | [AGEDYS_ECO#78, comentario 7774338415](https://github.com/DysTelefonica/AGEDYS_ECO/issues/78#issuecomment-7774338415); [blueprint#1856, comentario 7774339282](https://github.com/DysTelefonica/access2web-blueprint/issues/1856#issuecomment-7774339282) |
+| 2026-12-16 | **Paso a producción completado:** el propietario aplicó `Paso-Estructura-2026-003.ps1` en `AGEDYS_DATOS.accdb` de producción (17/17) y publicó `AGEDYS_ECO 2026-008` junto con `AGEDYS Técnico 2026-003`. | confirmación del propietario |
