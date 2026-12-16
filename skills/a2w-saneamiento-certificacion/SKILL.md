@@ -4,8 +4,8 @@ description: 'Trigger: saneamiento, certificación D1, certificar, veredicto, re
 license: Apache-2.0
 metadata:
   author: ardelperal
-  version: "1.0"
-  last_verified: 2026-12-10
+  version: "1.1"
+  last_verified: 2026-12-16
   language: es
 ---
 
@@ -37,6 +37,8 @@ Reparto de papeles:
 - **HR-8** Never leave `zzCUARENTENA_*` tables in the rehearsal: they stay out of every load of `a2w_<app>` (#2032).
 - **HR-9** Never edit `docs/07-migracion/hallazgos-saneamiento.md` from a task that is not consolidating findings, and never delete an entry: a resolved or mistaken one changes its status and says why.
 - **HR-10** Run every `gh` call with the profile of the admin who runs the session (`GH_TOKEN= GITHUB_TOKEN=`), and merge through `governed-merge.yml`, never with `--admin`.
+- **HR-11** Never issue «certificada» without first reading `docs/07-migracion/certificacion/<app>.md` (pending scripts and reservations) and querying `pg_catalog` (`pg_constraint` + `pg_attribute.attidentity`) on `a2w_<app>` for every sole-writer table (`docs/07-migracion/fase-0/mapa-propiedad.md`).
+- **HR-12** Never accept a «tolerant front» (`Max + 1` fallback) as D1 closure for tables where the app is the sole writer: every transactional sole-writer table must move to `Autonumeración` / `is_identity = YES` via a versioned, tested Windows PowerShell 5.1 release script (`Convertir-CampoAutonumerico.ps1`) and pass B4 on the converted schema before issuing «certificada».
 
 ## §3 Decision Gates
 
@@ -50,6 +52,8 @@ Reparto de papeles:
 | D1 definitive on a release tag | Review the delta from the certified SHA; repeat the PostgreSQL half only if the delta reaches the server. |
 | `ensayo_app.py --recargar` refuses because of a connected session | Ask for the app front to be closed; do not terminate sessions. |
 | A structural change of a production table was decided in the cycle | It ships as a PowerShell 5.1 script in the release (§5); the cycle closes only with the circle closed (§6). |
+| Sole-writer transactional tables in `a2w_<app>` still have `attidentity = ''` (`Long`) or lack a tested PS 5.1 conversion script | Verdict «no certificada» (pendiente de script PS 5.1); block UAT/release until the script is delivered, `a2w_<app>` is reloaded with `is_identity = YES`, and B4 passes without `Max + 1`. |
+| `docs/07-migracion/certificacion/<app>.md` lists pending scripts or unresolved reservations | Do not issue «certificada»; resolve them or record the explicit blocker in the app issue and matrix. |
 | A table has other writers than the app | Coordinated conversion in its own issue, as #1741; only check B4 is repeated later. |
 | `refrescar_referencia.py` fails in `RefreshLink` for a backend | That backend is blocked (known bug #2028); report it, do not work around it by hand. |
 | The owner has not brought the modified backend to `C:\00repos\datos` | The cycle stays open; do not simulate the circle with the old copy. |
@@ -68,17 +72,19 @@ Reparto de papeles:
 1. Gather from the app report the run id, the runner pid and the UTC window.
 2. `docker logs --since <inicio UTC> --until <fin UTC> a2w-pgensayo-postgres`; the line prefix is `%m [%p] ` (timestamp and pid).
 3. Attribute the pids by the `*_legacy` schema they touch; separate the pids of other apps that share the container (H19, H25).
-4. Look for hidden reds, not only `ERROR:`: empty date literals; NULL or `''` in Yes/No or flag columns (H21, H22, H32); `=True` / `=False`; 3155, 23505 and 23503 (H33); ACE row-by-row fallback after a rejected set `UPDATE` (H9, H10).
+4. Look for hidden reds, not only `ERROR:`: empty date literals; NULL or `''` in Yes/No or flag columns (H21, H22, H32); `=True` / `=False`; 3155, 23505 and 23503 (H33); ACE row-by-row fallback after a rejected set `UPDATE` (H9, H10); `SELECT MAX(<pk>)` on sole-writer tables (signals the table is still `Long` falling back to `Max + 1` instead of `is_identity` / `nextval`).
 5. Compare each identity sequence with the `max` of its column (fixtures with explicit IDs leave them behind).
 6. Write the reading with the Output Contract of §5 and attach it to the app issue, masked.
 
 ### Veredicto
 
-1. Read the app report and the criteria version it used; the current version is in `docs/07-migracion/hallazgos-saneamiento.md` (versions v1 to v6, H1 to H33 and the test-data rules).
-2. Read the log by pid and check the Decision Gates.
-3. Issue «certificada» or «no certificada» in the app issue, with the cause of each failed check.
-4. Record it in `docs/07-migracion/seguimiento/saneamiento-por-aplicacion.json`, regenerate with `scripts/seguimiento_indice.py` and deliver it in a PR with governed merge. Weekly figures: `skills/a2w-seguimiento-semanal/SKILL.md`.
-5. Consolidate new findings in the register with their evidence and whether they oblige to recertify.
+1. Read `docs/07-migracion/certificacion/<app>.md` and `docs/07-migracion/fase-0/mapa-propiedad.md` to confirm pending scripts, reservations and whether external apps link the backend.
+2. Query `pg_catalog` (`pg_constraint` + `pg_attribute.attidentity`) on `a2w_<app>`: verify every transactional sole-writer table has `is_identity = YES` (excluding fixed-ID catalogs and shared tables such as `TbCorreosEnviados`, coordinated in `#1741`) and confirm the versioned PS 5.1 release script exists and was tested on a copy.
+3. Read the app report and the criteria version it used; the current version is in `docs/07-migracion/hallazgos-saneamiento.md` (versions v1 to v6, H1 to H33 and the test-data rules).
+4. Read the log by pid and check all Decision Gates (including HR-11 and HR-12).
+5. Issue «certificada» or «no certificada» in the app issue, with the cause of each failed check and the exact structure script status.
+6. Record it in `docs/07-migracion/seguimiento/saneamiento-por-aplicacion.json` (and update `docs/07-migracion/certificacion/<app>.md` + `README.md`), regenerate with `scripts/seguimiento_indice.py` and deliver it in a PR with governed merge. Weekly figures: `skills/a2w-seguimiento-semanal/SKILL.md`.
+7. Consolidate new findings in the register with their evidence and whether they oblige to recertify.
 
 ### Reglas de los datos de prueba
 
@@ -92,7 +98,7 @@ Cada cambio de estructura de una tabla de producción decidido en un ciclo (auto
 
 1. Simulacro por defecto, copia de seguridad verificada, todo o nada con restauración, comprobación posterior y segunda ejecución que responde «nada que hacer».
 2. Las notas de la release incluyen los comandos literales, la comprobación y la reversión; las pruebas son Pester bajo 5.1, contra copias.
-3. Los IDs no autonuméricos con un único escritor se convierten en el mismo ciclo que el D1, si es posible, con `Convertir-CampoAutonumerico.ps1` de `access-ids-autonumericos` de team-skills (PowerShell 5.1 común). Con varios escritores, conversión coordinada como #1741.
+3. Los IDs no autonuméricos con un único escritor se convierten **obligatoriamente en el mismo ciclo que el D1** (decisión del propietario, 2026-12-16) con `Convertir-CampoAutonumerico.ps1` de `access-ids-autonumericos` de team-skills (PowerShell 5.1 común): el front asume ya autonumérico/identidad (sin depender del respaldo `Max + 1`) y el script deja el `.accdb` en el esquema definitivo que servirá también para PostgreSQL. Con varios escritores, conversión coordinada como #1741.
 
 Texto completo de la regla (a, b, c): sección «Regla de flota» de `docs/07-migracion/hallazgos-saneamiento.md`.
 
@@ -117,6 +123,8 @@ Veredicto:
 | `sha` | string | SHA único de las dos mitades de D1, o el del tag de release en D1 definitiva. |
 | `failed_checks` | string[] | Comprobaciones fallidas con su Hn, o vacío. |
 | `hidden_reds` | string[] | Rojos ocultos hallados en el log, o vacío. |
+| `sole_writer_identity` | `"ok" \| "pendiente"` | Verificación en `pg_catalog` de `a2w_<app>` de que las tablas transaccionales de escritor único tienen `is_identity = YES`. |
+| `structure_script` | string | Ruta del script PS 5.1 verificado de la release, o `"no requerido"` con motivo. |
 | `matrix_pr` | string | PR que registra el veredicto en la matriz, o `none`. |
 | `findings` | string[] | Hallazgos nuevos consolidados, o vacío. |
 
@@ -138,6 +146,8 @@ Lectura de log:
 | Symptom | Fix |
 | --- | --- |
 | Certificar porque el arnés está en verde | Leer el log por pid y buscar rojos ocultos (H8). |
+| Certificar un front «tolerante» con tablas de escritor único aún en `Long` (`Max + 1`) y sin script PS 5.1 | Exigir script PS 5.1 (`Convertir-CampoAutonumerico.ps1`), recargar `a2w_<app>` con `is_identity = YES` y verificar B4 antes del veredicto (HR-12). |
+| Emitir veredicto mirando solo el informe y los logs sin leer `certificacion/<app>.md` ni `pg_catalog` | Cruzar siempre `certificacion/<app>.md`, `mapa-propiedad.md` y `pg_attribute.attidentity` en `a2w_<app>` antes de cerrar (HR-11). |
 | Dar por válido un log sin separar pids | Atribuir por esquema `*_legacy`; otras aplicaciones comparten el contenedor. |
 | Recargar `a2w_<app>` con el front abierto | Cerrar el front; Access conserva la conexión ODBC un rato. |
 | Olvidar `cola_final` tras una recarga | Ejecutarla siempre antes de las pruebas de correo de D1. |
