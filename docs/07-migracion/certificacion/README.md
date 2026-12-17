@@ -16,7 +16,7 @@ Una ficha por aplicación con lo que está certificado, lo que falta, qué scrip
 | [Lanzadera](lanzadera.md) | certificada | 2026-023 (rc `0158a7c`) | v6 | — | Lanzadera#77 (próximo ciclo) |
 | [Expedientes](expedientes.md) | certificada | 2026-012 (`ca83fc1`) | v5 definitiva + D1 ampliada (Expedientes#368) | — | Cerrar Expedientes#368 |
 | [Solicitudes HPS](solicitudes-hps.md) | certificada | 2026-003 (`c8c61308`) | v5 sobre `746b51c` | — | Limpieza opcional #11 → #16, si la quiere el propietario |
-| [HPS](hps.md) | certificada | 2026-005 (sin verificar) | v5 sobre `c6928b9` | Publicar 2026-006 exige antes `Deploy-HpsProduccion.ps1` sobre `HPST.accdb` | Publicar 2026-006 con su script |
+| [HPS](hps.md) | certificada | 2026-006 (publicada el 2026-12-14) | v5 sobre `c6928b9` | La 2026-006 no lleva #108; recertificación v6 (#99) pendiente | Certificar 2026-007.rc1 (D1 v6, con #108) y publicarla |
 | [Seguridad](seguridad.md) | en certificación | sin verificar | sin veredicto | Lista del DDL 2026-001 cerrada (PR #84); falta recargar `a2w_seguridad` | Recarga del ensayo y pasada D1 en PG |
 | [Condor](condor.md) | certificada salvo correo | sin verificar (última release 2026-005.1; `2026-007.rc2` en PRUEBAS) | v5 definitiva sobre `3e80366` | Correo (#1741); aplicar `Aplicar-Estructura-2026-007.ps1` en producción tras UAT | Superar UAT y publicar 2026-007 con su script |
 | [No Conformidades](no-conformidades.md) | certificada | 2026-011 | v5 definitiva (`e178571`) | Recertificación v6 abierta (#257) | Cerrar la v6 |
