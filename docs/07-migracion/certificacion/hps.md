@@ -82,3 +82,4 @@ Las notas de la release deben llevar los comandos literales, la comprobación y 
 | 2026-12-09 | Ratificación; condición de la release (esquema de subcontratas) | HPS#78, comentario 7549120344 |
 | 2026-12-10 | Criterios v6; sigue certificada | HPS#78, comentario 7587976076 |
 | 2026-12-11 | `Deploy-HpsProduccion.ps1` entregado (PR #101) | HPS#98, comentario 7617629065 |
+| 2026-12-16 | `gelCadenaContratistas` deja de leer `TbExpedientesConEntidades` (#108, PR #110). Es el requisito para que Expedientes deje de mantener esa caché (Expedientes#373). Sin release publicada todavía. | HPS PR #110 |
