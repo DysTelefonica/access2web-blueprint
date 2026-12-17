@@ -53,8 +53,8 @@ Estas preguntas reflejan los puntos que `09-arquitectura-objetivo-y-principios.m
 | P7 | ¿Cuál es la topología de despliegue objetivo (on-premise, nube corporativa, OCP u otro)? | Selección de stack / despliegue | **Kubernetes/OpenShift DIFERIDO (D74)**. Topología ABIERTA (D75). El adaptador de scheduler y los demás puertos sobreviven al cambio de topología sin tocar el dominio. PostgreSQL gestionado preferido (D76). |
 | P8 | ¿Cuál es el stack exacto de implementación (framework, librerías, runtime)? | Diseño de módulos | **Resuelta por D66/D67/D68**: Python 3.12+ / FastAPI 0.119+ / Pydantic v2 / SQLAlchemy 2.0.x (mixto ORM/Core) / Alembic 1.13+ / asyncpg 0.30+ / HTMX 2.0.4 / Jinja2 3.1+ (async) / Alpine.js 3.15+. Versiones verificadas en context7 (todas activamente mantenidas). |
 | P9 | ¿Cómo se descompone la plataforma (monolito modular vs microservicios vs mixto)? | Diseño y boundaries | Depende de capacidades y equipos. |
-| P10 | ¿Cuáles son los periodos definitivos de retención por cumplimiento normativo o política de IT corporativa? | Política de auditoría | Sustituye al baseline provisional 90 días hot + 1 año total. Aplica también a artefactos de informe y evidencia de entrega. |
-| P11 | ¿Qué integraciones corporativas se confirman (correo, identidad, monitorización)? | Adaptadores driven | SiteMinder/OCP/JWT, proveedor de email corporativo, etc. |
+| P10 | ¿Cuáles son los periodos definitivos de retención por cumplimiento normativo o política de IT corporativa? | Política de auditoría | **Resuelto 2026-12-17 (propietario)**: 90 días hot + 1 año total pasa a definitivo. Aplica también a artefactos de informe y evidencia de entrega. |
+| P11 | ¿Qué integraciones corporativas se confirman (correo, identidad, monitorización)? | Adaptadores driven | SiteMinder/OCP/JWT, proveedor de email corporativo, etc. **Identidad, parcialmente resuelto 2026-12-17 (propietario)**: contrato decidido (la Lanzadera web autentica con el correo corporativo y entrega `correo`, `id_lanzadera` y `usuario_red` a cada aplicación); el mecanismo sigue abierto. |
 | P12 | ¿Los hashes de contraseña heredados se migran tal cual o se exige reset? | Adaptador de autenticación | **Resuelto por D88-D91 2026-08-08**: Argon2id vía `argon2-cffi==25.1.0`; D36+D37 marcados OBSOLETO. Reset forzado one-shot para los 156 usuarios; sin columna `legacy_hash`. SHA256 sin salt del legacy no cumple OWASP 2024. |
 | P13 | ¿Qué funciones exactas tendrá el "responsable de aplicación" más allá de la administración delegada? | Modelo de roles | Pendiente de descubrimiento por módulo. |
 | P14 | ¿Cuál es el catálogo definitivo de health-checks (métricas, umbrales, severidades)? | Operación | Se construye tras Lotes 1–9. |
@@ -78,7 +78,7 @@ Detectados durante `sdd-spec` y registrados en design.md §Decisiones pendientes
 | G-5 | Canal exacto de notificación al usuario cuando se emite un token (P20) | `auth-reset/spec.md` | ABIERTO | Adapter v1 cubre MVP; SMTP corporativo real cuando se cierre P20. |
 | G-6 | Política de expiración periódica de contraseña (D41) | `auth-core/spec.md` | ABIERTO | MVP implementa `status='password_reset_required'` sin caducidad periódica; el reset flow cubre la recuperación. |
 | G-7 | Peso semántico de `SinAcceso` en la navegación del menú global | `assignments/spec.md` | ABIERTO | Decisión de UI fuera del MVP Lanzadera; reabre con el módulo de menú web. |
-| G-8 | Periodos definitivos de retención (P10) | `audit/spec.md` | ABIERTO | Baseline provisional 90 días hot + 1 año total (D29 PROVISIONAL) hasta que IT o cumplimiento entreguen los definitivos. |
+| G-8 | Periodos definitivos de retención (P10) | `audit/spec.md` | RESUELTO | 90 días hot + 1 año total, confirmado como definitivo por el propietario el 2026-12-17 (P10). |
 
 ## Reglas del registro
 
