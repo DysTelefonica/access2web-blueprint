@@ -10,6 +10,7 @@ Documenta el modelo de seguridad del producto objetivo (identidad y ciclo de cre
 - **Rehash transparente (APROBADO)**: tras el primer login exitoso con un hash heredado, el adaptador calcula el hash con la política moderna y sustituye el registro de forma atómica e idempotente. El usuario no realiza ninguna acción; la operación audita el algoritmo nuevo, no el secreto.
 - **Adaptador futuro (FUTURO)**: integración corporativa con SiteMinder y JWT unificado si la plataforma se aloja en OCP corporativo. SiteMinder y OCP son **opciones futuras**, no dependencias iniciales.
 - **Hexagonal obligatorio**: la autenticación se invoca siempre a través de un port; los módulos no conocen el mecanismo concreto.
+- **Contrato de identidad del ecosistema final (APROBADO como dirección; mecanismo ABIERTO)**: el usuario entra una sola vez en la Lanzadera web con su correo corporativo, y la Lanzadera entrega a cada aplicación `correo`, `id_lanzadera` y `usuario_red`. El mecanismo de transmisión (OIDC, JWT o cabecera de confianza) se decide al diseñar la Lanzadera web. El login propio de cada aplicación es solo del MVP y queda detrás del port de autenticación (propietario, 2026-12-17).
 
 ## Ciclo de credencial
 
@@ -55,7 +56,8 @@ Documenta el modelo de seguridad del producto objetivo (identidad y ciclo de cre
 - **Logs canónicos estructurados** de calidad industrial en toda la plataforma (web, CLI, módulos, servicios compartidos, adaptadores, colas y jobs). Eventos con ID de correlación/traza, actor, acción, objetivo, resultado, timestamp, módulo y contexto de error seguro.
 - **Redacción**: credenciales y cargas sensibles nunca se registran en logs.
 - **Retención por niveles configurable**: recientes en hot consultable; antiguos comprimidos y archivados en object storage S3-compatible a través de un puerto de archivo reemplazable.
-- **Baseline provisional (PROVISIONAL)**: **90 días en hot consultable + 1 año de retención total**, archivo posterior vía adapter de object storage. Sujeto a revisión cuando IT o cumplimiento definan los periodos definitivos.
+- **Retención (APROBADO)**: **90 días en hot consultable + 1 año de retención total**, archivo posterior vía adapter de object storage (propietario, 2026-12-17; antes baseline provisional).
+- **Auditoría de negocio por aplicación web (APROBADO)**: cada aplicación web escribe su propia tabla de auditoría, solo de inserción (actor, sujeto, acción, recurso, valores antes y después, origen y fecha en UTC); en Expedientes, `expedientes.audit_log`. Registra solo las acciones hechas desde la web: ninguna aplicación Access escribe auditoría, no se crean tablas ni funcionalidad de auditoría en Access y no hay triggers sobre las tablas `*_legacy` (propietario, 2026-12-17).
 - **Misma retención** aplica a artefactos de informe generados y a evidencia de entrega de informes (ver `04-integraciones-y-operacion/informes-exportaciones-y-correo.md`).
 
 ## UAT, releases y excepciones
@@ -80,7 +82,6 @@ Documenta el modelo de seguridad del producto objetivo (identidad y ciclo de cre
 
 ## Decisiones aún no tomadas (ABIERTO)
 
-- Periodos definitivos de retención por cumplimiento normativo o política corporativa de IT.
 - Estrategia concreta de credenciales operativas para el CLI (gestión de secretos, rotación, ámbito detallado).
 - Diseño exacto del dashboard de operaciones de notificación (UX, filtros, acceso a contenido sensible, umbrales de alerta, acciones operativas).
 - Catálogo definitivo de health checks (métricas, umbrales, severidades).
