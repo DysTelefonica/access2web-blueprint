@@ -64,6 +64,7 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 | H31 | PostgreSQL distingue mayúsculas en `ALIKE`, en la unicidad y en la igualdad de texto | B6, B10 | decidido, con regla provisional hasta T7 | sí, solo B6 y solo B10 |
 | H32 | Un Sí/No llega a Null en un `LEFT JOIN` sin pareja | B10/tipos | decidido | sí, solo el check B10/tipos |
 | H33 | El error 3155 es el fallo genérico de INSERT por ODBC | B4/errores | decidido | sí, solo esa comprobación |
+| H34 | Pasar a un solo `getdb()` exige que el backend de producción vincule todas las tablas que el código lee | despliegue | decidido | no |
 
 ## Hallazgos
 
@@ -500,6 +501,22 @@ Decisión del propietario (2026-12-01): «todo lo que vamos aprendiendo nos sirv
 - **Estado:** decidido.
 - **Obliga a recertificar:** sí, solo esa comprobación.
 - **Evidencia:** [#1998](https://github.com/DysTelefonica/access2web-blueprint/issues/1998); [Expedientes#354](https://github.com/DysTelefonica/Expedientes/issues/354).
+
+### H34. Pasar a un solo `getdb()` exige que el backend de producción vincule todas las tablas que el código lee
+
+- **Fecha:** 2026-12-17.
+- **Origen:** incidente en producción de HPS 2026-006 ([HPS#107](https://github.com/DysTelefonica/HPS/issues/107), PR #109).
+- **Qué pasa:** el commit `bc815f1` de HPS («un solo `getdb()`») movió `Constructor.getcadenaContratistas` de `getdbExpedientes()` a `getdb()`. El `HPST.accdb` de producción no tenía vinculada `TbExpedientesSuministradores`, aunque la documentación del backend ya lo pedía. Al grabar cualquier usuario salía «El expediente ha de tener al menos un contratista», porque la validación tapaba el error de DAO con el mensaje de negocio. La D1 no lo detecta: certifica contra el ensayo, cuyo cascarón sí tiene todos los vínculos.
+- **A quién afecta:** toda aplicación que unifique sus abridores en `getdb()` (criterio de un solo abridor) o que empiece a leer una tabla de otro backend.
+- **Regla o remedio:**
+  1. Antes de la release, comparar las tablas que nombra el código con el ERD del backend de producción (no con el del ensayo). Toda tabla de otro backend que el código lea tiene que estar vinculada en el backend propio.
+  2. Los vínculos que falten se crean con el script PS 5.1 de la release (regla (c)), nunca a mano en el despliegue.
+  3. Un error de acceso a datos no se sustituye por un mensaje de negocio: se propaga el error real (HPS#107).
+  4. Recomendado: una comprobación al arrancar que abra cada vínculo requerido y muestre qué falta, como el catálogo de requisitos del splash de HPS ([HPS#106](https://github.com/DysTelefonica/HPS/issues/106), PR #113 y PR #117).
+- **Check de la matriz:** despliegue.
+- **Estado:** decidido.
+- **Obliga a recertificar:** no.
+- **Evidencia:** resumen de la sesión de HPS del 2026-12-17; [HPS#107](https://github.com/DysTelefonica/HPS/issues/107).
 
 ## Reglas de los datos de prueba
 
