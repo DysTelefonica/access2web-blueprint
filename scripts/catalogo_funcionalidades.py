@@ -8,7 +8,7 @@ page rules ``catalogo.css`` and the script ``catalogo.js`` are inlined; no exter
 
 Reads ``docs/07-migracion/catalogo/<app>.json`` (the inventory with its technical fields, which
 the page never shows) and writes ``<app>-usuarios.html`` next to it. Users download their
-answers as JSON (app, name, date, and per id: decision and comment); the ids EXP-nnn trace each
+answers as JSON (app, name, date, and per id: decision and comment); the ids <PREFIX>-nnn trace each
 answer back to the inventory.
 
 Usage: catalogo_funcionalidades.py <app> [--out-dir DIR]
@@ -103,6 +103,7 @@ def controls(data: dict[str, Any]) -> list[str]:
         f'<li><a href="#a-{a["id"]}"><span>{esc(a["nombre"])}</span>'
         f'<span data-an="{a["id"]}"></span></a></li>' for a in data["areas"]
     )  # fmt: skip
+    prefix = data["funciones"][0]["id"].split("-")[0]
     return [
         '<section class="card"><h2>Su participación</h2>',
         '<label class="field" for="nombre">Su nombre y apellidos</label>',
@@ -117,7 +118,7 @@ def controls(data: dict[str, Any]) -> list[str]:
         '<label class="field" for="area">Área</label><select id="area">'
         f'<option value="">Todas las áreas</option>{areas}</select>',
         '<label class="field" for="bus">Buscar texto</label>',
-        '<input type="search" id="bus" placeholder="Palabra o código EXP-…">',
+        f'<input type="search" id="bus" placeholder="Palabra o código {prefix}-…">',
         '<p class="dim" id="vis" role="status" aria-live="polite"></p></section>',
         '<section class="card"><h2>Cuando termine</h2><div class="btns">',
         '<button type="button" id="bd">Descargar mis respuestas</button>',

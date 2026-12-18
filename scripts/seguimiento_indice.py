@@ -121,6 +121,9 @@ def render_index(sources: dict[str, Any]) -> str:
              ("glosario.html", GLOSSARY_LINK),
              ("../catalogo/expedientes-usuarios.html",
               "Catálogo de funcionalidades de Expedientes: "
+              "qué se queda y qué se depreca"),
+             ("../catalogo/gestionriesgos-usuarios.html",
+              "Catálogo de funcionalidades de Gestión de Riesgos: "
               "qué se queda y qué se depreca")]  # fmt: skip
     table = '<table class="data-table"><thead><tr><th>Fase</th><th>Estado</th><th>Detalle</th>'
     return page(

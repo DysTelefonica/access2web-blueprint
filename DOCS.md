@@ -203,6 +203,7 @@ Documento para que quienes usan una aplicación Access decidan, función por fun
 - **Inventario:** `docs/07-migracion/catalogo/<app>.json` (identificadores `EXP-001…`, área, descripción, dónde está y los datos técnicos de localización). La página para usuarios nunca muestra los datos técnicos; los identificadores sirven para enlazar cada respuesta con ellos.
 - **Regenerar:** `python scripts/catalogo_funcionalidades.py <app>` escribe `docs/07-migracion/catalogo/<app>-usuarios.html` (`--help` describe las opciones). Un test comprueba que el HTML publicado coincide con el generado; para añadir una aplicación basta con su `<app>.json`.
 - **Devolver las respuestas:** cada persona escribe su nombre, pulsa «Descargar mis respuestas» y envía el fichero JSON (`app`, usuario, fecha y, por cada identificador, decisión y comentario) a quien lo ha solicitado. Las respuestas se guardan también en su navegador, por aplicación, hasta que las borre.
+- **Catálogos publicados:** Expedientes (`EXP-`, etiqueta 2026-011) y Gestión de Riesgos (`GR-`, rama 2026-008.2.rc1 en pruebas UAT, commit 2790b09): `docs/07-migracion/catalogo/<app>.json` y su página `<app>-usuarios.html`, enlazadas desde el [índice del seguimiento](docs/07-migracion/seguimiento/index.html).
 
 ---
 
